@@ -606,6 +606,12 @@ reaches the log or a notification. The demo file has one made up night (the day 
    only writes kv `full_pending` first; the delete of every night and day happens inside that transaction, and a run
    that did not commit is done again by the next analysis. `dated_count`, `event_count`, `analyzed_until` and the rule
    versions are stored in the same commit, so they always describe the stored results.
+   **Speed lines in the Log tab** (owner's wish of 28 November, `core/Speed`, `ui/SpeedLog`): one `start:` line per app
+   start (app version, phone, Android, cores, the app's memory limit, the phone's free memory, the history file's size);
+   a `slow:` line whenever loading a day, a step before it, building a tab, opening the main screen or Settings takes
+   half a second or more (with the memory in use); a `took:` line for every sync download and analysis after a sync; and a
+   `memory:` line when the phone says it runs low while the app is open. Measuring is a clock read per step; nothing runs
+   on its own and nothing is stored (the Log tab lives in memory, so copy it before closing the app).
    Each week replaces the stored nights from its start, moved back to the start of any sleep (found now or
    stored) that crosses it, so a sleep stored with an end shortened by phone use is replaced, never doubled
    (`Analyzer.boundary`, issue #132); the days of the nights it replaced are analysed again too, and the main
