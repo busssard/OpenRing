@@ -1304,6 +1304,22 @@ public class CoreTest {
         eq("average label: a moved window ends 6 days after the picked day", app.openring.core.DayWindow.upTo(today.minusDays(9), today.minusDays(3), 7), " in the 7 days up to the day you picked");
     }
 
+    /** Owner's wish of 28 November: the Log tab says what was slow, how long and with how much memory. */
+    static void speedLines() {
+        long mb = 1024L * 1024L;
+        check("speed: a fast step writes nothing", app.openring.core.Speed.slow("Sleep tab built", 499, "12 tiles", 84 * mb, 256 * mb) == null);
+        eq("speed: a slow step, its time, detail and memory", app.openring.core.Speed.slow("Sleep tab built", 2400, "12 tiles", 84 * mb, 256 * mb),
+                "slow: Sleep tab built in 2.4 s (12 tiles), memory 84 of 256 MB");
+        eq("speed: exactly half a second is slow", app.openring.core.Speed.slow("day loaded", 500, null, 0, 256 * mb), "slow: day loaded in 0.5 s, memory 0 of 256 MB");
+        eq("speed: long steps in whole seconds", app.openring.core.Speed.took("analysis", 61400, "", 120 * mb, 256 * mb), "took: analysis 61 s, memory 120 of 256 MB");
+        eq("speed: the start line", app.openring.core.Speed.start("2.3.4", "Samsung SM-A536B", 13, 8, 256 * mb, 1800 * mb, false, 42 * mb),
+                "start: app 2.3.4, Samsung SM-A536B, Android 13, 8 cores, app memory limit 256 MB, phone memory free 1800 MB, history file 42 MB");
+        check("speed: a phone low on memory says so", app.openring.core.Speed.start("2", "x", 13, 4, mb, mb, true, mb).contains("1 MB (low)"));
+        eq("speed: a memory warning named", app.openring.core.Speed.trim(15, 200 * mb, 256 * mb),
+                "memory: the phone asked to free memory (running critical, level 15), memory 200 of 256 MB");
+        check("speed: no dashes in the lines", !app.openring.core.Speed.slow("a", 900, "b", 1, 2).contains(" - "));
+    }
+
     public static void main(String[] args) throws Exception {
         permissionSettings();
         keyState199();
@@ -1401,6 +1417,7 @@ public class CoreTest {
         syncPlan();
         periodSettingsHidden();
         dayWindow();
+        speedLines();
         startCards373();
         startScreens373();
         System.out.println(passed + " passed, " + failed + " failed");

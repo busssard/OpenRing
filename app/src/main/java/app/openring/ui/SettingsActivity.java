@@ -97,6 +97,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        final long opened = SpeedLog.now();
         DELETE.attach(this);
         GO_BACK.attach(this);
         getWindow().setStatusBarColor(Ui.BG);
@@ -140,6 +141,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 }
             });
         }
+        // the Log tab says when opening Settings is slow (owner's wish of 28 November)
+        SpeedLog.slow(this, "Settings opened", opened, null);
     }
 
     @Override
