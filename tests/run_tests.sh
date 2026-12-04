@@ -21,6 +21,9 @@ java $JAVA_OPTS -cp "$OUT" CoreTest
 # the readiness baselines of core/analysis/Baselines against the old Analyzer code, bit for bit (issue #292, phase 1.5), on lines of its own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BaselinesTest.java
 java $JAVA_OPTS -cp "$OUT" BaselinesTest
+# the phone's days over years (core/DeviceHistory.PhoneRows) against a fingerprint from before the lookup, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/PhoneHistoryTest.java
+java $JAVA_OPTS -cp "$OUT" PhoneHistoryTest
 java $JAVA_OPTS -cp "$OUT" FinderTest
 java $JAVA_OPTS -cp "$OUT" WatchTest
 java $JAVA_OPTS -cp "$OUT" ForecastTest
