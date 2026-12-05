@@ -844,6 +844,7 @@ public class PipelineTest {
         aohrHistory();
         rightNowAohr();
         greenIbiNight();
+        heartOnlyDay();
         rightNowSpo2Full();
         jsonSeriesMalformed();
         backupJsonLimit(full.toByteArray());
@@ -4115,6 +4116,40 @@ public class PipelineTest {
         check("green IBI night: the day's resting heart rate is 60", d1 != null && Math.abs(d1.optDouble("rhr") - 60) < 0.01, d1 == null ? null : d1.opt("rhr"));
         check("green IBI night: without the beats the night has no heart rate of 60", c1 != null && !(Math.abs(c1.optDouble("lowest_hr") - 60) < 0.5),
                 c1 == null ? "no single main night" : c1.opt("lowest_hr"));
+    }
+
+    /**
+     * The day's heart rate sources (code health, Analyzer.DAY_HR_TAGS): the list that decides whether a day still has a
+     * heart rate (issue #58) is the list the day's line reads, and a day whose only events are always on heart rate or
+     * green IBI beats gets its summary and its line, as before the list had a name. The synthetic three days, then one
+     * burst at noon of day 4 (no activity, no night), read 72 by both sources; without it day 4 has no summary.
+     */
+    static void heartOnlyDay() throws Exception {
+        LocalDate day4 = java.time.Instant.ofEpochSecond(T0).atZone(ZONE).toLocalDate().plusDays(4);
+        java.util.Set<Integer> tags = new java.util.TreeSet<Integer>();
+        for (int t : Analyzer.dayHrTags()) tags.add(t);
+        check("day heart rate sources: HRV, sleep period, green IBI and always on heart rate, nothing else",
+                tags.equals(new java.util.TreeSet<Integer>(Arrays.asList(93, 106, 128, 134))) && Analyzer.dayHrTags().length == 4, tags);
+        check("day heart rate sources: the SQL list names each once", "128, 134, 93, 106".equals(Analyzer.tagList(Analyzer.dayHrTags())),
+                Analyzer.tagList(Analyzer.dayHrTags()));
+        double noon = T0 + 4 * 86400.0 + 12 * 3600;
+        int[] v = new int[30];
+        java.util.Arrays.fill(v, 72);
+        Db none = analysed("openring-heart-only-control", history(3));
+        check("a day without any event has no summary", dayOf(none, day4.toString()) == null, dayOf(none, day4.toString()));
+        List<RingEvent> ibi = new ArrayList<RingEvent>();
+        for (int i = 0; i < 30; i++) ibi.add(new RingEvent(EventCodec.GREEN_IBI_QUALITY, ds(noon + i * 30), new byte[] {104, 9}));
+        String[] names = {"always on heart rate", "green IBI beats"};
+        Db[] dbs = {analysed("openring-heart-only-aohr", history(3), new RingEvent(EventCodec.AOHR_EVENT, ds(noon), aohrBody(v))),
+                analysed("openring-heart-only-ibi", history(3), ibi.toArray(new RingEvent[0]))};
+        for (int k = 0; k < dbs.length; k++) {
+            JSONObject d = dayOf(dbs[k], day4.toString());
+            check("a day with only " + names[k] + " keeps its summary (the #58 check counts it)", d != null, day4);
+            if (d == null) continue;
+            app.openring.core.analysis.TS line = dayLine(dbs[k], day4.toString());
+            double q = pointAt(line, noon + 450);
+            check("a day with only " + names[k] + ": its line reads 72 at noon", Math.abs(q - 72) < 0.5, q);
+        }
     }
 
     /**
