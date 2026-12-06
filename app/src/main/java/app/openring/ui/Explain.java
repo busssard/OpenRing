@@ -919,8 +919,9 @@ public final class Explain {
 
     // ---- the Withings watch (issue #251, phase 1b) ----
 
-    public static final String WATCH_ADD = "Withings Steel HR: Settings, Watch, Set up the watch. "
-            + "Open Ring then reads steps, heart rate, sleep, workouts and battery from it, without the Withings account.";
+    public static final String WATCH_ADD = "Withings Steel HR, or a ScanWatch (2, Light, Nova, Horizon; not tried on a real one yet): "
+            + "Settings, Watch, Set up the watch. Open Ring then reads steps, heart rate, sleep, workouts and battery from it, "
+            + "without the Withings account.";
 
     public static final String WATCH_WITHINGS_APP = "Open Ring sets up and syncs the watch itself, so use only one app with it: the Withings app "
             + "would send its own settings and take the watch's data first. Do not remove the watch in Android's Bluetooth settings: pairing it again may need a reset that erases the watch. "

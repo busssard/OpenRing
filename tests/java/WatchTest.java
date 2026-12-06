@@ -60,8 +60,47 @@ public class WatchTest {
         routes251();
         codeHealthWatchDays();
         phonePhase2_329();
+        scanWatchSetup469();
         System.out.println("watch: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    // ------------------------------------------------------------------- a ScanWatch can pair and finish the setup (owner, 6 December)
+
+    static void scanWatchSetup469() throws Exception {
+        // the Steel HR's display screens only for a Steel HR, or a watch whose name is not known (as before)
+        check("scanwatch setup: a Steel HR gets the screens", app.openring.core.withings.WatchUuid.sendSteelScreens("Steel HR"));
+        check("scanwatch setup: no name gets the screens (as before)", app.openring.core.withings.WatchUuid.sendSteelScreens(null)
+                && app.openring.core.withings.WatchUuid.sendSteelScreens(" "));
+        check("scanwatch setup: a ScanWatch 2 keeps its own", !app.openring.core.withings.WatchUuid.sendSteelScreens("ScanWatch 2"));
+        check("scanwatch setup: every ScanWatch name keeps its own", !app.openring.core.withings.WatchUuid.sendSteelScreens("Scanwatch Light")
+                && !app.openring.core.withings.WatchUuid.sendSteelScreens("SCANWATCH")
+                && !app.openring.core.withings.WatchUuid.sendSteelScreens("HWA10 AB12")
+                && !app.openring.core.withings.WatchUuid.sendSteelScreens("ScanWatch Nova"));
+        check("scanwatch setup: another Withings name keeps the old behaviour", app.openring.core.withings.WatchUuid.sendSteelScreens("Withings Activite"));
+        // the notification switch: three tries, two seconds apart; the Steel HR never waits (it takes the first)
+        check("scanwatch setup: tries again after the first and second refusal", app.openring.core.withings.WatchUuid.retryNotifications(1)
+                && app.openring.core.withings.WatchUuid.retryNotifications(2));
+        check("scanwatch setup: stops after the third", !app.openring.core.withings.WatchUuid.retryNotifications(3));
+        check("scanwatch setup: waits two seconds", app.openring.core.withings.WatchUuid.NOTIFY_WAIT_MS == 2000);
+        // the whole setup against the made up watch without the screens: the same order, only the screens left out
+        Session.Plan plan = plan();
+        plan.steps = WatchSetup.setup(plan, profile(), null, 77, false);
+        FakeWatch w = new FakeWatch();
+        Session.Result r = Session.run(w, plan, new Gate(), new Store(), new Lines());
+        List<Integer> order = Arrays.asList(Proto.HELLO, Proto.CONNECT, Proto.SET_LOCALE, Proto.SET_TIME, Proto.SET_USER, Proto.SET_GOAL, Proto.SET_UNIT, Proto.SET_UNIT,
+                Proto.BATTERY, Proto.SETUP_FINISHED, Proto.ACTIVITY, Proto.MOVEMENT, Proto.HEART_RATE, Proto.SYNC_DONE);
+        check("scanwatch setup: without the screens, every other step in the same order, setup finished", r.ended == null && w.types().equals(order), w.types());
+        Session.Plan steel = plan();
+        steel.steps = WatchSetup.setup(steel, profile(), null, 77);
+        FakeWatch sw = new FakeWatch();
+        Session.run(sw, steel, new Gate(), new Store(), new Lines());
+        check("scanwatch setup: the Steel HR still gets its screens", sw.types().contains(Proto.SET_SCREENS));
+        // the sync source: the retry only on a refusal, the screens rule read from the saved name
+        String sync = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ble/WatchSync.java")), "UTF-8");
+        check("scanwatch setup: the sync retries the switch only when it was refused", sync.contains("if (ok || !app.openring.core.withings.WatchUuid.retryNotifications(attempt) || !connected) break;"));
+        check("scanwatch setup: the sync reads the screens rule from the saved watch name", sync.contains("WatchUuid.sendSteelScreens(prefs.watchName())")
+                && sync.contains("WatchSetup.setup(plan, who, alarm, movementSince, steelScreens)"));
     }
 
     // ------------------------------------------------------------------- the ScanWatch family, phase 1 (issue #469)

@@ -234,7 +234,10 @@ public final class WatchSync {
             int alarmChange = prefs.watchAlarmChange();
             WatchSetup.Alarm alarm = prefs.watchAlarm();
             if (mode == SETUP) {
-                plan.steps = WatchSetup.setup(plan, who, alarm, movementSince);
+                // a ScanWatch keeps its own display screens (issue #469): only a Steel HR, or a watch with no name, gets the Steel HR's
+                boolean steelScreens = app.openring.core.withings.WatchUuid.sendSteelScreens(prefs.watchName());
+                if (!steelScreens) ring.log("watch: setup leaves the display screens as they are (" + prefs.watchName() + ")");
+                plan.steps = WatchSetup.setup(plan, who, alarm, movementSince, steelScreens);
                 plan.limitMs = 180000;
             } else if (mode == ALARM) {
                 plan.steps = WatchSetup.alarmOnly(alarm);
@@ -429,10 +432,18 @@ public final class WatchSync {
             boolean ok = gatt.setCharacteristicNotification(channel, true);
             BluetoothGattDescriptor cccd = channel.getDescriptor(Protocol.CCCD);
             if (ok && cccd != null) {
-                acks.clear();
-                boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                Integer ack = started ? acks.poll(STEP_MS, TimeUnit.MILLISECONDS) : null;
-                ok = ack != null && ack == BluetoothGatt.GATT_SUCCESS;
+                // a ScanWatch may refuse this until its link is encrypted, a moment after connecting (public notes on the
+                // ScanWatch, facts only): on a refusal, wait and try again; a Steel HR takes it the first time, as before
+                for (int attempt = 1; ; attempt++) {
+                    acks.clear();
+                    boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                    Integer ack = started ? acks.poll(STEP_MS, TimeUnit.MILLISECONDS) : null;
+                    ok = ack != null && ack == BluetoothGatt.GATT_SUCCESS;
+                    if (ok || !app.openring.core.withings.WatchUuid.retryNotifications(attempt) || !connected) break;
+                    ring.log("watch: notifications not confirmed" + (ack == null ? "" : ", status " + ack) + ", again in "
+                            + app.openring.core.withings.WatchUuid.NOTIFY_WAIT_MS / 1000 + " s");
+                    SystemClock.sleep(app.openring.core.withings.WatchUuid.NOTIFY_WAIT_MS);
+                }
             }
             ring.log("watch: notifications " + (ok ? "on" : "not confirmed"));
             return ok ? null : NOT_CONNECTED;

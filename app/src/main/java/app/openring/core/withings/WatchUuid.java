@@ -13,6 +13,31 @@ import java.util.UUID;
 public final class WatchUuid {
     private WatchUuid() {}
 
+    /**
+     * Switching the channel's notifications on: tries in all, and the wait between them. A ScanWatch may refuse the switch
+     * until its link is encrypted, a moment after connecting (public notes on the original ScanWatch: two seconds, up to three
+     * tries; facts only, our words). The Steel HR takes it the first time, so it never waits.
+     */
+    public static final int NOTIFY_TRIES = 3;
+    public static final long NOTIFY_WAIT_MS = 2000;
+
+    /** Whether to try again after the {@code attempt}th refusal (1 for the first). */
+    public static boolean retryNotifications(int attempt) {
+        return attempt < NOTIFY_TRIES;
+    }
+
+    /**
+     * Whether the first setup sends the Steel HR's display screens. Their 7 screen ids are the Steel HR's (from Gadgetbridge's
+     * public Steel HR support); a ScanWatch has other screens, and ids it does not know could leave it with an odd or empty
+     * screen list or refuse the setup. So only a watch that names itself a Steel HR (or whose name is not known, as before)
+     * gets them; any other watch keeps its own screens, which can be changed in the Withings app later if wanted.
+     */
+    public static boolean sendSteelScreens(String watchName) {
+        if (watchName == null || watchName.trim().isEmpty()) return true;
+        String n = watchName.toLowerCase(Locale.ROOT);
+        return n.contains("steel") || !(n.contains("scanwatch") || n.contains("scan watch") || n.contains("hwa"));
+    }
+
     /** The Steel HR's part, the one the sync has always used and still tries first. */
     public static final String STEEL_HR = "0037";
 
