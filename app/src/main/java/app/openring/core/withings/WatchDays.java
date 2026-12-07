@@ -241,6 +241,14 @@ public final class WatchDays {
      * night.
      */
     public static TreeMap<LocalDate, Night> nights(List<Records.Sleep> rows, LocalDate first, LocalDate last, Zones z) {
+        List<Records.Sleep> s = byStart(rows);
+        TreeMap<LocalDate, Night> out = new TreeMap<LocalDate, Night>();
+        for (Map.Entry<LocalDate, long[]> e : stretches(s, first, last, z).entrySet()) out.put(e.getKey(), night(s, e.getValue()));
+        return out;
+    }
+
+    /** A sorted copy of the sleep rows, by start (a stable sort, so pieces with the same start keep their order). */
+    private static List<Records.Sleep> byStart(List<Records.Sleep> rows) {
         List<Records.Sleep> s = new ArrayList<Records.Sleep>(rows);
         Collections.sort(s, new Comparator<Records.Sleep>() {
             @Override
@@ -248,7 +256,15 @@ public final class WatchDays {
                 return Long.compare(a.start, b.start);
             }
         });
-        TreeMap<LocalDate, int[]> best = new TreeMap<LocalDate, int[]>();
+        return s;
+    }
+
+    /**
+     * The rule of {@link #nightFor} on rows sorted by start: per day from {@code first} to {@code last}, the stretch that is its
+     * night, as {first piece, last piece (indexes into {@code s}), start, end}. Each day's pick only compares the stretches that
+     * end on that day, so the nights of a long range are the nights of each day alone.
+     */
+    private static TreeMap<LocalDate, long[]> stretches(List<Records.Sleep> s, LocalDate first, LocalDate last, Zones z) {
         TreeMap<LocalDate, long[]> span = new TreeMap<LocalDate, long[]>();
         int i = 0;
         while (i < s.size()) {
@@ -263,18 +279,17 @@ public final class WatchDays {
             LocalDate day = e.toLocalDate();
             long[] b = span.get(day);
             // ends before 18:00, longer than none, and only a longer stretch replaces the first one found on its day
-            if (!day.isBefore(first) && !day.isAfter(last) && e.getHour() < 18 && end > start && (b == null || end - start > b[1] - b[0])) {
-                span.put(day, new long[] {start, end});
-                best.put(day, new int[] {i, j});
+            if (!day.isBefore(first) && !day.isAfter(last) && e.getHour() < 18 && end > start && (b == null || end - start > b[3] - b[2])) {
+                span.put(day, new long[] {i, j, start, end});
             }
             i = j + 1;
         }
-        TreeMap<LocalDate, Night> out = new TreeMap<LocalDate, Night>();
-        for (Map.Entry<LocalDate, int[]> e : best.entrySet()) {
-            long[] b = span.get(e.getKey());
-            out.put(e.getKey(), night(s.subList(e.getValue()[0], e.getValue()[1] + 1), b[0], b[1]));
-        }
-        return out;
+        return span;
+    }
+
+    /** The night of one stretch of {@link #stretches} (a new object each time). */
+    private static Night night(List<Records.Sleep> s, long[] stretch) {
+        return night(s.subList((int) stretch[0], (int) stretch[1] + 1), stretch[2], stretch[3]);
     }
 
     private static Night night(List<Records.Sleep> pieces, long start, long end) {
@@ -393,6 +408,30 @@ public final class WatchDays {
         return out;
     }
 
+    /**
+     * {@link #stepsPerHour} on rows sorted by start ({@code starts} their starts): only the rows from {@code from} to {@code to}
+     * are visited, found by a binary search. The same sums, as the steps are whole numbers.
+     */
+    private static double[] stepsPerHourSorted(List<Records.Steps> rows, long[] starts, long from, long to) {
+        int hours = (int) Math.max(1, (to - from + 3599) / 3600);
+        double[] out = new double[hours];
+        for (int k = firstAtOrAfter(starts, from); k < starts.length && starts[k] < to; k++) {
+            out[(int) Math.min(hours - 1, (starts[k] - from) / 3600)] += rows.get(k).steps;
+        }
+        return out;
+    }
+
+    /** The index of the first value of the sorted {@code v} that is at least {@code t}; its length when there is none. */
+    private static int firstAtOrAfter(long[] v, long t) {
+        int lo = 0, hi = v.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (v[mid] < t) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
     /** The last battery reading of each day. */
     public static TreeMap<LocalDate, Integer> batteryPerDay(List<Records.Battery> rows, Zones z) {
         List<Records.Battery> s = sorted(rows);
@@ -407,8 +446,13 @@ public final class WatchDays {
      * and the last reading. NaN with fewer than two readings or less than half a day between them.
      */
     public static double dropPerDay(List<Records.Battery> rows, long from) {
+        return dropPerDaySorted(sorted(rows), from);
+    }
+
+    /** {@link #dropPerDay} on rows already sorted by time. */
+    private static double dropPerDaySorted(List<Records.Battery> sorted, long from) {
         List<Records.Battery> s = new ArrayList<Records.Battery>();
-        for (Records.Battery b : sorted(rows)) if (b.t >= from) s.add(b);
+        for (Records.Battery b : sorted) if (b.t >= from) s.add(b);
         if (s.size() < 2) return Double.NaN;
         double days = (s.get(s.size() - 1).t - s.get(0).t) / 86400.0;
         if (days < 0.5) return Double.NaN;
@@ -472,9 +516,14 @@ public final class WatchDays {
         public final Rem rem;
         private final TreeMap<LocalDate, List<Records.Heart>> heart = new TreeMap<LocalDate, List<Records.Heart>>();
         private final TreeMap<LocalDate, List<Records.Workout>> workouts = new TreeMap<LocalDate, List<Records.Workout>>();
+        /** The sleep rows sorted by start, and each day's night in them ({@link #stretches}), found once. */
         private final List<Records.Sleep> sleep;
+        private final TreeMap<LocalDate, long[]> nights;
+        /** The battery rows sorted by time. */
         private final List<Records.Battery> batteryRows;
+        /** The step rows sorted by start, and their starts for the binary search of a day. */
         private final List<Records.Steps> stepRows;
+        private final long[] stepStarts;
         private final HeartIndex heartIndex;
         private final Zones zones;
 
@@ -494,10 +543,20 @@ public final class WatchDays {
             this.battery = Collections.unmodifiableSortedMap(batteryPerDay(battery, z));
             this.newestBattery = newestBattery(battery);
             this.rem = rem;
-            this.sleep = new ArrayList<Records.Sleep>(sleep);
-            this.stepRows = new ArrayList<Records.Steps>(steps);
+            this.sleep = byStart(sleep);
+            this.nights = stretches(this.sleep, LocalDate.MIN, LocalDate.MAX, z);
+            List<Records.Steps> st = new ArrayList<Records.Steps>(steps);
+            Collections.sort(st, new Comparator<Records.Steps>() {
+                @Override
+                public int compare(Records.Steps a, Records.Steps b) {
+                    return Long.compare(a.start, b.start);
+                }
+            });
+            this.stepRows = st;
+            this.stepStarts = new long[st.size()];
+            for (int k = 0; k < st.size(); k++) stepStarts[k] = st.get(k).start;
             this.heartIndex = new HeartIndex(heart);
-            this.batteryRows = new ArrayList<Records.Battery>(battery);
+            this.batteryRows = sorted(battery);
             // the rows themselves (no copies), grouped in their order, then sorted per day by time like heartOn and
             // workoutsOn (a stable sort, so rows with the same time keep the same order)
             for (Records.Heart h : heart) {
@@ -544,14 +603,18 @@ public final class WatchDays {
             return l == null ? new ArrayList<Records.Workout>() : new ArrayList<Records.Workout>(l);
         }
 
-        /** As {@link WatchDays#nightFor} (the sleep rows are few, so it is worked out per day). */
+        /**
+         * As {@link WatchDays#nightFor}: the day's stretch is looked up (three years hold tens of thousands of sleep pieces,
+         * which each tap used to sort and join again on the main thread); the night is a new object on each call, as before.
+         */
         public Night nightFor(LocalDate day) {
-            return WatchDays.nightFor(sleep, day, zones);
+            long[] b = nights.get(day);
+            return b == null ? null : night(sleep, b);
         }
 
-        /** As {@link WatchDays#stepsPerHour} for {@code day} (its midnights in its zone). */
+        /** As {@link WatchDays#stepsPerHour} for {@code day} (its midnights in its zone), visiting only that day's rows. */
         public double[] stepsPerHour(LocalDate day) {
-            return WatchDays.stepsPerHour(stepRows, dayStart(day, zones), dayStart(day.plusDays(1), zones));
+            return stepsPerHourSorted(stepRows, stepStarts, dayStart(day, zones), dayStart(day.plusDays(1), zones));
         }
 
         /** As {@link WatchDays#heartIn} for a night. */
@@ -559,9 +622,9 @@ public final class WatchDays {
             return heartIndex.in(n.start, n.end);
         }
 
-        /** As {@link WatchDays#dropPerDay} on the battery rows. */
+        /** As {@link WatchDays#dropPerDay} on the battery rows (sorted once). */
         public double dropPerDay(long from) {
-            return WatchDays.dropPerDay(batteryRows, from);
+            return dropPerDaySorted(batteryRows, from);
         }
     }
 

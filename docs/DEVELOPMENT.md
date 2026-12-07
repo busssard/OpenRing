@@ -35,6 +35,7 @@ Everything you need to build, test, change and release Open Ring. Read
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md` | For users, contributors, and security and privacy |
 | `LICENSE`, `NOTICE` | MIT license; credits for the ported open_oura and open_health code |
 | `CLAUDE.md` | Rules and context for Claude sessions working on the repository |
+| `tests/java/WatchIndexTest.java` | The Watch page's per day lookups, `core/withings/WatchDays.Index` (the night, the steps per hour, the battery drop), against a copy of the code before they were worked out once: every day of three made up years with trips and clock change days gives the same answers, and a tap only looks its day up; run at the end of `tests/run_tests.sh` |
 
 ## Building
 
