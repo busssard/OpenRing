@@ -1307,9 +1307,9 @@ public class CoreTest {
     /** Owner's wish of 28 November: the Log tab says what was slow, how long and with how much memory. */
     static void speedLines() {
         long mb = 1024L * 1024L;
-        check("speed: a fast step writes nothing", app.openring.core.Speed.slow("Sleep tab built", 499, "12 tiles", 84 * mb, 256 * mb) == null);
-        eq("speed: a slow step, its time, detail and memory", app.openring.core.Speed.slow("Sleep tab built", 2400, "12 tiles", 84 * mb, 256 * mb),
-                "slow: Sleep tab built in 2.4 s (12 tiles), memory 84 of 256 MB");
+        check("speed: a fast step writes nothing", app.openring.core.Speed.slow("sleep tab built", 499, "14 cards", 84 * mb, 256 * mb) == null);
+        eq("speed: a slow step, its time, detail and memory", app.openring.core.Speed.slow("sleep tab built", 2400, "14 cards", 84 * mb, 256 * mb),
+                "slow: sleep tab built in 2.4 s (14 cards), memory 84 of 256 MB");
         eq("speed: exactly half a second is slow", app.openring.core.Speed.slow("day loaded", 500, null, 0, 256 * mb), "slow: day loaded in 0.5 s, memory 0 of 256 MB");
         eq("speed: long steps in whole seconds", app.openring.core.Speed.took("analysis", 61400, "", 120 * mb, 256 * mb), "took: analysis 61 s, memory 120 of 256 MB");
         eq("speed: the start line", app.openring.core.Speed.start("2.3.4", "Samsung SM-A536B", 13, 8, 256 * mb, 1800 * mb, false, 42 * mb),
@@ -1317,6 +1317,12 @@ public class CoreTest {
         check("speed: a phone low on memory says so", app.openring.core.Speed.start("2", "x", 13, 4, mb, mb, true, mb).contains("1 MB (low)"));
         eq("speed: a memory warning named", app.openring.core.Speed.trim(15, 200 * mb, 256 * mb),
                 "memory: the phone asked to free memory (running critical, level 15), memory 200 of 256 MB");
+        eq("speed: the other memory warning named", app.openring.core.Speed.trim(10, 90 * mb, 256 * mb),
+                "memory: the phone asked to free memory (running low, level 10), memory 90 of 256 MB");
+        eq("speed: a tab shown, with its cards", app.openring.core.Speed.slow("sleep tab shown", 3100, "14 cards", 84 * mb, 256 * mb),
+                "slow: sleep tab shown in 3.1 s (14 cards), memory 84 of 256 MB");
+        eq("speed: screen time read with its first analysis", app.openring.core.Speed.slow("screen time read", 12600, "with analysis", 84 * mb, 256 * mb),
+                "slow: screen time read in 13 s (with analysis), memory 84 of 256 MB");
         check("speed: no dashes in the lines", !app.openring.core.Speed.slow("a", 900, "b", 1, 2).contains(" - "));
     }
 

@@ -173,7 +173,11 @@ public final class MainActivity extends Activity implements RingManager.Listener
         SpeedLog.slow(this, "main screen opened", created, null);
     }
 
-    /** The phone running short of memory while the app is in use is written to the Log tab (owner's wish of 28 November). */
+    /**
+     * The phone running short of memory while the app is in use is written to the Log tab (owner's wish of 28 November).
+     * Android 14 and newer no longer send these two levels (code review of aa6601c), so there no memory line appears; the
+     * memory in each slow and took line is the guide on those phones.
+     */
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -791,8 +795,13 @@ public final class MainActivity extends Activity implements RingManager.Listener
                     // nights of the week it brings in
                     t = SpeedLog.now();
                     boolean first = !app.openring.data.ScreenDays.any(app.openring.data.Db.get(MainActivity.this));
-                    if (!app.openring.data.Analyzer.running() && app.openring.data.ScreenUse.collect(MainActivity.this) > 0 && first) app.openring.data.Analyzer.run(MainActivity.this, null);
-                    SpeedLog.slow(MainActivity.this, "screen time read", t, null);
+                    boolean analysed = false;
+                    if (!app.openring.data.Analyzer.running() && app.openring.data.ScreenUse.collect(MainActivity.this) > 0 && first) {
+                        app.openring.data.Analyzer.run(MainActivity.this, null);
+                        analysed = true;
+                    }
+                    // the very first read includes its analysis, so the line says so (code review of aa6601c)
+                    SpeedLog.slow(MainActivity.this, "screen time read", t, analysed ? "with analysis" : null);
                 } catch (Throwable e) {
                     // as above (issues #230, #235)
                     ok = DayData.failed(MainActivity.this, d, "screen log read or its analysis", e);
@@ -869,7 +878,7 @@ public final class MainActivity extends Activity implements RingManager.Listener
                 if (!isFinishing() && !isDestroyed()) render();
             }
         })) return;
-        long built = SpeedLog.now();
+        final long built = SpeedLog.now();
         View content;
         switch (tab) {
             case Pages.SLEEP:
@@ -902,8 +911,9 @@ public final class MainActivity extends Activity implements RingManager.Listener
             }
         });
         // the Log tab says when building a tab is slow (owner's wish of 28 November); this runs on the screen's own thread
-        SpeedLog.slow(this, app.openring.core.Layout.tab(tab) + " tab built", built,
-                content instanceof ViewGroup ? ((ViewGroup) content).getChildCount() + " cards" : null);
+        final String tabName = app.openring.core.Layout.tab(tab);
+        final String cards = content instanceof ViewGroup ? ((ViewGroup) content).getChildCount() + " cards" : null;
+        SpeedLog.slow(this, tabName + " tab built", built, cards);
         // no copy could be made before this update (issue #242): said once on Today, until OK
         final Prefs np = Prefs.of(this);
         if (tab == Pages.TODAY && !np.demo() && np.beforeUpdateUnseen() && content instanceof LinearLayout) {
@@ -945,6 +955,9 @@ public final class MainActivity extends Activity implements RingManager.Listener
         scroll.post(new Runnable() {
             @Override
             public void run() {
+                // the whole wait for the person: building plus Android's first measure, layout and draw of the new page
+                // (code review of aa6601c); this runs after that first pass, as the scroll restore below relies on
+                SpeedLog.slow(MainActivity.this, tabName + " tab shown", built, cards);
                 scroll.scrollTo(0, y);
                 if (scroll.getScrollY() >= y) wantedY = -1;
                 // the screen test's card (demo mode only): once it is on the page, scroll to it a little below the top

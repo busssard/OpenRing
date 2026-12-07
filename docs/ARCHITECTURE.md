@@ -612,6 +612,12 @@ reaches the log or a notification. The demo file has one made up night (the day 
    half a second or more (with the memory in use); a `took:` line for every sync download and analysis after a sync; and a
    `memory:` line when the phone says it runs low while the app is open. Measuring is a clock read per step; nothing runs
    on its own and nothing is stored (the Log tab lives in memory, so copy it before closing the app).
+   What the lines cover: `tab built` ends when the cards exist, before Android measures, lays out and draws them;
+   `tab shown` is taken in `scroll.post` after that first pass, so it is the whole wait (both start at the same moment,
+   the difference is Android's layout and drawing). `screen time read` says `with analysis` when the very first read
+   also analysed the nights it brought in. The `memory:` line comes from `onTrimMemory` levels `TRIM_MEMORY_RUNNING_LOW`
+   and `RUNNING_CRITICAL`, which Android 14 (API 34) and newer no longer send: on those phones it never appears, so a
+   missing `memory:` line there does not mean memory was fine; the memory in each `slow:` and `took:` line is the guide.
    Each week replaces the stored nights from its start, moved back to the start of any sleep (found now or
    stored) that crosses it, so a sleep stored with an end shortened by phone use is replaced, never doubled
    (`Analyzer.boundary`, issue #132); the days of the nights it replaced are analysed again too, and the main
