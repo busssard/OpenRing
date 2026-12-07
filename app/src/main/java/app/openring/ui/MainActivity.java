@@ -56,6 +56,7 @@ public final class MainActivity extends Activity implements RingManager.Listener
 
     @Override
     protected void onCreate(Bundle b) {
+        long created = SpeedLog.now();
         super.onCreate(b);
         Object last = getLastNonConfigurationInstance();
         // handed over by a turned phone: the same process, which already checked the demo
@@ -167,6 +168,20 @@ public final class MainActivity extends Activity implements RingManager.Listener
             // from the launcher (no saved screen then): finish it, progress shows only if work is left (issue #69)
             startDemo(false);
         }
+        // the Log tab's first line of a session and a slow start (owner's wish of 28 November)
+        SpeedLog.start(this);
+        SpeedLog.slow(this, "main screen opened", created, null);
+    }
+
+    /**
+     * The phone running short of memory while the app is in use is written to the Log tab (owner's wish of 28 November).
+     * Android 14 and newer no longer send these two levels (code review of aa6601c), so there no memory line appears; the
+     * memory in each slow and took line is the guide on those phones.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) SpeedLog.trim(this, level);
     }
 
     /**
@@ -772,10 +787,12 @@ public final class MainActivity extends Activity implements RingManager.Listener
                 // while an analysis runs (a re analysis of the whole history takes minutes) the screen shows the stored
                 // nights at once; the zone note, the screen log and their analysis wait for the next load (review of #243)
                 boolean ok = true;
+                long t = SpeedLog.now();
                 try {
                     // the phone's time zone at every start (issue #22); a new zone analyses the nights since
                     // the last note again, so they count in the zone you woke up in. Demo mode notes nothing.
                     app.openring.data.Analyzer.beforeLoad(MainActivity.this);
+                    SpeedLog.slow(MainActivity.this, "time zone check", t, null);
                 } catch (Throwable e) {
                     // a failed analysis rolled back and stored its error, also out of memory (issue #230); a failed
                     // zone note stored nothing, so both are noted for the data check (issue #235)
@@ -784,16 +801,26 @@ public final class MainActivity extends Activity implements RingManager.Listener
                 try {
                     // screen time is read on this phone (issue #13); the very first read also updates the
                     // nights of the week it brings in
+                    t = SpeedLog.now();
                     boolean first = !app.openring.data.ScreenDays.any(app.openring.data.Db.get(MainActivity.this));
-                    if (!app.openring.data.Analyzer.running() && app.openring.data.ScreenUse.collect(MainActivity.this) > 0 && first) app.openring.data.Analyzer.run(MainActivity.this, null);
+                    boolean analysed = false;
+                    if (!app.openring.data.Analyzer.running() && app.openring.data.ScreenUse.collect(MainActivity.this) > 0 && first) {
+                        app.openring.data.Analyzer.run(MainActivity.this, null);
+                        analysed = true;
+                    }
+                    // the very first read includes its analysis, so the line says so (code review of aa6601c)
+                    SpeedLog.slow(MainActivity.this, "screen time read", t, analysed ? "with analysis" : null);
                 } catch (Throwable e) {
                     // as above (issues #230, #235)
                     ok = DayData.failed(MainActivity.this, d, "screen log read or its analysis", e);
                 }
                 try {
                     // the ring's newest day, or the phone's newest steps (issue #329): a phone reading after midnight moves here
+                    t = SpeedLog.now();
                     latest = app.openring.data.Db.get(MainActivity.this).latestDayWithPhone();
                     DayData r = DayData.load(MainActivity.this, d);
+                    // the Log tab says when loading a day is slow (owner's wish of 28 November)
+                    SpeedLog.slow(MainActivity.this, "day loaded", t, d.toString());
                     if (ok && r.ok) DayData.allRead(MainActivity.this, d);
                     return r;
                 } catch (RuntimeException e) {
@@ -859,6 +886,7 @@ public final class MainActivity extends Activity implements RingManager.Listener
                 if (!isFinishing() && !isDestroyed()) render();
             }
         })) return;
+        final long built = SpeedLog.now();
         View content;
         switch (tab) {
             case Pages.SLEEP:
@@ -890,6 +918,10 @@ public final class MainActivity extends Activity implements RingManager.Listener
                 render();
             }
         });
+        // the Log tab says when building a tab is slow (owner's wish of 28 November); this runs on the screen's own thread
+        final String tabName = app.openring.core.Layout.tab(tab);
+        final String cards = content instanceof ViewGroup ? ((ViewGroup) content).getChildCount() + " cards" : null;
+        SpeedLog.slow(this, tabName + " tab built", built, cards);
         // no copy could be made before this update (issue #242): said once on Today, until OK
         final Prefs np = Prefs.of(this);
         if (tab == Pages.TODAY && !np.demo() && np.beforeUpdateUnseen() && content instanceof LinearLayout) {
@@ -931,6 +963,9 @@ public final class MainActivity extends Activity implements RingManager.Listener
         scroll.post(new Runnable() {
             @Override
             public void run() {
+                // the whole wait for the person: building plus Android's first measure, layout and draw of the new page
+                // (code review of aa6601c); this runs after that first pass, as the scroll restore below relies on
+                SpeedLog.slow(MainActivity.this, tabName + " tab shown", built, cards);
                 scroll.scrollTo(0, y);
                 if (scroll.getScrollY() >= y) wantedY = -1;
                 // the screen test's card (demo mode only): once it is on the page, scroll to it a little below the top

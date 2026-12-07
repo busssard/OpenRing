@@ -181,6 +181,12 @@ public final class RingManager {
         });
     }
 
+    /** A "took:" line for the Log tab with the time since {@code start} and the memory in use (owner's wish of 28 November). */
+    void logTook(String what, long start, String detail) {
+        Runtime r = Runtime.getRuntime();
+        log(app.openring.core.Speed.took(what, android.os.SystemClock.elapsedRealtime() - start, detail, r.totalMemory() - r.freeMemory(), r.maxMemory()));
+    }
+
     public void log(String msg) {
         SimpleDateFormat f = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US);
         f.setTimeZone(TimeZone.getDefault());
@@ -554,7 +560,10 @@ public final class RingManager {
                 shownBackground = ticket.background;
                 prefs.setLastAttempt(System.currentTimeMillis() / 1000);
                 notifyListeners();
+                long downloadStart = android.os.SystemClock.elapsedRealtime();
                 download(res, key, prefs, ConnectPlan.of(ticket.background));
+                // how long the ring took, every sync (owner's wish of 28 November)
+                logTook("sync download", downloadStart, res.ok ? "ok" : "failed");
             } finally {
                 try {
                     prefs.setLastSyncError(SyncError.stored(res.ok, res.message));
@@ -595,7 +604,9 @@ public final class RingManager {
                         log("nothing new since the last analysis, not analysed again");
                     } else {
                         forceStatus("Analysing");
+                        long analysisStart = android.os.SystemClock.elapsedRealtime();
                         Analyzer.run(ctx, alog);
+                        logTook("analysis after sync", analysisStart, null);
                     }
                 }
             } catch (Throwable e) {
