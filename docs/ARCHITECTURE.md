@@ -732,8 +732,8 @@ logged for a later day, no cycle ending in one; the axis runs to today's period)
 the two can differ a little); no change test (one value per cycle is no daily series), and no "Period started" marks there. A sixth
 group **Life** shows the days with each factor (`Trends.counts`): a count per period of the days from the first day up to today,
 no band; a period without any logged factor is a gap, not 0, and one not counted whole (the one so far, a first one from the
-first day) is hollow. Its comparison is plain shares ("on 3 of 26 days so far (12 %)"), as phase 1 up to yesterday and from 7
-days of the month, no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
+first day) is hollow. Its comparison is plain shares ("on 3 of 27 days so far (11 %)"), today counted as in the chart (a
+tag is final once logged, unlike phase 1's values), from 7 days of the month as phase 1, no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
 adds the picked factor's days as `TrendChange.LIFE` events: one dot per period that has it (`TrendChange.drawn`), counted in the
 touch readout ("Alcohol on 6 days"), never in `around`, the chart note or a test. Display only, nothing stored.
 

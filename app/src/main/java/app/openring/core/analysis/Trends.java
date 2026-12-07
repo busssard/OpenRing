@@ -1086,17 +1086,18 @@ public final class Trends {
     }
 
     /**
-     * Life factors' "This month against the last": "This month: alcohol on 3 of 26 days so far (12 %), last month on 6 of 31
+     * Life factors' "This month against the last": "This month: alcohol on 3 of 27 days so far (11 %), last month on 6 of 31
      * days (19 %)." Plain shares, no range: a count of days logged by hand is the evidence itself. A month without any logged
-     * factor says so. As phase 1's {@link #compare}: this month so far without today (it is not over), and under {@link #MIN_DAYS}
-     * days of it {@link #TOO_FEW_NOW}.
+     * factor says so. The days so far count today, as the chart's dot and touch text do (a tag counts once it is logged, unlike
+     * phase 1's values, which are final only once the day is over); as phase 1's {@link #compare}, under {@link #MIN_DAYS} days
+     * of this month (also of a history that started in it) {@link #TOO_FEW_NOW}.
      */
     public static String lifeCompare(Map<LocalDate, List<String>> days, String key, String name, LocalDate today, LocalDate first) {
-        if (today.getDayOfMonth() - 1 < MIN_DAYS) return TOO_FEW_NOW;
-        View v = counts(days, key, name, MONTHS, today.minusDays(1), first);
+        if (today.getDayOfMonth() < MIN_DAYS) return TOO_FEW_NOW;
+        View v = counts(days, key, name, MONTHS, today, first);
         Bucket now = v.buckets.isEmpty() ? null : v.buckets.get(v.buckets.size() - 1);
-        // from the 8th on, the newest period is this month: a history that started in it may still hold too few of its days
-        if (now != null && now.of < MIN_DAYS) return TOO_FEW_NOW;
+        // from the 7th on, the newest period is this month; none (no history yet) or too few of its days: too few to compare
+        if (now == null || now.of < MIN_DAYS) return TOO_FEW_NOW;
         Bucket last = v.buckets.size() < 2 ? null : v.buckets.get(v.buckets.size() - 2);
         boolean n = now != null && now.logged, b = last != null && last.logged;
         if (!n && !b) return "Nothing logged this month or last month.";

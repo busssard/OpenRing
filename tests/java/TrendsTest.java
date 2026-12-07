@@ -778,28 +778,39 @@ public class TrendsTest {
         for (int k : new int[] {6, 13, 20}) d.put(LocalDate.parse("2026-11-01").plusDays(k), Arrays.asList("alcohol"));
         LocalDate today = LocalDate.parse("2026-11-27");
         eq("the design's sentence", t(Trends.lifeCompare(d, "alcohol", "alcohol", today, oct)),
-                "This month: alcohol on 3 of 26 days so far (12 %), last month on 6 of 31 days (19 %).");
+                "This month: alcohol on 3 of 27 days so far (11 %), last month on 6 of 31 days (19 %).");
+        Trends.View dm = Trends.counts(d, "alcohol", "alcohol", Trends.MONTHS, today, oct);
+        check("the touch text and the line count the same days so far (today included)",
+                Trends.lifeCompare(d, "alcohol", "alcohol", today, oct).contains(Trends.readout(dm, dm.buckets.size() - 1, L).replace("November 2026: alcohol ", "")));
         TreeMap<LocalDate, List<String>> l = lifeLog();
         eq("this month against a month with another factor only", t(Trends.lifeCompare(l, "alcohol", "alcohol", LIFE_TODAY, LIFE_FIRST)),
-                "This month: alcohol on 2 of 14 days so far (14 %), last month on 0 of 31 days (0 %).");
+                "This month: alcohol on 2 of 15 days so far (13 %), last month on 0 of 31 days (0 %).");
         eq("last month nothing logged", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-03-10"), LIFE_FIRST)),
-                "This month: alcohol on 0 of 9 days so far (0 %), last month nothing logged.");
+                "This month: alcohol on 0 of 10 days so far (0 %), last month nothing logged.");
         eq("this month nothing logged yet", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-02-15"), LIFE_FIRST)),
                 "This month: nothing logged yet, last month alcohol on 2 of 31 days (6 %).");
         TreeMap<LocalDate, List<String>> old = new TreeMap<LocalDate, List<String>>();
         old.put(LocalDate.parse("2026-01-05"), Arrays.asList("alcohol"));
         eq("neither month", t(Trends.lifeCompare(old, "alcohol", "alcohol", LocalDate.parse("2026-03-15"), LIFE_FIRST)), "Nothing logged this month or last month.");
-        // as phase 1 (code review of 1534c56): today not counted, under 7 days of this month too few to compare
+        // as phase 1 (code review of 1534c56): under 7 days of this month too few to compare; a tag counts once logged, today too
         eq("the 1st of a month: too few", Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-01"), LIFE_FIRST), Trends.TOO_FEW_NOW);
-        eq("the 7th (6 days over): too few", Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-07"), LIFE_FIRST), Trends.TOO_FEW_NOW);
-        eq("the 8th (7 days over): compared", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-08"), LIFE_FIRST)),
+        eq("the 6th: too few", Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-06"), LIFE_FIRST), Trends.TOO_FEW_NOW);
+        eq("the 7th (7 days so far): compared", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-07"), LIFE_FIRST)),
                 "This month: alcohol on 1 of 7 days so far (14 %), last month on 0 of 31 days (0 %).");
-        eq("the 9th: the day logged today (9 April) not yet counted", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-09"), LIFE_FIRST)),
-                "This month: alcohol on 1 of 8 days so far (13 %), last month on 0 of 31 days (0 %).");
+        eq("the 9th: the day logged today (9 April) counted, as in the chart", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-09"), LIFE_FIRST)),
+                "This month: alcohol on 2 of 9 days so far (22 %), last month on 0 of 31 days (0 %).");
         TreeMap<LocalDate, List<String>> fresh = new TreeMap<LocalDate, List<String>>();
         fresh.put(LocalDate.parse("2026-04-12"), Arrays.asList("alcohol"));
         eq("a history that starts this month: too few days of it", Trends.lifeCompare(fresh, "alcohol", "alcohol", LIFE_TODAY, LocalDate.parse("2026-04-10")),
                 Trends.TOO_FEW_NOW);
+        // independent review of 2268219: a history that starts today, a factor logged today, on the 15th
+        TreeMap<LocalDate, List<String>> justNow = new TreeMap<LocalDate, List<String>>();
+        justNow.put(LIFE_TODAY, Arrays.asList("alcohol"));
+        eq("a history starting today: too few, not \"nothing logged\"", Trends.lifeCompare(justNow, "alcohol", "alcohol", LIFE_TODAY, LIFE_TODAY), Trends.TOO_FEW_NOW);
+        Trends.View jm = Trends.counts(justNow, "alcohol", "alcohol", Trends.MONTHS, LIFE_TODAY, LIFE_TODAY);
+        eq("its month in the chart: today's tag counted", t(Trends.readout(jm, 0, L)), "April 2026: alcohol on 1 of 1 day so far");
+        check("its dot hollow, at 1", jm.buckets.get(0).hollow && jm.buckets.get(0).value == 1);
+        eq("no history at all: too few", Trends.lifeCompare(new TreeMap<LocalDate, List<String>>(), "alcohol", "alcohol", LIFE_TODAY, null), Trends.TOO_FEW_NOW);
         eq("a fixed tag in small letters", Trends.inSentence("caffeine_late", "Caffeine late"), "caffeine late");
         eq("an own tag as typed", Trends.inSentence("own:1", "Late Dinner"), "Late Dinner");
         eq("no name", Trends.inSentence(null, null), "it");

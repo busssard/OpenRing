@@ -1207,7 +1207,7 @@ public final class Explain {
     public static final String TRENDS_PERIODS_NOTE = "Every period that has ended. One value for each period cannot be compared month "
             + "against month, so the last ones are shown together.";
     /** Under the Life group's this month against the last. */
-    public static final String TRENDS_LIFE_COMPARE = "Days you logged, as a share of the days so far (without today, it is not over). No range: a log you keep by hand "
+    public static final String TRENDS_LIFE_COMPARE = "Days you logged, as a share of the days so far (today included, as in the chart). No range: a log you keep by hand "
             + "is the evidence itself, and a range would suggest more precision than it has.";
     /** The chip row under the chart on every measure but the Life group's (phase 3), "None" first and picked when the page opens. */
     public static final String TRENDS_MARK = "Mark days with", TRENDS_MARK_NONE = "None";
