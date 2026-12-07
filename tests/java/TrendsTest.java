@@ -598,7 +598,7 @@ public class TrendsTest {
         eq("cycle years: 2025 and 2026", y.buckets.size(), 2);
         Trends.Bucket y5 = y.buckets.get(0), y6 = y.buckets.get(1);
         check("2025: four cycles of 29 days, a band with 4 or more", y5.n == 4 && Math.abs(y5.value - 29) < 1e-9 && y5.lo == 29 && y5.hi == 29);
-        eq("2025's readout", t(Trends.readout(y, 0, L)), "2025: 4 cycles, 29 days on average, middle half 29 to 29 days");
+        eq("2025's readout", t(Trends.readout(y, 0, L)), "2025: 4 cycles, 29 days on average, middle half about 29 days");
         near("2026: the left out cycle not in the mean", y6.value, (35 + 27 + 31 + 29) / 4.0, 1e-9);
         check("2026: not hollow, as it has cycles kept", !y6.hollow && y6.n == 5);
         int yh = 0;
@@ -665,14 +665,24 @@ public class TrendsTest {
         double[] last = {29, 29, 35, 27, 31, 29};
         String want = "Your last 6 cycles: " + Math.round(Stats.mean(last)) + " days on average, middle half " + Math.round(Stats.percentile(last, 0.25))
                 + " to " + Math.round(Stats.percentile(last, 0.75)) + " days.";
-        eq("the last 6 cycles", t(Trends.cycleLine(c.cycles, CYCLE_TODAY)), want);
-        eq("the last 6 periods", t(Trends.periodLine(c.finished(), CYCLE_TODAY)), "Your last 6 periods: 5 days on average, middle half 5 to 5 days.");
+        eq("the last 6 cycles", t(Trends.cycleLine(c, CYCLE_TODAY)), want);
+        eq("the last 6 periods", t(Trends.periodLine(c.finished(), CYCLE_TODAY)), "Your last 6 periods: 5 days on average, middle half about 5 days.");
         Cycles three = cyclesOf(CYCLE_TODAY, "2026-01-01", "2026-01-28", "2026-02-27", "2026-03-28");
-        eq("fewer than 6: all of them, from the shortest to the longest", t(Trends.cycleLine(three.cycles, CYCLE_TODAY)), "Your 3 cycles: 29 days on average, from 27 to 30 days.");
+        eq("fewer than 6: all of them, from the shortest to the longest", t(Trends.cycleLine(three, CYCLE_TODAY)), "Your 3 cycles: 29 days on average, from 27 to 30 days.");
         Cycles one = cyclesOf(CYCLE_TODAY, "2026-01-01", "2026-01-28");
-        eq("one cycle: too few", t(Trends.cycleLine(one.cycles, CYCLE_TODAY)), "Too few cycles yet.");
+        eq("one cycle: too few", t(Trends.cycleLine(one, CYCLE_TODAY)), "Too few cycles yet.");
         eq("no cycles: too few", Trends.cycleLine(null, CYCLE_TODAY), Trends.FEW_CYCLES);
         eq("one period ended: too few", t(Trends.periodLine(cyclesOf(CYCLE_TODAY, "2026-01-01").finished(), CYCLE_TODAY)), "Too few periods yet.");
+        // both ends the same (code review of 1534c56): never "5 to 5 days"
+        Cycles same = cyclesOf(CYCLE_TODAY, "2026-01-01", "2026-01-29", "2026-02-26", "2026-03-26");
+        eq("fewer than 4, all the same length", t(Trends.cycleLine(same, CYCLE_TODAY)), "Your 3 cycles: 28 days on average, all 28 days.");
+        eq("two periods of 5 days", t(Trends.periodLine(same.finished().subList(0, 2), CYCLE_TODAY)), "Your 2 periods: 5 days on average, all 5 days.");
+        eq("the middle half's ends apart", Trends.half(27, 30), "27 to 30 days");
+        eq("the middle half's ends the same", Trends.half(5, 5), "about 5 days");
+        eq("one day", Trends.half(1, 1), "about 1 day");
+        for (String s : new String[] {Trends.cycleLine(c, CYCLE_TODAY), Trends.periodLine(c.finished(), CYCLE_TODAY), Trends.cycleLine(same, CYCLE_TODAY)}) {
+            check("no line says \"N to N days\": " + s, !s.matches(".* (\\d+) to \\1 days?.*"));
+        }
     }
 
     /** Made up life log: two factors on one day, an own tag, a month without any factor, a factor before the first day, one after today. */
@@ -724,6 +734,18 @@ public class TrendsTest {
         eq("weeks: every day with alcohol up to today once", n, 5);
         eq("weeks: the first week (29 Dec to 4 Jan) from 30 December", w.buckets.get(0).of, 6);
         eq("weeks: this week so far (Monday 13 to Wednesday 15 April)", w.buckets.get(w.buckets.size() - 1).of, 3);
+        // hollow (code review of 1534c56): a period not counted whole, so it does not look like a drop; the numbers stay
+        StringBuilder hm = new StringBuilder();
+        for (Trends.Bucket b : m.buckets) hm.append(b.hollow ? 'o' : '.');
+        eq("months: December from 30 December and April so far hollow, the whole ones (a gap too) not", hm.toString(), "o...o");
+        check("hollow changes no number", m.buckets.get(0).n == 1 && m.buckets.get(4).n == 2 && m.buckets.get(4).value == 2);
+        check("years: 2025 from 30 December and 2026 so far both hollow", y.buckets.get(0).hollow && y.buckets.get(1).hollow);
+        int wh = 0;
+        for (Trends.Bucket b : w.buckets) if (b.hollow) wh++;
+        check("weeks: only the first and this week hollow", wh == 2 && w.buckets.get(0).hollow && w.buckets.get(w.buckets.size() - 1).hollow);
+        Trends.View whole = Trends.counts(d, "alcohol", "alcohol", Trends.MONTHS, LocalDate.parse("2026-03-31"), LocalDate.parse("2025-12-01"));
+        check("a first month from its first day is whole; today on the last day of a month still hollow (not over)",
+                !whole.buckets.get(0).hollow && whole.buckets.get(whole.buckets.size() - 1).hollow && whole.buckets.get(whole.buckets.size() - 1).of == 31);
         Trends.View own = Trends.counts(d, "own:1700000000000", "Late dinner", Trends.MONTHS, LIFE_TODAY, LIFE_FIRST);
         eq("an own tag, its name as typed", t(Trends.readout(own, 1, L)), "January 2026: Late dinner on 1 of 31 days");
         Trends.View later = Trends.counts(d, "alcohol", "alcohol", Trends.MONTHS, LIFE_TODAY, LocalDate.parse("2025-11-20"));
@@ -756,17 +778,28 @@ public class TrendsTest {
         for (int k : new int[] {6, 13, 20}) d.put(LocalDate.parse("2026-11-01").plusDays(k), Arrays.asList("alcohol"));
         LocalDate today = LocalDate.parse("2026-11-27");
         eq("the design's sentence", t(Trends.lifeCompare(d, "alcohol", "alcohol", today, oct)),
-                "This month: alcohol on 3 of 27 days so far (11 %), last month on 6 of 31 days (19 %).");
+                "This month: alcohol on 3 of 26 days so far (12 %), last month on 6 of 31 days (19 %).");
         TreeMap<LocalDate, List<String>> l = lifeLog();
         eq("this month against a month with another factor only", t(Trends.lifeCompare(l, "alcohol", "alcohol", LIFE_TODAY, LIFE_FIRST)),
-                "This month: alcohol on 2 of 15 days so far (13 %), last month on 0 of 31 days (0 %).");
+                "This month: alcohol on 2 of 14 days so far (14 %), last month on 0 of 31 days (0 %).");
         eq("last month nothing logged", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-03-10"), LIFE_FIRST)),
-                "This month: alcohol on 0 of 10 days so far (0 %), last month nothing logged.");
+                "This month: alcohol on 0 of 9 days so far (0 %), last month nothing logged.");
         eq("this month nothing logged yet", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-02-15"), LIFE_FIRST)),
                 "This month: nothing logged yet, last month alcohol on 2 of 31 days (6 %).");
         TreeMap<LocalDate, List<String>> old = new TreeMap<LocalDate, List<String>>();
         old.put(LocalDate.parse("2026-01-05"), Arrays.asList("alcohol"));
         eq("neither month", t(Trends.lifeCompare(old, "alcohol", "alcohol", LocalDate.parse("2026-03-15"), LIFE_FIRST)), "Nothing logged this month or last month.");
+        // as phase 1 (code review of 1534c56): today not counted, under 7 days of this month too few to compare
+        eq("the 1st of a month: too few", Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-01"), LIFE_FIRST), Trends.TOO_FEW_NOW);
+        eq("the 7th (6 days over): too few", Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-07"), LIFE_FIRST), Trends.TOO_FEW_NOW);
+        eq("the 8th (7 days over): compared", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-08"), LIFE_FIRST)),
+                "This month: alcohol on 1 of 7 days so far (14 %), last month on 0 of 31 days (0 %).");
+        eq("the 9th: the day logged today (9 April) not yet counted", t(Trends.lifeCompare(l, "alcohol", "alcohol", LocalDate.parse("2026-04-09"), LIFE_FIRST)),
+                "This month: alcohol on 1 of 8 days so far (13 %), last month on 0 of 31 days (0 %).");
+        TreeMap<LocalDate, List<String>> fresh = new TreeMap<LocalDate, List<String>>();
+        fresh.put(LocalDate.parse("2026-04-12"), Arrays.asList("alcohol"));
+        eq("a history that starts this month: too few days of it", Trends.lifeCompare(fresh, "alcohol", "alcohol", LIFE_TODAY, LocalDate.parse("2026-04-10")),
+                Trends.TOO_FEW_NOW);
         eq("a fixed tag in small letters", Trends.inSentence("caffeine_late", "Caffeine late"), "caffeine late");
         eq("an own tag as typed", Trends.inSentence("own:1", "Late Dinner"), "Late Dinner");
         eq("no name", Trends.inSentence(null, null), "it");
@@ -776,7 +809,7 @@ public class TrendsTest {
                 "Dots under the chart: each week with alcohol. Touch a week to see on how many days you logged it. They do not change any number.");
         check("explain lines name every period, not only months", Trends.explain(Trends.CYCLE, -1).contains("week, month or year")
                 && Trends.explain(Trends.PERIOD_DAYS, -1).contains("week, month or year") && Trends.explain(Trends.LIFE, -1).contains("week, month or year"));
-        eq("the chart's text", t(Trends.note(Trends.LIFE, Trends.MONTHS)), "Dot: the days you logged it in each month. No dot: nothing logged that month. Touch to read.");
+        eq("the chart's text", t(Trends.note(Trends.LIFE, Trends.MONTHS)), "Dot: the days you logged it in each month. Hollow: only part of the month counted (this one so far, or your first). No dot: nothing logged that month. Touch to read.");
         t(Trends.explain(Trends.LIFE, -1));
         eq("a count of days", Trends.value(Trends.LIFE, 6, L), "6 days");
     }

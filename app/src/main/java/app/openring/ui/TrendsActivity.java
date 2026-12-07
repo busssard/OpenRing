@@ -339,7 +339,7 @@ public final class TrendsActivity extends Activity {
                         compared = Trends.lifeCompare(lf, fk, fName, t, first);
                     } else if (m == Trends.CYCLE) {
                         view = Trends.cycles(cy.cycles, p, t);
-                        compared = Trends.cycleLine(cy.cycles, t);
+                        compared = Trends.cycleLine(cy, t);
                     } else if (m == Trends.PERIOD_DAYS) {
                         // the periods that are over, as the tracker's own rule (not the running one, not one logged ahead)
                         view = Trends.periods(cy.finished(), p, t);

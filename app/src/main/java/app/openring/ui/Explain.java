@@ -1189,7 +1189,7 @@ public final class Explain {
             + "the highest values, so one odd night does not move the band. Steps and active calories count only days the device was "
             + "worn for an hour or more, screen time only days the phone recorded completely; days without are left out, not zero. "
             + "Today's steps, calories and screen time count once the day is over. Cycle and period length come from the period "
-            + "tracker, one value for each cycle or period, in the month it started. Life counts the days you logged a factor; a month "
+            + "tracker, one value for each cycle or period, in the week, month or year it started. Life counts the days you logged a factor; a month "
             + "without any logged factor is left empty, not zero. Marking days with a factor only draws them, it changes no number. "
             + "Nothing here changes your stored numbers.";
 
@@ -1202,11 +1202,12 @@ public final class Explain {
     /** Phase 3 (issue #374): the card under the chart for cycle and period length, instead of this month against the last. */
     public static final String TRENDS_CYCLES_CAPTION = "Your recent cycles", TRENDS_PERIODS_CAPTION = "Your recent periods";
     public static final String TRENDS_CYCLES_NOTE = "Only cycles the period tracker keeps in its averages, as on Body. "
-            + "One value for each cycle cannot be compared month against month, so the last ones are shown together.";
+            + "One value for each cycle cannot be compared month against month, so the last ones are shown together. The average "
+            + "here is the plain average of your last cycles (up to 6); Body's usual length counts up to 12, so the two can differ a little.";
     public static final String TRENDS_PERIODS_NOTE = "Every period that has ended. One value for each period cannot be compared month "
             + "against month, so the last ones are shown together.";
     /** Under the Life group's this month against the last. */
-    public static final String TRENDS_LIFE_COMPARE = "Days you logged, as a share of the days so far. No range: a log you keep by hand "
+    public static final String TRENDS_LIFE_COMPARE = "Days you logged, as a share of the days so far (without today, it is not over). No range: a log you keep by hand "
             + "is the evidence itself, and a range would suggest more precision than it has.";
     /** The chip row under the chart on every measure but the Life group's (phase 3), "None" first and picked when the page opens. */
     public static final String TRENDS_MARK = "Mark days with", TRENDS_MARK_NONE = "None";

@@ -728,10 +728,12 @@ gets **Cycle length** and **Period length** (`Trends.cycles`, `Trends.periods`: 
 week, month or year it started, the dot the mean of the cycles the tracker keeps, the band from 4 of them, a period with only
 `leftOut` cycles a hollow dot, each left out cycle a hollow small dot; only what `Cycles.finished` counts: no running period, none
 logged for a later day, no cycle ending in one; the axis runs to today's period). Instead of this month against the last, one line on the last
-6 (`Trends.cycleLine`); no change test (one value per cycle is no daily series), and no "Period started" marks there. A sixth
+6 kept cycles (`Trends.cycleLine`, the plain mean; Body's typical length is `Cycles.typical` over up to 12, the note says
+the two can differ a little); no change test (one value per cycle is no daily series), and no "Period started" marks there. A sixth
 group **Life** shows the days with each factor (`Trends.counts`): a count per period of the days from the first day up to today,
-no band; a period without any logged factor is a gap, not 0. Its comparison is plain shares ("on 3 of 27 days so far (11 %)"),
-no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
+no band; a period without any logged factor is a gap, not 0, and one not counted whole (the one so far, a first one from the
+first day) is hollow. Its comparison is plain shares ("on 3 of 26 days so far (12 %)"), as phase 1 up to yesterday and from 7
+days of the month, no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
 adds the picked factor's days as `TrendChange.LIFE` events: one dot per period that has it (`TrendChange.drawn`), counted in the
 touch readout ("Alcohol on 6 days"), never in `around`, the chart note or a test. Display only, nothing stored.
 

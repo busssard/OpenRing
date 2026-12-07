@@ -531,7 +531,10 @@ public final class Trends {
             return "Dot: the average of the periods that started in each " + each + ". Band: their middle half, with 4 periods or more. "
                     + "Small dots: each period. Touch to read.";
         }
-        if (measure == LIFE) return "Dot: the days you logged it in each " + each + ". No dot: nothing logged that " + each + ". Touch to read.";
+        if (measure == LIFE) {
+            return "Dot: the days you logged it in each " + each + ". Hollow: only part of the " + each + " counted (this one so far, "
+                    + "or your first). No dot: nothing logged that " + each + ". Touch to read.";
+        }
         String unit = NIGHT[measure] ? "nights" : "days";
         String few = "Hollow: fewer than " + FEW[period] + " " + unit + ".";
         if (KIND[measure] == SPREAD) {
@@ -924,7 +927,7 @@ public final class Trends {
         } else {
             if (out == b.n) return s.append("all left out of your averages").toString();
             s.append(days(Math.round(b.value))).append(" on average");
-            if (!Double.isNaN(b.lo)) s.append(", middle half ").append(Math.round(b.lo)).append(" to ").append(days(Math.round(b.hi)));
+            if (!Double.isNaN(b.lo)) s.append(", middle half ").append(half(Math.round(b.lo), Math.round(b.hi)));
         }
         if (out > 0) s.append(", ").append(out).append(" left out of your averages");
         return s.toString();
@@ -939,9 +942,9 @@ public final class Trends {
      * average, middle half 27 to 30 days." The cycles the tracker keeps in its averages, the last {@link #LAST}; fewer: all of
      * them ("Your 3 cycles: 29 days on average, from 27 to 31 days."); under 2: {@link #FEW_CYCLES}.
      */
-    public static String cycleLine(List<Cycles.Cycle> cycles, LocalDate today) {
+    public static String cycleLine(Cycles cy, LocalDate today) {
         List<Integer> v = new ArrayList<Integer>();
-        if (cycles != null) for (Cycles.Cycle c : cycles) if (!c.leftOut && !c.next.isAfter(today)) v.add(c.length);
+        if (cy != null) for (Cycles.Cycle c : cy.kept()) if (!c.next.isAfter(today)) v.add(c.length);
         return line(v, "cycles", FEW_CYCLES);
     }
 
@@ -963,16 +966,21 @@ public final class Trends {
         StringBuilder s = new StringBuilder(all.size() > LAST ? "Your last " : "Your ").append(v.length).append(' ').append(what).append(": ")
                 .append(days(Math.round(Stats.mean(v)))).append(" on average, ");
         if (v.length >= 4) {
-            s.append("middle half ").append(Math.round(Stats.percentile(v, 0.25))).append(" to ").append(days(Math.round(Stats.percentile(v, 0.75))));
+            s.append("middle half ").append(half(Math.round(Stats.percentile(v, 0.25)), Math.round(Stats.percentile(v, 0.75))));
         } else {
             double lo = v[0], hi = v[0];
             for (double x : v) {
                 lo = Math.min(lo, x);
                 hi = Math.max(hi, x);
             }
-            s.append("from ").append(Math.round(lo)).append(" to ").append(days(Math.round(hi)));
+            s.append(Math.round(lo) == Math.round(hi) ? "all " + days(Math.round(lo)) : "from " + Math.round(lo) + " to " + days(Math.round(hi)));
         }
         return s.append('.').toString();
+    }
+
+    /** The middle half's ends: "27 to 30 days", "about 5 days" when both round to the same day (not "5 to 5 days"). */
+    public static String half(long lo, long hi) {
+        return lo == hi ? "about " + days(lo) : lo + " to " + days(hi);
     }
 
     // ------------------------------------------------------------------ phase 3: life factors
@@ -1037,6 +1045,8 @@ public final class Trends {
             LocalDate from = s.isBefore(begin) ? begin : s, to = e.isAfter(today) ? today : e;
             b.of = (int) ChronoUnit.DAYS.between(from, to) + 1;
             b.now = !today.isAfter(e);
+            // display only: a period not counted whole (the one so far, or a first one from the first day) is drawn hollow
+            b.hollow = b.now || from.isAfter(s);
             for (List<String> l : by.subMap(from, true, to, true).values()) {
                 b.logged = true;
                 if (l.contains(key)) b.n++;
@@ -1076,13 +1086,17 @@ public final class Trends {
     }
 
     /**
-     * Life factors' "This month against the last": "This month: alcohol on 3 of 27 days so far (11 %), last month on 6 of 31
+     * Life factors' "This month against the last": "This month: alcohol on 3 of 26 days so far (12 %), last month on 6 of 31
      * days (19 %)." Plain shares, no range: a count of days logged by hand is the evidence itself. A month without any logged
-     * factor says so.
+     * factor says so. As phase 1's {@link #compare}: this month so far without today (it is not over), and under {@link #MIN_DAYS}
+     * days of it {@link #TOO_FEW_NOW}.
      */
     public static String lifeCompare(Map<LocalDate, List<String>> days, String key, String name, LocalDate today, LocalDate first) {
-        View v = counts(days, key, name, MONTHS, today, first);
+        if (today.getDayOfMonth() - 1 < MIN_DAYS) return TOO_FEW_NOW;
+        View v = counts(days, key, name, MONTHS, today.minusDays(1), first);
         Bucket now = v.buckets.isEmpty() ? null : v.buckets.get(v.buckets.size() - 1);
+        // from the 8th on, the newest period is this month: a history that started in it may still hold too few of its days
+        if (now != null && now.of < MIN_DAYS) return TOO_FEW_NOW;
         Bucket last = v.buckets.size() < 2 ? null : v.buckets.get(v.buckets.size() - 2);
         boolean n = now != null && now.logged, b = last != null && last.logged;
         if (!n && !b) return "Nothing logged this month or last month.";

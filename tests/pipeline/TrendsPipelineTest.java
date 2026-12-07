@@ -258,9 +258,9 @@ public class TrendsPipelineTest {
         }
         check("#374 phase 3: period length of every period but a running one, 2 to 10 days on average", np >= logs.cycles.periods.size() - 1 && meanDays / np >= 2 && meanDays / np <= 10,
                 np + " " + (np == 0 ? 0 : meanDays / np));
-        System.out.println("    #374 phase 3, demo: " + Trends.cycleLine(logs.cycles.cycles, today) + " " + Trends.periodLine(logs.cycles.finished(), today)
+        System.out.println("    #374 phase 3, demo: " + Trends.cycleLine(logs.cycles, today) + " " + Trends.periodLine(logs.cycles.finished(), today)
                 + " (logs read in " + Math.round(ms) + " ms)");
-        check("#374 phase 3: the demo's cycle line", Trends.cycleLine(logs.cycles.cycles, today).startsWith("Your last 6 cycles: "), Trends.cycleLine(logs.cycles.cycles, today));
+        check("#374 phase 3: the demo's cycle line", Trends.cycleLine(logs.cycles, today).startsWith("Your last 6 cycles: "), Trends.cycleLine(logs.cycles, today));
         check("#374 phase 3: the demo's factors, alcohol and meditation among them", logs.factors.contains("alcohol") && logs.factors.contains("meditation")
                 && "Alcohol".equals(logs.names.get("alcohol")), logs.factors);
         check("#374 phase 3: never Intimacy in the demo", !logs.factors.contains("intimacy"), null);
@@ -926,6 +926,11 @@ public class TrendsPipelineTest {
                     if (k % 2 == 0) db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO life_days(day, tag, time, minutes, span, made, gone) VALUES (?, ?, NULL, NULL, NULL, ?, 0)",
                             new Object[] {d.toString(), tags[(k + 1) % 3], 1.0e9 + k});
                 }
+                // and a period of 5 days about every 30 days (code review of 1534c56: the cycle measures inside the timing)
+                int n = 0;
+                for (LocalDate d = tagFrom.plusDays(3); !d.plusDays(5).isAfter(tagTo); d = d.plusDays(28 + (n % 5)), n++) {
+                    for (int j = 0; j < 5; j++) app.openring.data.Periods.setFlow(db, d.plusDays(j).toString(), j < 2 ? app.openring.data.Periods.HEAVY : app.openring.data.Periods.LIGHT, 1.0e9 + n * 10 + j);
+                }
             }
         });
         // a first read warms the code up as a phone that opened the app has it; the second is timed
@@ -948,6 +953,15 @@ public class TrendsPipelineTest {
             Trends.View v = Trends.of(td, Trends.ASLEEP, Trends.WEEKS, today);
             TrendChange.drawn(v, null, TrendChange.events(td, Trends.ASLEEP, today, TrendChange.life(logs.life, k, k)));
         }
+        // phase 3: cycle and period length in every period, with their lines
+        int cyclePeriods = 0;
+        for (int p = 0; p < 3; p++) {
+            cyclePeriods += Trends.cycles(logs.cycles.cycles, p, today).buckets.size() + Trends.periods(logs.cycles.finished(), p, today).buckets.size();
+        }
+        String cycleLine = Trends.cycleLine(logs.cycles, today), periodLine = Trends.periodLine(logs.cycles.finished(), today);
+        check("#374 phase 3, three years: about 36 periods logged, their cycles in every period", logs.cycles.periods.size() >= 36
+                && logs.cycles.cycles.size() >= 35 && cyclePeriods > 0 && cycleLine.startsWith("Your last 6 cycles: ") && periodLine.startsWith("Your last 6 periods: "),
+                logs.cycles.periods.size() + " periods, " + cyclePeriods + " buckets, " + cycleLine + " " + periodLine);
         check("#374 phase 3, three years: every day's tags read, three factors", logs.factors.size() == 3 && logs.life.size() == 3 * 365 + 1,
                 logs.factors.size() + " " + logs.life.size());
         check("#374 phase 3, three years: " + lifePeriods + " periods of the factors", lifePeriods == 3 * (Trends.counts(logs.life, "alcohol", Trends.WEEKS, today, td.get(0).date).buckets.size()

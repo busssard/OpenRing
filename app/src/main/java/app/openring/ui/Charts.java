@@ -1862,15 +1862,16 @@ public final class Charts {
             double pad = Math.max((hi - lo) * 0.12, view.measure == app.openring.core.analysis.Trends.TEMP ? 0.05 : 1);
             lo -= pad;
             hi += pad;
-            // a count of days (phase 3) never goes under none
-            if (view.measure == app.openring.core.analysis.Trends.LIFE && lo < 0) lo = 0;
-            String[] ys = {label(lo + (hi - lo) * 0), label(lo + (hi - lo) * 0.5), label(hi)};
+            // a count of days (phase 3) never goes under none: the grid and its labels start at 0, the padding below stays so
+            // a dot at 0 sits on that line, not on the chart's edge (code review of 1534c56)
+            double axisLo = view.measure == app.openring.core.analysis.Trends.LIFE ? Math.max(0, lo) : lo;
+            String[] ys = {label(axisLo), label(axisLo + (hi - axisLo) * 0.5), label(hi)};
             float left = 0;
             for (String s : ys) left = Math.max(left, txt.measureText(s));
             left += Ui.dp(getContext(), 6);
             float top = Ui.dp(getContext(), 38), bottom = h - Ui.dp(getContext(), 18);
             for (int i = 0; i <= 2; i++) {
-                double v = lo + (hi - lo) * i / 2;
+                double v = axisLo + (hi - axisLo) * i / 2;
                 float yy = y(v, lo, hi, top, bottom);
                 cv.drawLine(left, yy, w, yy, grid);
                 txt.setTextAlign(Paint.Align.LEFT);
