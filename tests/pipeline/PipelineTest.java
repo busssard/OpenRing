@@ -1078,7 +1078,6 @@ public class PipelineTest {
         check("night summary: only unparsable lines", DataCheck.nightSummary(java.util.Collections.singletonList("{"), today, 3).endsWith("  none\n"), "");
     }
 
-    /** Issue #92, code review of PR #100: a history of a single event says "1 event", also in the timing line. */
     /**
      * The event and count readers of {@code Db} on a small hand made table (code health: one copy of the tag list, the row
      * reading and the count query). Every expected value is worked out by hand from the rows below.
@@ -1138,6 +1137,7 @@ public class PipelineTest {
         return u.toString();
     }
 
+    /** Issue #92, code review of PR #100: a history of a single event says "1 event", also in the timing line. */
     static void oneEventCheck() throws Exception {
         long now = T0 + 3600;
         Context c = freshDb("openring-one");
