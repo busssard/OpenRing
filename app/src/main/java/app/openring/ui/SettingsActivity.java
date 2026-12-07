@@ -97,6 +97,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        final long opened = SpeedLog.now();
         DELETE.attach(this);
         GO_BACK.attach(this);
         getWindow().setStatusBarColor(Ui.BG);
@@ -140,6 +141,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 }
             });
         }
+        // the Log tab says when opening Settings is slow (owner's wish of 28 November)
+        SpeedLog.slow(this, "Settings opened", opened, null);
     }
 
     @Override
@@ -222,6 +225,17 @@ public final class SettingsActivity extends Activity implements RingManager.List
     public void onRingStatus() {
         if (status != null) status.setText(RingManager.get(this).status());
         if (ringBlock != null) ringBlock.setStatus(ringStatus(Prefs.of(this))); // a sync that ended changes its last sync
+        // a watch sync's step and percent (issue #478): a sync that began meanwhile (the background job's) gets its line, one
+        // that ended shows how it went
+        String l = app.openring.ble.WatchSync.SHOWN.line();
+        if (watchLine != null) {
+            if (watchExplain != null) watchExplain.setVisibility(l != null ? View.VISIBLE : View.GONE);
+            // a sync that ended: WatchSync tells the screens once more after its unlock, so running() is false by then
+            if (l != null) watchLine.setText(l);
+            else if (!watchSyncing && !app.openring.ble.WatchSync.running()) fillWatchCard();
+        } else if (l != null && watchCard != null) {
+            fillWatchCard();
+        }
     }
 
     /**
@@ -1087,6 +1101,10 @@ public final class SettingsActivity extends Activity implements RingManager.List
 
     /** A watch sync started from this card runs; its sentence shows when it ends. */
     private static volatile boolean watchSyncing;
+    /** The watch card's line while a watch sync runs, null otherwise (issue #478). */
+    private TextView watchLine;
+    /** The explanation of the step and percent under {@link #watchLine}, shown only while a sync shows them (not for the setup, alarm or hands). */
+    private TextView watchExplain;
 
     void fillWatchCard() {
         final LinearLayout card = watchCard;
@@ -1133,6 +1151,10 @@ public final class SettingsActivity extends Activity implements RingManager.List
             return;
         }
         card.addView(line("Watch", nz(p.watchName())));
+        // the model text of its newest hello (issue #469), read with the battery below
+        final LinearLayout model = Ui.vbox(this);
+        model.addView(line("Model", "reading..."));
+        card.addView(model, Ui.matchWrap());
         card.addView(line("Paired with this phone", watchBonded(address)));
         card.addView(line("Last sync", p.watchLastOk() == 0 ? "never" : ago(p.watchLastOk())));
         final LinearLayout bat = Ui.vbox(this);
@@ -1142,24 +1164,44 @@ public final class SettingsActivity extends Activity implements RingManager.List
         new Thread(new Runnable() {
             @Override
             public void run() {
+                // each value in its own try (review of 1e2e83a): a failed read shows "--" for that value only
                 long[] b = null;
                 try {
                     b = app.openring.data.WatchStore.newestBattery(app.openring.data.Db.get(appCtx));
                 } catch (RuntimeException e) {
                     RingManager.get(appCtx).log("watch battery not read (" + e.getClass().getSimpleName() + ")");
                 }
+                String m;
+                try {
+                    m = app.openring.core.withings.Proto.modelLine(app.openring.data.WatchStore.newestHello(app.openring.data.Db.get(appCtx), address));
+                } catch (RuntimeException e) {
+                    m = "--";
+                    RingManager.get(appCtx).log("watch model not read (" + e.getClass().getSimpleName() + ")");
+                }
                 final long[] got = b;
+                final String modelText = m;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        model.removeAllViews();
+                        model.addView(line("Model", modelText));
                         bat.removeAllViews();
                         bat.addView(line("Battery", got == null ? "--" : got[0] + "%  (" + ago(got[1]) + ")"));
                     }
                 });
             }
         }, "watch battery").start();
+        watchLine = null;
+        watchExplain = null;
         if (watchSyncing || app.openring.ble.WatchSync.running()) {
-            card.addView(Ui.text(this, "Syncing the watch, this takes up to two minutes.", 13, Ui.TEXT_2, Ui.REGULAR));
+            // its step and percent, kept up to date by onRingStatus (issue #478)
+            String l = app.openring.ble.WatchSync.SHOWN.line();
+            watchLine = Ui.text(this, l != null ? l : "Syncing the watch, this takes up to two minutes.", 13, Ui.TEXT_2, Ui.REGULAR);
+            card.addView(watchLine);
+            // it explains the step and percent, so only while they show (the setup, alarm and hands have none)
+            watchExplain = Ui.text(this, app.openring.core.SyncProgress.WATCH_EXPLAIN, 12, Ui.TEXT_3, Ui.REGULAR);
+            watchExplain.setVisibility(l != null ? View.VISIBLE : View.GONE);
+            card.addView(watchExplain);
         } else if (p.watchError() != null) {
             card.addView(Ui.text(this, p.watchError(), 13, Ui.WARN, Ui.REGULAR));
         }
@@ -1442,8 +1484,17 @@ public final class SettingsActivity extends Activity implements RingManager.List
         sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                // demo mode never changes the real setting or the real alarm (issue #481); the rebuild puts the switch back
+                // (not setChecked here, which would call this listener again)
+                if (demo) {
+                    say(app.openring.core.SleepSounds.DEMO_NO_RECORD);
+                    fillSoundsCard();
+                    return;
+                }
                 p.setSoundRemind(on);
                 app.openring.sync.SoundReminder.planLater(SettingsActivity.this);
+                // the line under the switch ("Next at ..." or "Bedtime notification: Off.") follows the tap (issue #481)
+                fillSoundsCard();
             }
         });
         LinearLayout.LayoutParams swl = Ui.matchWrap();

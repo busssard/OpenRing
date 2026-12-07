@@ -189,6 +189,46 @@ public final class Analyzer {
         return keep;
     }
 
+    /**
+     * The events the day's heart rate line reads (green IBI beats, always on heart rate, HRV, the sleep period average).
+     * The same list decides whether a day still has any heart rate (issue #58): a day without activity, night or one of
+     * these events loses its stored summary, so a new heart rate source belongs here, not only in the line's loop.
+     */
+    private static final int[] DAY_HR_TAGS = {EventCodec.GREEN_IBI_QUALITY, EventCodec.AOHR_EVENT, EventCodec.HRV_EVENT, EventCodec.SLEEP_PERIOD_INFO_2};
+
+    /** A copy of {@link #DAY_HR_TAGS}, for the tests. */
+    public static int[] dayHrTags() {
+        return DAY_HR_TAGS.clone();
+    }
+
+    /** {@code tags} as the list inside an SQL {@code IN (...)}: "128, 134, 93, 106". */
+    public static String tagList(int[] tags) {
+        StringBuilder sb = new StringBuilder();
+        for (int t : tags) sb.append(sb.length() > 0 ? ", " : "").append(t);
+        return sb.toString();
+    }
+
+    /**
+     * The beats of one green IBI or always on heart rate event, for the night and for the day's line alike: IBI values of
+     * good quality within the plausible range as beats per minute at the event's time, always on values 1.92 s apart within
+     * the plausible heart rate, each left out when its own time is (issue #254). One plausibility rule for every source
+     * (issues #97 and #148). Other tags add nothing.
+     */
+    void addBeats(Db.Row r, TS to) {
+        if (r.tag == EventCodec.GREEN_IBI_QUALITY) {
+            int[][] g = EventCodec.greenIbi(r.body);
+            if (g == null) return;
+            for (int i = 0; i < g[0].length; i++) if (g[1][i] == 1 && EventCodec.plausibleIbi(g[0][i])) to.add(r.unix, 60000.0 / g[0][i]);
+        } else if (r.tag == EventCodec.AOHR_EVENT) {
+            int[][] a = EventCodec.aohr(r.body);
+            if (a == null) return;
+            for (int i = 0; i < a[0].length; i++) {
+                double t = r.unix + i * EventCodec.AOHR_INTERVAL_S;
+                if (EventCodec.plausibleHr(a[0][i]) && !out(t)) to.add(t, a[0][i]);
+            }
+        }
+    }
+
     /** True for the events whose values each have their own time (checked one by one with {@link #out}). */
     static boolean spans(int tag) {
         return tag == EventCodec.HRV_EVENT || tag == EventCodec.ACTIVITY_INFO || tag == EventCodec.AOHR_EVENT || tag == EventCodec.SPO2_EVENT
@@ -991,23 +1031,10 @@ public final class Analyzer {
                     motionFromSp.add(r.unix, Math.min(30, sp.motionCount));
                     break;
                 }
-                case EventCodec.GREEN_IBI_QUALITY: {
-                    int[][] g = EventCodec.greenIbi(r.body);
-                    if (g == null) break;
-                    for (int i = 0; i < g[0].length; i++) {
-                        if (g[1][i] == 1 && EventCodec.plausibleIbi(g[0][i])) in.beats.add(r.unix, 60000.0 / g[0][i]);
-                    }
+                case EventCodec.GREEN_IBI_QUALITY:
+                case EventCodec.AOHR_EVENT:
+                    addBeats(r, in.beats);
                     break;
-                }
-                case EventCodec.AOHR_EVENT: {
-                    int[][] a = EventCodec.aohr(r.body);
-                    if (a == null) break;
-                    for (int i = 0; i < a[0].length; i++) {
-                        double t = r.unix + i * EventCodec.AOHR_INTERVAL_S;
-                        if (EventCodec.plausibleHr(a[0][i]) && !out(t)) in.beats.add(t, a[0][i]);
-                    }
-                    break;
-                }
                 case EventCodec.SLEEP_TEMP_EVENT: {
                     // only the nocturnal stream is calibrated skin temperature; temp_event mixes
                     // device and ambient channels (open_health)
@@ -1077,7 +1104,7 @@ public final class Analyzer {
         long now = testNow > 0 ? testNow : System.currentTimeMillis() / 1000;
         Wellness.Day d = Wellness.day(key, ds, de, dz, met, sleeps, weight, bmr, now);
 
-        boolean anyHr = db.count("SELECT COUNT(*) FROM events WHERE tag IN (93, 128, 134, 106) AND unix >= " + (long) ds + " AND unix < " + (long) de
+        boolean anyHr = db.count("SELECT COUNT(*) FROM events WHERE tag IN (" + tagList(DAY_HR_TAGS) + ") AND unix >= " + (long) ds + " AND unix < " + (long) de
                 + notLeftOut(ds, de)) > 0;
         if (d.coveredMin == 0 && mainNight == null && !anyHr) {
             // nothing behind this day any more (its events were dated again, issue #58): the summary goes like
@@ -1255,17 +1282,9 @@ public final class Analyzer {
         // are read too: an HRV event holds six values 5 minutes apart, so one starting at 23:50 has three after
         // midnight; the quarter hours keep only the values inside the day.
         TS beats = new TS();
-        for (Db.Row r : events(new int[] {EventCodec.GREEN_IBI_QUALITY, EventCodec.AOHR_EVENT, EventCodec.HRV_EVENT, EventCodec.SLEEP_PERIOD_INFO_2},
-                ds - DayHeart.LOOK_BACK_S, de)) {
-            if (r.tag == EventCodec.GREEN_IBI_QUALITY) {
-                int[][] g = EventCodec.greenIbi(r.body);
-                if (g != null) for (int i = 0; i < g[0].length; i++) if (g[1][i] == 1 && EventCodec.plausibleIbi(g[0][i])) beats.add(r.unix, 60000.0 / g[0][i]);
-            } else if (r.tag == EventCodec.AOHR_EVENT) {
-                int[][] a = EventCodec.aohr(r.body);
-                if (a != null) for (int i = 0; i < a[0].length; i++) {
-                    double t = r.unix + i * EventCodec.AOHR_INTERVAL_S;
-                    if (EventCodec.plausibleHr(a[0][i]) && !out(t)) beats.add(t, a[0][i]);
-                }
+        for (Db.Row r : events(DAY_HR_TAGS, ds - DayHeart.LOOK_BACK_S, de)) {
+            if (r.tag == EventCodec.GREEN_IBI_QUALITY || r.tag == EventCodec.AOHR_EVENT) {
+                addBeats(r, beats);
             } else if (r.tag == EventCodec.HRV_EVENT) {
                 int[][] h = EventCodec.hrv(r.body);
                 if (h != null) for (int i = 0; i < h[0].length; i++) {

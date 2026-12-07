@@ -831,6 +831,7 @@ public class PipelineTest {
         screenGaps(full.toByteArray());
         sqlForOldPhones();
         oneEventCheck();
+        dbReaders();
         nightSummaryCases();
         backupGaps(full.toByteArray());
         historyCache();
@@ -844,6 +845,7 @@ public class PipelineTest {
         aohrHistory();
         rightNowAohr();
         greenIbiNight();
+        heartOnlyDay();
         rightNowSpo2Full();
         jsonSeriesMalformed();
         backupJsonLimit(full.toByteArray());
@@ -909,6 +911,7 @@ public class PipelineTest {
         upgrade251();
         upgradeSetup251();
         store251();
+        dataCheck469();
         fixes332();
         cursor251();
         pendingDecode251();
@@ -1077,6 +1080,65 @@ public class PipelineTest {
         check("night summary: no nights at all", DataCheck.nightSummary(new ArrayList<String>(), today, 3)
                 .equals("\nSleep periods of the last 3 days (counts and dates only)\n  none\n"), "");
         check("night summary: only unparsable lines", DataCheck.nightSummary(java.util.Collections.singletonList("{"), today, 3).endsWith("  none\n"), "");
+    }
+
+    /**
+     * The event and count readers of {@code Db} on a small hand made table (code health: one copy of the tag list, the row
+     * reading and the count query). Every expected value is worked out by hand from the rows below.
+     */
+    static void dbReaders() throws Exception {
+        Context c = freshDb("openring-readers");
+        Db db = Db.get(c);
+        android.database.sqlite.SQLiteDatabase w = db.getWritableDatabase();
+        int a = EventCodec.TEMP_EVENT, b = EventCodec.AOHR_EVENT, m = EventCodec.MOTION_EVENT;
+        Object[][] rows = {
+            {a, 10, 1000.0}, {b, 11, 2000.5}, {a, 12, null}, {m, 13, 3000.0}, {a, 14, 1500.0}, {b, 16, 7300.0}, {a, 17, 9000.0}};
+        for (int i = 0; i < rows.length; i++) {
+            w.execSQL("INSERT INTO events (epoch, tag, ds, body, captured, unix) VALUES (1, ?, ?, ?, 0, ?)",
+                    new Object[] {rows[i][0], rows[i][1], new byte[] {(byte) (i + 1)}, rows[i][2]});
+        }
+        w.execSQL("INSERT INTO nights (start, stop, day, main, json) VALUES (100, 200, '2026-01-01', 1, '{}')");
+        w.execSQL("INSERT INTO nights (start, stop, day, main, json) VALUES (150, 400, '2026-01-01', 0, '{}')");
+        w.execSQL("INSERT INTO nights (start, stop, day, main, json) VALUES (500, 600, '2026-01-02', 1, '{}')");
+
+        check("db readers: latest, newest first, limit", unixes(db.latest(new int[] {a, b}, 1000, 3)).equals("[9000.0, 7300.0, 2000.5]"),
+                unixes(db.latest(new int[] {a, b}, 1000, 3)));
+        check("db readers: latest, one tag, since is inclusive", unixes(db.latest(new int[] {a}, 1500, 10)).equals("[9000.0, 1500.0]"),
+                unixes(db.latest(new int[] {a}, 1500, 10)));
+        List<Db.Row> l = db.latest(new int[] {b}, 0, 1);
+        check("db readers: latest gives tag, ds and body", l.size() == 1 && l.get(0).tag == b && l.get(0).ds == 16 && Arrays.equals(l.get(0).body, new byte[] {6}),
+                l.size());
+        check("db readers: newest before, the limit is exclusive", db.newestBefore(new int[] {a, b}, 7300) == 2000.5, db.newestBefore(new int[] {a, b}, 7300));
+        check("db readers: newest before, just after", db.newestBefore(new int[] {a}, 9000.1) == 9000.0, db.newestBefore(new int[] {a}, 9000.1));
+        check("db readers: newest before, none is NaN", Double.isNaN(db.newestBefore(new int[] {m}, 3000)), db.newestBefore(new int[] {m}, 3000));
+        List<Db.Row> e = db.events(new int[] {a, b}, 1000, 7300);
+        check("db readers: events in [from, to), oldest first, undated left out", unixes(e).equals("[1000.0, 1500.0, 2000.5]"), unixes(e));
+        check("db readers: events give tag, ds and body", e.get(1).tag == a && e.get(1).ds == 14 && Arrays.equals(e.get(1).body, new byte[] {5})
+                && e.get(2).tag == b && e.get(2).ds == 11 && Arrays.equals(e.get(2).body, new byte[] {2}), e.get(1).ds);
+        check("db readers: events of another tag", unixes(db.events(new int[] {m}, 0, 1e9)).equals("[3000.0]"), unixes(db.events(new int[] {m}, 0, 1e9)));
+        check("db readers: no events in an empty range", db.events(new int[] {a, b, m}, 9000.5, 1e9).isEmpty(), null);
+        check("db readers: recent events, newest stored first", unixes(db.recentEvents(3)).equals("[9000.0, 7300.0, 1500.0]"), unixes(db.recentEvents(3)));
+        List<Db.Row> r = db.recentEvents(10);
+        check("db readers: recent events keep the undated one as NaN", r.size() == 7 && unixes(r).equals("[9000.0, 7300.0, 1500.0, 3000.0, NaN, 2000.5, 1000.0]")
+                && r.get(4).tag == a && r.get(4).ds == 12 && Arrays.equals(r.get(4).body, new byte[] {3}), unixes(r));
+        check("db readers: event count", db.eventCount() == 7, db.eventCount());
+        check("db readers: undated count", db.undatedCount() == 1, db.undatedCount());
+        Db.Counts n = db.counts();
+        check("db readers: counts", n.events == 7 && n.undated == 1 && !n.allNew, n.events + " " + n.undated + " " + n.allNew);
+        check("db readers: count of a query", db.count("SELECT COUNT(*) FROM events WHERE tag = " + a) == 4, db.count("SELECT COUNT(*) FROM events WHERE tag = " + a));
+        check("db readers: count of an empty answer is 0", db.count("SELECT 5 FROM events WHERE tag = -1") == 0, null);
+        check("db readers: hours with readings", db.hoursWithReadings(0, 10000) == 2, db.hoursWithReadings(0, 10000));
+        check("db readers: hours with readings, to is exclusive", db.hoursWithReadings(0, 7300) == 1, db.hoursWithReadings(0, 7300));
+        check("db readers: nights overlapping", db.nightsOverlapping(180, 520) == 3 && db.nightsOverlapping(200, 500) == 1,
+                db.nightsOverlapping(180, 520) + " " + db.nightsOverlapping(200, 500));
+        check("db readers: nights inside", db.nightsInside(100, 400) == 2 && db.nightsInside(150, 600) == 2 && db.nightsInside(101, 599) == 1,
+                db.nightsInside(100, 400) + " " + db.nightsInside(150, 600) + " " + db.nightsInside(101, 599));
+    }
+
+    static String unixes(List<Db.Row> rows) {
+        List<Double> u = new ArrayList<Double>();
+        for (Db.Row row : rows) u.add(row.unix);
+        return u.toString();
     }
 
     /** Issue #92, code review of PR #100: a history of a single event says "1 event", also in the timing line. */
@@ -3524,7 +3586,10 @@ public class PipelineTest {
         return low >= floor - 3 && low <= night + 3;
     }
 
-    /** Issue #439: three pinned cases of the #72 rule, so loosening it turns a check red even when the demo days still pass. */
+    /**
+     * Issue #439: pinned cases of the #72 rule, so loosening it turns a check red even when the demo days still pass; issue
+     * #472 added the upper bound and the case with no next night.
+     */
     static void dayLowRule72() {
         double day = 1_000_000, nextStart = day + 22.5 * 3600; // the next night starts at 22:30
         // own night 55, the next night calmer at 46
@@ -3541,6 +3606,21 @@ public class PipelineTest {
                 dayLowNearNight(46, nextStart - 400, 55, 46, nextStart), null);
         check("#72 rule: a point whose quarter hour ends before the next night does not",
                 !dayLowNearNight(46, nextStart - 500, 55, 46, nextStart), null);
+        // no next night (NaN, the newest day) and the upper bound: within 3 bpm of the own night, from both sides (issue #472)
+        check("#72 rule: with no next night, exactly 3 bpm above the own night passes",
+                dayLowNearNight(58, day + 15 * 3600, 55, Double.NaN, nextStart), null);
+        check("#72 rule: with no next night, 4 bpm above the own night fails (a day line too high)",
+                !dayLowNearNight(59, day + 15 * 3600, 55, Double.NaN, nextStart), null);
+        check("#72 rule: with no next night, exactly 3 bpm below the own night passes",
+                dayLowNearNight(52, day + 15 * 3600, 55, Double.NaN, nextStart), null);
+        check("#72 rule: with no next night, 4 bpm below the own night fails (a day line too low)",
+                !dayLowNearNight(51, day + 15 * 3600, 55, Double.NaN, nextStart), null);
+        // a lowest point late in the evening may not go down to a next night that does not exist
+        check("#72 rule: with no next night, a low late in the evening still has to stay near the own night",
+                !dayLowNearNight(46, nextStart + 1800, 55, Double.NaN, nextStart), null);
+        // the upper bound also holds when the lowest point lies in a lower next night
+        check("#72 rule: a lowest point in the next night 4 bpm above the own night fails",
+                !dayLowNearNight(59, nextStart + 1800, 55, 46, nextStart), null);
     }
 
     /** Start of the main night of {@code day} (unix seconds), NaN when there is none. */
@@ -4117,6 +4197,40 @@ public class PipelineTest {
         check("green IBI night: the day's resting heart rate is 60", d1 != null && Math.abs(d1.optDouble("rhr") - 60) < 0.01, d1 == null ? null : d1.opt("rhr"));
         check("green IBI night: without the beats the night has no heart rate of 60", c1 != null && !(Math.abs(c1.optDouble("lowest_hr") - 60) < 0.5),
                 c1 == null ? "no single main night" : c1.opt("lowest_hr"));
+    }
+
+    /**
+     * The day's heart rate sources (code health, Analyzer.DAY_HR_TAGS): the list that decides whether a day still has a
+     * heart rate (issue #58) is the list the day's line reads, and a day whose only events are always on heart rate or
+     * green IBI beats gets its summary and its line, as before the list had a name. The synthetic three days, then one
+     * burst at noon of day 4 (no activity, no night), read 72 by both sources; without it day 4 has no summary.
+     */
+    static void heartOnlyDay() throws Exception {
+        LocalDate day4 = java.time.Instant.ofEpochSecond(T0).atZone(ZONE).toLocalDate().plusDays(4);
+        java.util.Set<Integer> tags = new java.util.TreeSet<Integer>();
+        for (int t : Analyzer.dayHrTags()) tags.add(t);
+        check("day heart rate sources: HRV, sleep period, green IBI and always on heart rate, nothing else",
+                tags.equals(new java.util.TreeSet<Integer>(Arrays.asList(93, 106, 128, 134))) && Analyzer.dayHrTags().length == 4, tags);
+        check("day heart rate sources: the SQL list names each once", "128, 134, 93, 106".equals(Analyzer.tagList(Analyzer.dayHrTags())),
+                Analyzer.tagList(Analyzer.dayHrTags()));
+        double noon = T0 + 4 * 86400.0 + 12 * 3600;
+        int[] v = new int[30];
+        java.util.Arrays.fill(v, 72);
+        Db none = analysed("openring-heart-only-control", history(3));
+        check("a day without any event has no summary", dayOf(none, day4.toString()) == null, dayOf(none, day4.toString()));
+        List<RingEvent> ibi = new ArrayList<RingEvent>();
+        for (int i = 0; i < 30; i++) ibi.add(new RingEvent(EventCodec.GREEN_IBI_QUALITY, ds(noon + i * 30), new byte[] {104, 9}));
+        String[] names = {"always on heart rate", "green IBI beats"};
+        Db[] dbs = {analysed("openring-heart-only-aohr", history(3), new RingEvent(EventCodec.AOHR_EVENT, ds(noon), aohrBody(v))),
+                analysed("openring-heart-only-ibi", history(3), ibi.toArray(new RingEvent[0]))};
+        for (int k = 0; k < dbs.length; k++) {
+            JSONObject d = dayOf(dbs[k], day4.toString());
+            check("a day with only " + names[k] + " keeps its summary (the #58 check counts it)", d != null, day4);
+            if (d == null) continue;
+            app.openring.core.analysis.TS line = dayLine(dbs[k], day4.toString());
+            double q = pointAt(line, noon + 450);
+            check("a day with only " + names[k] + ": its line reads 72 at noon", Math.abs(q - 72) < 0.5, q);
+        }
     }
 
     /**
@@ -12834,6 +12948,89 @@ public class PipelineTest {
         check("battery today: the demo ring and watch both with a fresh level and days left", rs.newest != null && !rs.old && !Double.isNaN(rs.daysLeft)
                 && ws.newest != null && !ws.old && !Double.isNaN(ws.daysLeft) && !rs.warn() && !ws.warn(), rs.note() + " " + ws.note());
         check("battery today: a demo built again the same day stays", !app.openring.data.Demo.enter(dc, null, day, now + 600), null);
+        clean254();
+    }
+
+    /** Every kv row in key order, to prove reading changed none. */
+    static String kv469(Db db) {
+        StringBuilder sb = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT k, v FROM kv ORDER BY k", null);
+        try {
+            while (c.moveToNext()) sb.append(c.getString(0)).append('=').append(c.getString(1)).append('\n');
+        } finally {
+            c.close();
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Issue #469, phase 1: the Data check names the watch's model from the newest stored hello and counts the record parts
+     * the decoder does not read, by type. Nothing new is stored: both are read from watch_raw, and reading changes no row.
+     */
+    static void dataCheck469() throws Exception {
+        Context c = phone254("openring469-check");
+        Db db = Db.get(c);
+        check("#469 no messages: the watch line as before", app.openring.data.WatchStore.checkLines(db).equals("Watch: no messages stored\n")
+                && app.openring.data.WatchStore.newestHello(db, null) == null && app.openring.data.WatchStore.skippedParts(db).isEmpty(), null);
+        // a Steel HR history as stored before issue #469: a hello with an empty model text, only parts the decoder reads
+        session251(db, 1000, made251(T251, 80), T251 + 86400);
+        String rows = watchRows251(db), kv = kv469(db);
+        String lines = app.openring.data.WatchStore.checkLines(db);
+        check("#469 Steel HR history: its hello in the Data check, no model", lines.contains("\n  Model from its newest hello: (none)\n"), lines);
+        check("#469 the Data check still holds no watch name or firmware (#251)", !lines.contains("Steel") && !lines.contains("1971"), lines);
+        check("#469 Steel HR history: no record part skipped", lines.endsWith("\n  Record parts not decoded: none\n"), lines);
+        check("#469 Settings' Model line for it", app.openring.core.withings.Proto.modelLine(app.openring.data.WatchStore.newestHello(db, DEV251))
+                .equals(app.openring.core.withings.Proto.MODEL_NONE), null);
+        check("#469 reading changed no row and no kv", watchRows251(db).equals(rows) && kv469(db).equals(kv), null);
+
+        // a newer session from a watch with a model text and a part the decoder does not read yet
+        List<byte[]> msgs = new ArrayList<byte[]>();
+        msgs.add(app.openring.core.withings.WatchDemo.helloReply("ScanWatch test", "HWA09 test", 2000));
+        List<byte[][]> recs = new ArrayList<byte[][]>();
+        for (int i = 0; i < 3; i++) {
+            recs.add(new byte[][] {app.openring.core.withings.WatchDemo.time(T251 + 90000 + i * 900), app.openring.core.withings.WatchDemo.duration(900),
+                app.openring.core.withings.WatchDemo.steps(100, 7000), app.openring.core.withings.Frame.part(0x0962, new byte[] {(byte) (95 + i)})});
+        }
+        msgs.addAll(app.openring.core.withings.WatchDemo.answer(app.openring.core.withings.Proto.ACTIVITY, recs, 2));
+        session251(db, 2000, msgs, T251 + 2 * 86400);
+        // the newest session's hello came damaged: skipped, the one before is read
+        app.openring.data.WatchStore.addDamaged(db, 3000, 0, DEV251, new byte[] {1, 1, 1, 0, 40, 1}, app.openring.core.withings.Proto.HELLO, T251 + 3 * 86400);
+        rows = watchRows251(db);
+        kv = kv469(db);
+        lines = app.openring.data.WatchStore.checkLines(db);
+        check("#469 the newest whole hello's model, not its name or firmware", lines.contains("\n  Model from its newest hello: HWA09 test\n")
+                && !lines.contains("ScanWatch test") && !lines.contains("2000"), lines);
+        check("#469 the skipped part counted by type, no value", lines.endsWith("\n  Record parts not decoded: 0x0962 3\n") && !lines.contains("95"), lines);
+        check("#469 Settings reads the model of this watch only", "HWA09 test".equals(app.openring.core.withings.Proto.modelLine(app.openring.data.WatchStore.newestHello(db, DEV251)))
+                && app.openring.data.WatchStore.newestHello(db, "other watch") == null, null);
+        check("#469 reading changed no row and no kv again", watchRows251(db).equals(rows) && kv469(db).equals(kv), null);
+        check("#469 the rows of the parts it reads are still decoded", db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + (T251 + 90000)) == 3, null);
+        app.openring.data.WatchStore.decodeAgain(db);
+        String again = app.openring.data.WatchStore.checkLines(db);
+        String mine = lines.substring(lines.indexOf("  Model from its newest hello"));
+        check("#469 decoded again (a new decoder, a restore): the same model and skipped parts", again.endsWith(mine), again);
+
+        // two years of the made up watch: read in a moment
+        Context big = phone254("openring469-big");
+        Db bd = Db.get(big);
+        ZoneId z = ZoneId.of("Europe/Zurich");
+        LocalDate today = LocalDate.parse("2026-11-25");
+        List<app.openring.core.withings.WatchDemo.Msg> hist = app.openring.core.withings.WatchDemo.history(today, 730,
+                today.atTime(12, 0).atZone(z).toEpochSecond(), z, new java.util.Random(469));
+        android.database.sqlite.SQLiteDatabase w = bd.getWritableDatabase();
+        w.beginTransaction();
+        try {
+            for (app.openring.core.withings.WatchDemo.Msg m : hist) app.openring.data.WatchStore.addRaw(bd, m.session, m.seq, DEV251, m.body, m.captured);
+            w.setTransactionSuccessful();
+        } finally {
+            w.endTransaction();
+        }
+        long t0 = System.nanoTime();
+        String bl = app.openring.data.WatchStore.checkLines(bd);
+        long ms = (System.nanoTime() - t0) / 1000000;
+        System.out.println("    #469 Data check watch lines, two years (" + hist.size() + " messages): " + ms + " ms");
+        check("#469 two years: the made up model and no skipped part, under 3 s", bl.contains("\n  Model from its newest hello: " + app.openring.core.withings.WatchDemo.MODEL + "\n")
+                && bl.endsWith("Record parts not decoded: none\n") && ms < 3000, ms + " " + bl);
         clean254();
     }
 

@@ -104,6 +104,8 @@ public final class RingManager {
     /** Syncs past their download, analysing; they no longer hold the ring (issue #21). */
     private final java.util.concurrent.atomic.AtomicInteger analysing = new java.util.concurrent.atomic.AtomicInteger();
     private volatile double progress = -1;
+    /** The sync under way is the background job's: its line says so (issue #478, display only). */
+    private volatile boolean shownBackground;
     /** Live session tokens and the blood oxygen choice (issue #153). */
     private final app.openring.core.LiveSessions live = new app.openring.core.LiveSessions();
     private volatile RingClient current;
@@ -152,6 +154,14 @@ public final class RingManager {
         return progress;
     }
 
+    /**
+     * Tells the screens that a line they show changed, on the main thread (the watch sync's line, issue #478). Display
+     * only: it posts to the listeners and touches nothing else.
+     */
+    public void showChanged() {
+        notifyListeners();
+    }
+
     public List<String> logLines() {
         synchronized (logLines) {
             return new ArrayList<String>(logLines);
@@ -169,6 +179,12 @@ public final class RingManager {
                 for (Listener l : copy) l.onRingStatus();
             }
         });
+    }
+
+    /** A "took:" line for the Log tab with the time since {@code start} and the memory in use (owner's wish of 28 November). */
+    void logTook(String what, long start, String detail) {
+        Runtime r = Runtime.getRuntime();
+        log(app.openring.core.Speed.took(what, android.os.SystemClock.elapsedRealtime() - start, detail, r.totalMemory() - r.freeMemory(), r.maxMemory()));
     }
 
     public void log(String msg) {
@@ -541,9 +557,13 @@ public final class RingManager {
                 cancelRequested = ticket.stop;
                 busy = true;
                 progress = -1;
+                shownBackground = ticket.background;
                 prefs.setLastAttempt(System.currentTimeMillis() / 1000);
                 notifyListeners();
+                long downloadStart = android.os.SystemClock.elapsedRealtime();
                 download(res, key, prefs, ConnectPlan.of(ticket.background));
+                // how long the ring took, every sync (owner's wish of 28 November)
+                logTook("sync download", downloadStart, res.ok ? "ok" : "failed");
             } finally {
                 try {
                     prefs.setLastSyncError(SyncError.stored(res.ok, res.message));
@@ -584,7 +604,9 @@ public final class RingManager {
                         log("nothing new since the last analysis, not analysed again");
                     } else {
                         forceStatus("Analysing");
+                        long analysisStart = android.os.SystemClock.elapsedRealtime();
                         Analyzer.run(ctx, alog);
+                        logTook("analysis after sync", analysisStart, null);
                     }
                 }
             } catch (Throwable e) {
@@ -808,14 +830,14 @@ public final class RingManager {
                 if (leftCb != null) leftCb.left(left);
                 if (quiet) return true;
                 if (firstLeft < 0 && left > 0) firstLeft = left;
-                progress = firstLeft > 0 ? Math.max(0, Math.min(1, 1 - left / (double) firstLeft)) : -1;
-                status = left > 0 ? String.format(Locale.US, "Syncing, %s, %.0f KB left", Texts.count(total, "event", "events"), left / 1024.0)
-                        : "Syncing, " + Texts.count(total, "event", "events");
+                // display only (issue #478): the line and the bar, from what the ring reported with this batch
+                progress = app.openring.core.SyncProgress.ringFraction(left, firstLeft, progress);
+                status = app.openring.core.SyncProgress.ringLine(total, progress, shownBackground);
                 notifyListeners();
                 return true;
             }
         };
-        if (!quiet) setStatus("Syncing");
+        if (!quiet) setStatus(app.openring.core.SyncProgress.ringLine(0, -1, shownBackground));
         RingClient.DrainResult r;
         try {
             r = c.drain(cursor, sink);
