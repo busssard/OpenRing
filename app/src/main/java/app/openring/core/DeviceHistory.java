@@ -302,6 +302,7 @@ public final class DeviceHistory {
         if (phone == null) phone = new MainDevice.Phone();
         final Sorted rows = new Sorted(watch);
         final boolean isWatch = device == MainDevice.WATCH;
+        final PhoneRows phoneRows = isWatch ? null : new PhoneRows(phone);
         final int all = h.nights.length, off = DeviceScores.DAYS - 1, back = DEBT_BACK;
         final WatchDays.HeartIndex heart = new WatchDays.HeartIndex(watch.heart);
         final List<Records.Sleep> sleep = watch.sleep;
@@ -338,7 +339,8 @@ public final class DeviceHistory {
                     LocalDate dj = h.nightsFirst.plusDays(j);
                     zd.from[j] = dj.atStartOfDay(zone).toEpochSecond();
                     zd.to[j] = dj.plusDays(1).atStartOfDay(zone).toEpochSecond();
-                    zd.days[j] = DeviceScores.day(device, zd.from[j], zd.to[j], zone, isWatch ? rows.near(zd.from[j], zd.to[j], Double.POSITIVE_INFINITY) : w, p);
+                    zd.days[j] = isWatch ? DeviceScores.day(device, zd.from[j], zd.to[j], zone, rows.near(zd.from[j], zd.to[j], Double.POSITIVE_INFINITY), p)
+                            : DeviceScores.day(device, zd.from[j], zd.to[j], zone, w, phoneRows.near(zd.from[j], zd.to[j]));
                     zd.nights[j] = map.get(dj);
                 }
                 zd.lowest = isWatch ? DeviceScores.lowest(zd.nights, heart) : null;
@@ -523,6 +525,101 @@ public final class DeviceHistory {
             Arrays.sort(found, 0, n);
             for (int i = 0; i < n; i++) out.add(sleep.get(found[i]));
         }
+    }
+
+    /**
+     * The phone's counted intervals by start, so each day takes only those that reach into it ({@link #near}), as {@link Sorted}
+     * does for the watch. {@link MainDevice#phone} goes through every interval it is given, and with the whole history (Badges,
+     * Trends, the daily CSV) each of some 1,100 days went through every interval of three years (about 25,000, hourly): 6.7 s
+     * against 0.5 s now in the JVM's interpreter, a stand in for a slow phone (tests/java/PhoneHistoryTest). An interval counts for a day when it ends after the
+     * day's start and starts before its end ({@link MainDevice#phone}'s own test, which still decides); one that does starts
+     * after the day's start minus the longest interval, so only the intervals starting from there to the day's end are looked
+     * at. An interval with a start or stop that is not a finite number is given to every day, so none is ever missed, and the
+     * ones found keep their order in the list: every sum adds the same numbers in the same order, bit for bit as before.
+     */
+    static final class PhoneRows {
+        private final List<double[]> all;
+        /** The finite intervals' indexes in {@link #all} by start (ties in list order), their starts, and the longest one plus a second. */
+        private final int[] byStart;
+        private final double[] startT;
+        private final double longest;
+        /** The indexes of the intervals with a start or stop that is not a finite number, in list order. */
+        private final int[] always;
+
+        PhoneRows(MainDevice.Phone p) {
+            all = p.intervals;
+            final List<double[]> list = all;
+            List<Integer> finite = new ArrayList<Integer>(), odd = new ArrayList<Integer>();
+            double most = 0;
+            for (int i = 0; i < list.size(); i++) {
+                double[] x = list.get(i);
+                if (isFinite(x[0]) && isFinite(x[1])) {
+                    finite.add(i);
+                    most = Math.max(most, x[1] - x[0]);
+                } else odd.add(i);
+            }
+            // a stable sort: intervals with the same start keep their order
+            Integer[] order = finite.toArray(new Integer[0]);
+            Arrays.sort(order, new java.util.Comparator<Integer>() {
+                @Override
+                public int compare(Integer a, Integer b) {
+                    return Double.compare(list.get(a)[0], list.get(b)[0]);
+                }
+            });
+            byStart = new int[order.length];
+            startT = new double[order.length];
+            for (int i = 0; i < order.length; i++) {
+                byStart[i] = order[i];
+                startT[i] = list.get(order[i])[0];
+            }
+            // a second more than the longest, so the rounding of a start minus it never leaves one out (extra ones are tested anyway)
+            longest = isFinite(most) ? most + 1 : Double.POSITIVE_INFINITY;
+            always = new int[odd.size()];
+            for (int i = 0; i < always.length; i++) always[i] = odd.get(i);
+        }
+
+        private static boolean isFinite(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v);
+        }
+
+        /** First index with a start at or after {@code t}. */
+        private static int lower(double[] a, double t) {
+            int lo = 0, hi = a.length;
+            while (lo < hi) {
+                int m = (lo + hi) >>> 1;
+                if (a[m] < t) lo = m + 1;
+                else hi = m;
+            }
+            return lo;
+        }
+
+        /**
+         * The intervals that may reach into {@code from} to {@code to}, in their order in the list: every one {@link MainDevice#phone}
+         * would count there, and perhaps a few it then skips by its own test.
+         */
+        MainDevice.Phone near(double from, double to) {
+            int[] found = Arrays.copyOf(always, always.length + 32);
+            int n = always.length;
+            for (int i = lower(startT, from - longest); i < startT.length && startT[i] < to; i++) {
+                if (n == found.length) found = Arrays.copyOf(found, n * 2);
+                found[n++] = byStart[i];
+            }
+            Arrays.sort(found, 0, n);
+            MainDevice.Phone out = new MainDevice.Phone();
+            for (int i = 0; i < n; i++) out.intervals.add(all.get(found[i]));
+            return out;
+        }
+    }
+
+    /**
+     * The phone's intervals each look {from, to} takes, as each day of {@link #of} does (tests: every interval
+     * {@link MainDevice#phone} counts there, in the same order as in the list).
+     */
+    public static List<List<double[]>> phoneNear(MainDevice.Phone p, double[][] looks) {
+        PhoneRows rows = new PhoneRows(p);
+        List<List<double[]>> out = new ArrayList<List<double[]>>();
+        for (double[] l : looks) out.add(rows.near(l[0], l[1]).intervals);
+        return out;
     }
 
     /**
