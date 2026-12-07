@@ -494,22 +494,14 @@ public final class Backup {
     }
 
     /** Temp files of plans in this process; anything else named restore*.db in the cache is left over. */
-    private static final java.util.Set<String> LIVE = new java.util.HashSet<String>();
+    private static final TempCopies TEMP = new TempCopies("restore-", "restore");
 
     static File newTemp(Context c) throws IOException {
-        File f = File.createTempFile("restore-", ".db", c.getCacheDir());
-        synchronized (LIVE) {
-            LIVE.add(f.getName());
-        }
-        return f;
+        return TEMP.newTemp(c);
     }
 
     static void release(File f) {
-        if (f == null) return;
-        for (String s : new String[] {"", "-wal", "-shm", "-journal"}) new File(f.getPath() + s).delete();
-        synchronized (LIVE) {
-            LIVE.remove(f.getName());
-        }
+        TEMP.release(f);
     }
 
     /**
@@ -517,17 +509,7 @@ public final class Backup {
      * single {@code restore.db} older versions used).
      */
     public static void cleanStale(Context c) {
-        File[] fs = c.getCacheDir().listFiles();
-        if (fs == null) return;
-        synchronized (LIVE) {
-            for (File f : fs) {
-                String n = f.getName();
-                if (!n.startsWith("restore")) continue;
-                int end = n.indexOf(".db");
-                if (end < 0) continue;
-                if (!LIVE.contains(n.substring(0, end + 3))) f.delete();
-            }
-        }
+        TEMP.cleanStale(c);
     }
 
     /**

@@ -251,6 +251,12 @@ launch --es sounds consent;                 shot sleep-sounds-consent 2
 launch --es sounds test;                    shot sleep-sounds-test 2
 launch --es sounds list;                    shot sleep-sounds-list 3
 launch --es settings sounds;                shot settings-sounds 3
+# Sleep sounds on the night (issue #380, phase 1c): the Sounds strip under the stages and Movement (talking, the snoring stretch,
+# the cough, the deleted sound, 12 minutes not listening shaded), the strip touched on the snoring stretch with its row and Play
+# (extra sounds_mark, demo mode only), and the night timeline with the sound rows in yellow
+launch --ei tab 1 --es card SLEEP_DEPTH;    shot sleep-sounds-strip 2
+launch --ei tab 1 --ez sounds_mark true --es card SLEEP_DEPTH; shot sleep-sounds-strip-touch 2
+launch --ei tab 1 --es card NIGHT_TIMELINE; shot sleep-timeline-sounds 3
 # an older date with nights before and after it in the strip (issue #180 made it faster, #229)
 launch --ei tab 1 --es day "$(date -d '20 days ago' +%F)"; shot sleep-older
 # An older day keeps the newer days in the charts (owner, 23 November): 3 days back, the 7 day bars still end today with the
@@ -600,6 +606,15 @@ launch --ei trends 0 --es day "$(date -d '4 months ago' +%F)"; shot trends-chang
 if scroll_to "DID SOMETHING CHANGE?" 4; then shot trends-change-card 1
 else echo "::warning::issue #374 phase 2 step: the card DID SOMETHING CHANGE? was not found"; shot trends-change-card 1; fi
 launch --ei trends 2 --ei trends_measure 10 --ei trends_period 2; shot trends-steps-year 4
+# Trends, phase 3 (issue #374): Body's cycle length by month from the demo's period log (trends_measure 13; hollow dots are
+# cycles the tracker leaves out), the Life group (trends 5) on alcohol by month (trends_factor, a factor's key) touched at
+# 70 % of its width (the bubble and "alcohol on 6 of 31 days"), and Sleep's time asleep with alcohol's months marked under the
+# chart (trends_factor on another group picks the marks; None when opened by hand)
+launch --ei trends 3 --ei trends_measure 13; shot trends-cycle 4
+launch --ei trends 5 --es trends_factor alcohol; sleep 4
+if touch_desc "Trends chart" 70; then shot trends-life-touch 1
+else echo "::warning::issue #374 phase 3 step: the Life chart was not on screen to touch it"; shot trends-life-touch 1; fi
+launch --ei trends 0 --es trends_factor alcohol; shot trends-marks 4
 launch --ei trends 0 --ei devices 1;        shot trends-watch-only 4
 launch --es settings top;                   shot settings
 # The short tour (issue #453): Show the tour again on the demo's card in Settings opens it at its first step (Sync); then

@@ -161,12 +161,20 @@ public final class WatchSetup {
      * "setup finished"; then the first sync's data requests in the same connection, and last the alarm (null to leave it).
      */
     public static List<Session.Step> setup(Session.Plan plan, Profile p, Alarm alarm, long movementSince) {
+        return setup(plan, p, alarm, movementSince, true);
+    }
+
+    /**
+     * As above; {@code steelScreens} false leaves the display screens out (a ScanWatch keeps its own, issue #469 and the
+     * owner's wish of 6 December: a ScanWatch 2 must be able to pair and finish the setup). See {@link WatchUuid#sendSteelScreens}.
+     */
+    public static List<Session.Step> setup(Session.Plan plan, Profile p, Alarm alarm, long movementSince, boolean steelScreens) {
         List<Session.Step> out = new ArrayList<Session.Step>();
         out.add(ask(CONNECT, Proto.connect()));
         out.add(ask(LANGUAGE, Proto.locale(p.watchLanguage())));
         out.add(time(plan));
         out.addAll(person(p));
-        out.add(ask(SCREENS, Proto.screens()));
+        if (steelScreens) out.add(ask(SCREENS, Proto.screens()));
         out.add(ask(BATTERY, Proto.battery()));
         out.add(ask(FINISHED, Proto.setupFinished()));
         out.addAll(download(plan.activitySince, movementSince, plan.heartSince));

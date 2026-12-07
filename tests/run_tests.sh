@@ -21,6 +21,9 @@ java $JAVA_OPTS -cp "$OUT" CoreTest
 # the readiness baselines of core/analysis/Baselines against the old Analyzer code, bit for bit (issue #292, phase 1.5), on lines of its own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BaselinesTest.java
 java $JAVA_OPTS -cp "$OUT" BaselinesTest
+# the phone's days over years (core/DeviceHistory.PhoneRows) against a fingerprint from before the lookup, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/PhoneHistoryTest.java
+java $JAVA_OPTS -cp "$OUT" PhoneHistoryTest
 java $JAVA_OPTS -cp "$OUT" FinderTest
 java $JAVA_OPTS -cp "$OUT" WatchTest
 java $JAVA_OPTS -cp "$OUT" ForecastTest
@@ -31,6 +34,9 @@ java $JAVA_OPTS -cp "$OUT" LifeTest
 java $JAVA_OPTS -cp "$OUT" RingsTest
 java $JAVA_OPTS -cp "$OUT" LayoutTest
 java $JAVA_OPTS -cp "$OUT" TrendsTest
+# the month calendars' cells and dots (core/MonthGrid) against the copies the views had before, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/MonthGridTest.java
+java $JAVA_OPTS -cp "$OUT" MonthGridTest
 # Trends, phase 2 (issue #374): did something change, the events on the time axis, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TrendChangeTest.java
 java $JAVA_OPTS -cp "$OUT" TrendChangeTest
@@ -42,6 +48,9 @@ java $JAVA_OPTS -cp "$OUT" SoundTest
 # nights entered by hand (issue #427), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/HandTest.java
 java $JAVA_OPTS -cp "$OUT" HandTest
+# what the screens show of a running sync, and that the protocol path stays the same (issue #478), on lines of its own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/SyncProgressTest.java
+java $JAVA_OPTS -cp "$OUT" SyncProgressTest
 # the short tour (issue #453), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TourTest.java
 java $JAVA_OPTS -cp "$OUT" TourTest
@@ -50,6 +59,14 @@ java $JAVA_OPTS -cp "$OUT" TourTest
 mkdir -p "$OUT/ble"
 javac -source 8 -target 8 -Xlint:-options -d "$OUT/ble" $(find tests/ble/shim -name '*.java') app/src/main/java/app/openring/ble/Gatt.java tests/ble/GattTest.java
 java $JAVA_OPTS -cp "$OUT/ble" app.openring.ble.GattTest
+# ble/WatchChannel, the Withings sync channel of any part with the Steel HR's tried first (issue #469), on its own lines
+# (core on the class path: the test compares it with core/WatchCheck.syncPart, review of 1e2e83a)
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT/ble" $(find tests/ble/shim -name '*.java') app/src/main/java/app/openring/core/withings/WatchUuid.java \
+    app/src/main/java/app/openring/ble/WatchChannel.java tests/ble/WatchChannelTest.java
+java $JAVA_OPTS -cp "$OUT/ble:$OUT" app.openring.ble.WatchChannelTest
 # life factors phase 2, the effect for you (issue #292), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/EffectTest.java
 java $JAVA_OPTS -cp "$OUT" EffectTest
+# the Watch page's per day lookups (WatchDays.Index) against the code before they were worked out once, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/WatchIndexTest.java
+java $JAVA_OPTS -cp "$OUT" WatchIndexTest

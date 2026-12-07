@@ -19,13 +19,13 @@ Nothing leaves the phone: the app has no internet permission.
 | Package | Responsibility |
 | --- | --- |
 | `core/` | Pure Java, no Android imports, unit tested on the JVM. `Protocol` (request bytes), `Packet` (framing), `Auth` (key handshake), `RingClient` (requests, history drain, live parsing), `HistoryBatch` and `ExtEnvelopeParser` (history batches), `EventCodec` (event decoders), `TimeLine` (ring counter to wall clock), `Dating` (every event's boot segment and date: all at once, or after a sync only the new part, with the state that needs, issue #220), `Tilt` (games), `SyncError` (plain sentences for failed syncs, pairing, Settings actions on the ring, live heart rate and game motion; which failed sync attempts are tried again, only Bluetooth off, no ring found or a stop end a sync at once, issue #157; a failed sync always stores an error text, issue #91), `Texts` (a number with its word in singular or plural, the toast length limit, the sentence for a failed export), `RingTasks` (which sync a stop reaches, when Live rejoins a session, which sync shows the final status line, that demo mode never uses the ring; issues #43, #153 and #185), `LiveSessions` (the live session tokens: start or rejoin, stop, a queued session that became stale, a session that ends clears only its own mark; issue #153), `LiveScreen` (Live measures only while in front, and in demo mode only made up readings; issues #185 and #187), `DemoLive` (the made up Live readings of demo mode), `FingerCheck` (Find my ring: when it asks the ring whether it is on a finger, its strip line and chip, the 30 s blink; issue #192), `PermissionAsk` (whether Android still shows the permission dialog), `BackgroundJob` (whether the background sync job is scheduled, kept or cancelled, issue #193; a sync or attempt under 30 minutes ago makes the job and the main screen skip theirs, issue #194; `due` decides what one run does, issue #329), `MainDevice` (one set of numbers: the main device, the others only in its gaps; one `Source` per device: ring, watch and phone, issue #329), `DeviceHistory` (the watch's or the phone's days over time without a ring: each day's dial scores by `DeviceScores.score`, steps, calories, workouts, nights with their lowest heart rate, sleep debt, the usual resting heart rate, cardio capacity; owner's report of 13 November), `PhoneSteps` (the phone's step counter: readings to intervals, restarts by boot count, spreading over days, its Data check lines and texts, the demo's readings; issue #329), `Start` (Getting started: which screen opens, the start choice, which device cards each tab shows, issue #373), `Pairing` (the order of the pairing steps so a key written to a ring is never lost, and the hand over of the result to the Setup screen shown now, issue #218), `RingGate` (the ring lock and the count of syncs under way, shared with the code that swaps the database file, issue #219; `takeIfFree` for the Watch check, which never waits for the ring), `WatchCheck` (the Device check's report: UUID and property names, the 2 byte rule, the copy limit, the demo example; issue #251; only a Withings watch is listened to, issue #418), `SetupTasks` (Setup never restores and pairs at once, review of #248), `SyncStart` (the start of a sync: any error gives the ring lock back and ends with a safe text, issue #334), `ModeRestore` (the measurement modes Live and the finder put back, also at the next connection after a lost link; issue #221), `Backups` (the automatic backups' rules and texts: when a new version copies the history first, the names of the copies, which copies may go, when a folder copy is due; issue #242), `PeriodRemind` (the reminder before the expected period: when, for which cycle, why none, its texts; issue #252), `DripCsv` (reads drip's export by column name, its made up demo file and mouth temperatures; issue #252) and `DripImport` (the drip import's preview and the one decision per day and temperature the import applies), `Tour` (the short tour's steps, texts and decisions: Next and Back past parts not on screen, the demo's ending, when it starts by itself; issue #453), `Hex` |
-| `core/withings/` | The Withings watch sync (issue #251, phase 1b): `Frame` (message frame, parts, pieces and joining them), `Proto` (message and part types, the requests, the hello's and battery's answers, workout names), `Records` (the decoder, versioned), `Session` (the message order over a link, the ring always wins), `WatchDays` (per day sums, the night, battery drop, zones), `WatchDue` (when a background sync is due), `WatchDemo` (made up messages for demo mode and tests) |
+| `core/withings/` | The Withings watch sync (issue #251, phase 1b): `Frame` (message frame, parts, pieces and joining them), `Proto` (message and part types, the requests, the hello's and battery's answers, workout names), `Records` (the decoder, versioned), `Session` (the message order over a link, the ring always wins), `WatchDays` (per day sums, the night, battery drop, zones), `WatchDue` (when a background sync is due), `WatchDemo` (made up messages for demo mode and tests), `WatchUuid` (the Withings service and its sync channel by their part, `0037` for the Steel HR; issue #469) |
 | `core/rings/` | Other rings (issue #418, phase 1): `RingFamily` (names a device's family from its name, services and maker; the one Withings rule of the check and of Watch setup), `Forbidden` (the commands a driver must never send, checked on every write), `RingDriver` (the interface for later drivers: store before acknowledge). See Other rings below |
 | `core/analysis/` | `NightFinder` (where the sleeps are), `Stager` (sleep stages), `ScreenTime` (phone screen sessions, apps in front, their effect on a night), `ScreenScore` (screen score), `NightAnalyzer` (night metrics), `WakeUps` (the one definition of a wake up, a minute or more awake inside the night, used by the Sleep page, the timeline and the Settings preview; issue #70), `Scores` (Sleep, Readiness, Activity), `Wellness` (activity, calories, sleep debt, radar, VO2 max), `SleepPattern` (average night), `StageShare` (stage percentages that add up to 100), `LiveFeed` (sorts a live refresh: real beats apart from always on heart rate, issue #152), `FinderLayout` (how Find my ring shares the screen's height, issue #191), `FingerNow` (on a finger now, from what the finder just downloaded, issue #192), `LiveHrv`, `LeftOut` (the times left out because someone else wore the ring, merged; the sleep window without them; their texts; issue #254), `Cycles` (the period tracker's estimates from the logged days: periods, cycles, the next start and its range, late, the calendar ovulation estimate and fertile window, unusual cycles, the cycles over time, "My periods have stopped" and its question, their texts, the demo's made up log and warmer nights; issue #252; with `measured` the estimate from the temperature rise), `TempRise` (phase 2 of #252: the three over six rule on one cycle of one signal, each cycle with the ring and the mouth, the own time from ovulation to the period, their texts), `RiseBacktest` (issue #383: the estimate from the temperature rise replayed on each past cycle from the first day it would have shown, with the log and nights up to that day only, against the calendar of that day), `cycleforecast/` (issue #383: the period prediction methods behind one interface, `Method.predict(lengths)` giving a `Forecast`: Open Ring's rule unchanged, drip style, exponential smoothing, an autoregressive model and a Bayesian model with Bull 2019 as its start that counts a probably missed period as two cycles; `Backtest` runs each walk forward on the person's own cycles, `best()` is Settings' default Best for you), `Badges` (issue #265: badges for days and nights that were good compared with the person's own history, their rules, evidence numbers and texts; one pass over the dates, nothing stored; shown from phase 1b), `FactorEffect` (issue #292, phase 2: how the nights went after each life factor, with its 99 % range from resampling whole weeks; see Life factors), `Stats`, `TS` (time series) |
 | `data/` | `Db` (SQLite; real and demo files), `Analyzer` (runs analysis after each sync), `Json` (night and day JSON), `Prefs` (settings, encrypted ring key), `DataCheck`, `RightNow`, `SleepHistory`, `Backup`, `BeforeUpdate` (the copy of the history before an update, its check, going back; issue #242), `AutoBackup` (the automatic backup job's run and going back to a copy), `Demo`, `Exporter`, `Periods` (the period log: days, ends, the restore merge; issue #252), `PhoneStore` (the phone's step readings and the intervals worked out from them, the restore merge, the Data check lines; issue #329), `WatchStore` (the watch's raw messages, the rows worked out from them, the restore merge, the Data check lines; issue #251), `WatchHistory` (watch nights as the ring's night objects for the strip, the timeline and Further analysis), `ShownNights` (each day's night from the main device, filled by the other, for the Screen tab, the badges and the Data check; owner's report of 14 November), `ScreenUse` (copies Android's screen on and off log and which app was in front), `ScreenDays` (screen time per day for the Screen tab, with apps left out; `perDay` for Trends), `BadgeDays` (issue #265: what the badges need for a range of dates with one read per table; the Today row reads back until its badges are exactly the whole history's, `Badges.recent` and `exactFrom`, since "at most once in 7 days" chains back through a streak; screen minutes and the evening counted with the Screen tab's own code, `ScreenDays.counted`, `span`, `nightRead`, `bedMin`), `TrendDays` (Trends' values per day for the whole history, issue #374), `LifeEffects` (life factors phase 2: the day summaries of 455 days, the left out times and the factors for `FactorEffect`, kept in memory while nothing changed, issue #292), `DaySeries` (one value per day as a chart series) |
 | `ble/` | `GattLink` (connection, MTU, bonding, notifications), `RingScanner` (also the unfiltered scan of the Watch check, in the same start budget), `WatchLink` (one short look at a watch without bonding, issue #251), `WatchSync` (one sync with the watch: its own link and lock, the ring lock taken without waiting, issue #251 phase 1b), `RingManager` (sync, live, motion, pairing; one worker thread and one lock so only one task uses the ring) |
 | `sync/` | `SyncService` (foreground sync), `SyncJob` (every 3 hours; scheduled only when no equal job is pending, since replacing a job stops it while it runs, `core/BackgroundJob`, issue #193; skips a run within 30 minutes of the last sync or attempt, issue #194), `BackupJob` (the automatic backups: one daily job while charging, and a one off check after an update; issue #242), `PhoneJob`, `PhoneReader` and `PhoneStepsReceiver` (the phone's step counter about every hour, when the app opens and at a restart; issue #329), `PeriodReminder` (the reminder before the expected period: its alarm, the notification, planned again after a reboot, a zone or clock change and an update; issue #252), `SafFolder` (the folder the person picked, through Android's storage access framework) |
-| `ui/` | `MainActivity` (tabs, date, follows the newest day), `Pages` (content of every tab), `Charts` (hand drawn views; `Scrub` adds touch readout), `Ui` (colors, cards, buttons, inputs), `Explain` (texts), `DayData`, `PhoneViews` (steps from this phone on Activity, the "Add a ring" helpers, issue #329), `DeviceViews` and `DeviceIcon` (the tabs without a ring and the drawn device icons, issue #373), `HistoryViews` (the statistics at the bottom of Sleep, Ready, Activity and Body without a ring), `SetupActivity`, `SettingsActivity`, `LiveActivity`, `LogActivity`, `WatchActivity` (the Device check, once the Watch check, issues #251 and #418), `WatchPageActivity` (the Watch page, phase 1b), `PeriodCard`, `PeriodCalendar` and `PeriodAnalysis` (the period tracker on Body and Today, its cycles over time and Body's temperature chart with the cycle on it, issue #252), `BadgeViews`, `BadgesActivity` and `BadgeCalendar` (Recent badges on Today, the Badges page; kv `badges_seen` holds the newest badge date seen, in the open file, so demo and real stay apart; issue #265), `DripImportActivity` (Import from drip: the picker, the preview with Correct and Ignore, Import), `TourOverlay` (the short tour over the main screen, issue #453: a dim layer with a hole around a part the screens mark where they build it (`TourOverlay.mark`), a touch in the hole goes to the app, the flag `tour_seen` in Prefs, not in backups), `Permissions`, `games/` |
+| `ui/` | `MainActivity` (tabs, date, follows the newest day), `Pages` (content of every tab), `Charts` (hand drawn views; `Scrub` adds touch readout), `Ui` (colors, cards, buttons, inputs), `Explain` (texts), `DayData`, `PhoneViews` (steps from this phone on Activity, the "Add a ring" helpers, issue #329), `DeviceViews` and `DeviceIcon` (the tabs without a ring and the drawn device icons, issue #373), `HistoryViews` (the statistics at the bottom of Sleep, Ready, Activity and Body without a ring), `SetupActivity`, `SettingsActivity`, `LiveActivity`, `LogActivity`, `WatchActivity` (the Device check, once the Watch check, issues #251 and #418), `WatchPageActivity` (the Watch page, phase 1b), `PeriodCard`, `PeriodCalendar` and `PeriodAnalysis` (the period tracker on Body and Today, its cycles over time and Body's temperature chart with the cycle on it, issue #252), `BadgeViews`, `BadgesActivity` and `BadgeCalendar` (Recent badges on Today, the Badges page; kv `badges_seen` holds the newest badge date seen, in the open file, so demo and real stay apart; issue #265), `DripImportActivity` (Import from drip: the picker, the preview with Correct and Ignore, Import), `TourOverlay` (the short tour over the main screen, issue #453: a dim layer with a hole around a part the screens mark where they build it (`TourOverlay.mark`), a touch in the hole goes to the app, the flag `tour_seen` in Prefs, and `tour_after_setup`, which setup sets before any sync so the first sync starts the tour even when the main screen was created again in between (issue #476), both not in backups), `Permissions`, `games/` |
 
 ## Talking to the ring
 
@@ -501,6 +501,32 @@ ring nights (22:30 until 7), once a day, after the consent, with the microphone 
 `sound_threshold`, `sound_tested`, `sound_margin`, `sound_remind`; never the consent. The demo file gets last night's made up
 sounds (`Sounds.demo`: tones made in code in `no_backup/sounds-demo`, never a voice). Marks on the night timeline come in 1c.
 
+**Sleep sounds, phase 1c: the marks on the night.** Reading only: no schema, setting or row changes. `data/Sounds` reads each night's
+`sound_gaps` rows into `Night.gaps` (every kind, in the same range as its marks; `silent` stays the silence total) and gives the zone a
+night is shown in (`Sounds.zone`: the day's zone by `Exporter.dayZone`, the day found with the zone noted at the night's start), which
+the clip list uses instead of the phone's zone now. `core/SoundMarks` (pure Java, `SoundTest`) decides everything shown: the readout
+of a mark ("02:14, talking or other sound, 6 s", "02:12 to 02:26, snoring, 14 min", " (sound deleted)" when its sound is gone; the hour
+that happens twice gets "(first time)"), of a gap ("04:10 to 04:22, not listening: another app used the microphone" for silence, "the
+phone lost the audio" for system), before and after listening and in between ("03:00, listening, no sound kept"); the marks a touch
+reads (within 8 dp, the shortest first, so a cough inside a snoring stretch is found; only marks drawn in the window, `drawn`; the
+readout names two, then "and 2 more, listed under the strip", the rows list all); the listening spans without the gaps; the marks
+before and after the sleep window (not drawn on the strip, a line names them); and the timeline rows (started, each mark, each gap of a
+minute or more, stopped with "Android ended it" for system; shorter gaps counted under the card). `SleepSounds.clock` is the
+timeline's clock (`WakeUps.clock`, the nearest minute), so the card, the clip list, the strip and the timeline show the same minute.
+Screens: `Charts.SoundStrip` (a `Scrub`, 62 dp: a readout of two lines above the marks; `Scrub.roomFor` makes a strip taller while
+a longer readout shows, so the readout never covers the marks or bars, review of #482; the marks in the lower 24 dp in `Ui.TEMP`, snoring a bar, a cough a half tick, talking
+a tick with a dot, a gone sound faded, the listening line along the bottom, gaps shaded in `Ui.WARN`) under the stages and Movement on
+the ring's and the watch's night pages (`SoundViews.strip`, in the stages' zone), with the rows (and Play) of the marks a touch reads
+under it; the night timeline gets the rows through `TimelineRow.merge` (sound rows with a yellow clock; its note about the yellow
+rows whenever it has a yellow row, a sound or a listening row, `SoundMarks.anyYellow`; the line under the strip about marks
+outside the sleep window names the night timeline, or the Sleep sounds card on the watch's night with a ring also paired, which
+has no timeline). Code health first: the
+timeline's rows carry their moment and kind (`core/analysis/TimelineRow`, `WakeUps.rows`; `WakeUps.timeline` gives the same pairs as
+before), and `Charts.Strip` (Movement, 48 dp, its note right under it) is a `Scrub` read by touch ("02:05 to 02:10, on average 4.0 s
+of motion per ring report": each motion event reports seconds of motion, how often the ring sends them is not known, so no rate is
+named; the bars are 5 minute averages), its bar width from the series' own step
+(`core/NightStrip`). Nights by hand have no stage chart, so no strip; the marks are not drawn on the heart rate charts.
+
 **Nights by hand (issue #427).** A night slept without the ring and the watch, entered on one screen (`ui/HandNightActivity`): a bar
 from 18:00 the evening before to 14:00 on the day, in the day's zone (19 or 21 hours on a clock change night), with In bed and Up
 handles, every time snapped to 5 minutes, the night at least 30 minutes; the default times are the median clock times of the last
@@ -628,6 +654,18 @@ reaches the log or a notification. The demo file has one made up night (the day 
    only writes kv `full_pending` first; the delete of every night and day happens inside that transaction, and a run
    that did not commit is done again by the next analysis. `dated_count`, `event_count`, `analyzed_until` and the rule
    versions are stored in the same commit, so they always describe the stored results.
+   **Speed lines in the Log tab** (owner's wish of 28 November, `core/Speed`, `ui/SpeedLog`): one `start:` line per app
+   start (app version, phone, Android, cores, the app's memory limit, the phone's free memory, the history file's size);
+   a `slow:` line whenever loading a day, a step before it, building a tab, opening the main screen or Settings takes
+   half a second or more (with the memory in use); a `took:` line for every sync download and analysis after a sync; and a
+   `memory:` line when the phone says it runs low while the app is open. Measuring is a clock read per step; nothing runs
+   on its own and nothing is stored (the Log tab lives in memory, so copy it before closing the app).
+   What the lines cover: `tab built` ends when the cards exist, before Android measures, lays out and draws them;
+   `tab shown` is taken in `scroll.post` after that first pass, so it is the whole wait (both start at the same moment,
+   the difference is Android's layout and drawing). `screen time read` says `with analysis` when the very first read
+   also analysed the nights it brought in. The `memory:` line comes from `onTrimMemory` levels `TRIM_MEMORY_RUNNING_LOW`
+   and `RUNNING_CRITICAL`, which Android 14 (API 34) and newer no longer send: on those phones it never appears, so a
+   missing `memory:` line there does not mean memory was fine; the memory in each `slow:` and `took:` line is the guide.
    Each week replaces the stored nights from its start, moved back to the start of any sleep (found now or
    stored) that crosses it, so a sleep stored with an end shortened by phone use is replaced, never doubled
    (`Analyzer.boundary`, issue #132); the days of the nights it replaced are analysed again too, and the main
@@ -742,6 +780,22 @@ watch's workouts (not named around a step) and, when the stored nights were work
 (`kv screen_awake`), the first day with screen data. When a setting was switched is not stored, so it is not marked. The page
 works it out once per measure and read, off the main thread, with the places of every line and mark (`TrendChange.drawn`), so
 drawing only scales them (3 years, every measure with a step: about 0.25 s on the JVM). Nothing is stored.
+
+**Cycle and life factors (phase 3):** `TrendDays.logs` reads the period tracker's cycles (`Periods.cycles`; only with the tracker
+on and 2 periods logged, the rule of Body's cycle cards) and the life log (`LifeLog.all`, the factors by days, most first,
+`Trends.factors`) once per read; `TrendDays.stamp` counts `life_days` and `life_tags`, so a tag set or removed reads again. Body
+gets **Cycle length** and **Period length** (`Trends.cycles`, `Trends.periods`: one value per cycle or period, filed under the
+week, month or year it started, the dot the mean of the cycles the tracker keeps, the band from 4 of them, a period with only
+`leftOut` cycles a hollow dot, each left out cycle a hollow small dot; only what `Cycles.finished` counts: no running period, none
+logged for a later day, no cycle ending in one; the axis runs to today's period). Instead of this month against the last, one line on the last
+6 kept cycles (`Trends.cycleLine`, the plain mean; Body's typical length is `Cycles.typical` over up to 12, the note says
+the two can differ a little); no change test (one value per cycle is no daily series), and no "Period started" marks there. A sixth
+group **Life** shows the days with each factor (`Trends.counts`): a count per period of the days from the first day up to today,
+no band; a period without any logged factor is a gap, not 0, and one not counted whole (the one so far, a first one from the
+first day) is hollow. Its comparison is plain shares ("on 3 of 27 days so far (11 %)"), today counted as in the chart (a
+tag is final once logged, unlike phase 1's values), from 7 days of the month as phase 1, no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
+adds the picked factor's days as `TrendChange.LIFE` events: one dot per period that has it (`TrendChange.drawn`), counted in the
+touch readout ("Alcohol on 6 days"), never in `around`, the chart note or a test. Display only, nothing stored.
 
 ### Today's Your day line (owner's wish of 16 November)
 
@@ -859,6 +913,23 @@ opening the main screen with `CLEAR_TOP` from the application context, and Setti
 the person there on resume, where Setup opens (#59). The main screen finishes a cut off demo whenever demo
 mode is on and no preparation runs (`Demo.finishOnStart`), also when the app is opened from the launcher
 after Android ended it (#69).
+
+**Sync progress (issue #478, display only).** `core/SyncProgress` holds the texts, percentages and throttle of a running
+sync; the Bluetooth code only hands it what it already has and nothing in it is sent. Ring: the download's sink sets the
+line and the bar from the ring's "bytes left" of each batch (`ringFraction`: 1 minus left over the first left above 0, never
+back, under 1 while something is left): "Syncing your ring, about 40 % (1234 events so far)", "in the background" for the
+job's sync (`SyncTicket.background`). Watch: `WatchSync.SHOWN` (a `SyncProgress.Watch`) hears a sync's start and end, its
+plan (the hello plus the session's steps), each step the session reports (`Session.Progress`) and each message after it
+was stored; within the three data steps the newest record time against the "since" asked and now gives a rough percent
+(it assumes oldest first). Before the hello the line says "getting ready" (stored messages decoded, waiting for the ring)
+and "connecting" once the ring is free. Every call goes through `WatchSync.shown` and the guards in core
+(`SyncProgress.show`, `SyncProgress.guard`), which swallow any error, and tells the screens through
+`RingManager.showChanged` at once for a new step and at most every 250 ms within one, and once more after the watch lock is
+released (so Settings sees the sync ended). The main screen's strip shows the watch's line and bar when no ring task runs (a
+ring task's line wins), a tap on it explains the numbers; Settings, Watch shows it in the card with the explanation. The
+ring's sync notification has the title "Syncing your ring" and the line without those words (`notificationText`).
+`tests/java/SyncProgressTest` runs WatchTest's made up watch with and without the progress, and with a display that throws
+behind the guards (the same bytes in the same order, the same result), and pins the ring sink's storing lines.
 
 ## Ring finder (issue #74)
 
@@ -1032,7 +1103,17 @@ report has "Use this watch for syncing" when the device shows the Withings servi
 * **Link:** its own (`WatchSync.Link`, not `GattLink`): `TRANSPORT_LE` to the saved address (15 s), the phone's existing bond
   (the Withings app made it; no bond is asked for), `CONNECTION_PRIORITY_HIGH` only for this session, MTU 119 asked
   (pieces follow what the watch gives), notifications on `0x24`, every request written to `0x24` in pieces of MTU minus 3,
-  each piece waiting for its write confirmation; `Frame.Assembler` joins the answer's pieces. Bytes it has to drop (a piece
+  each piece waiting for its write confirmation. **Which `0x24` (issue #469, ScanWatch family, phase 1):** `ble/WatchChannel`
+  first makes exactly the two look ups the sync always made, the Steel HR's service and channel of part `0037`; when they find
+  it nothing else is called, so a Steel HR takes the same path as before (`tests/ble/WatchChannelTest`: the owner's real layout
+  gives exactly those two calls; the open steps, order, constants and log line are pinned from the source). Only without it,
+  the first service `00000020-5749-5448-XXXX-000000000000` in Android's order that holds `00000024-5749-5448-XXXX-000000000000`
+  with the same `XXXX` (`core/withings/WatchUuid`); the log then adds "in service part XXXX". These are reads of the layout
+  Android already discovered: no Bluetooth traffic, no write, no wait. Answers are taken from the channel found (the
+  Steel HR's `0x24` until then; before #469 any other part's answers were dropped). Watch setup's scan counts an advertised
+  Withings service of any part. Not confirmed with a real ScanWatch yet; the Device check report names the part a sync
+  would use ("Withings sync channel: found in service part 0037", `WatchCheck.syncPart`, the same rule).
+  `Frame.Assembler` joins the answer's pieces. Bytes it has to drop (a piece
   that runs past a message's end, or one without the start byte while no message is open) are handed on too
   (`Assembler.take`, never `Frame.whole`): the session stores them as they came (`WatchStore.addDamaged`, under the type of
   the data request running, -1 outside one), they give no rows, and that answer counts as cut off even when its end part
@@ -1151,14 +1232,19 @@ numbers, field layouts and order read in Gadgetbridge's Withings sources (AGPL; 
 The owner's Watch check confirmed the service and its characteristics (`0x21`, `0x23`, `0x24` write and notify, `0x22`
 read, no Device Information or Battery service, silent until asked).
 
-* Service `00000020-5749-5448-0037-000000000000` ("WITH" in ASCII; the older Activité uses `0034`). Requests and answers
+* Service `00000020-5749-5448-0037-000000000000` ("WITH" in ASCII; the older Activité uses `0034`; the ScanWatch family may show another
+  part, tried after this one, issue #469). Requests and answers
   go through `00000024-…`.
 * A message: `01`, type (2 bytes), length of the rest (2 bytes), then parts: type (2), length (2), value. Big endian.
   Messages the watch starts itself have `0x40` or `0x80` in the top byte of the type (masked off when reading it).
 * Hello `0x0101` with part `0x012a` (platform 1, app 1, app version `0x003d7e96`, the value of the public recording) and
   part `0x0928` (Android version). The answer's part `0x0101`: a number, then texts with a length byte first (name, address,
   another text), a number, a model text, a number, the firmware number, a number. Our hello is byte for byte the public
-  recording's (a JVM test).
+  recording's (a JVM test). The model text (issue #469) is not stored on its own: Settings, Watch, Model and the Data check
+  ("Model from its newest hello"; not the watch's name or firmware, which the Data check never holds, #251) read it from
+  the newest whole hello in `watch_raw` (`WatchStore.newestHello`). The Data check also counts, per part type, the parts of the stored data answers the decoder
+  does not read ("Record parts not decoded", `Records.skippedParts`; types and counts only, never a value), so a report from a
+  new watch shows what it sends that is not decoded yet.
 * Connect `0x0111` (empty). Battery `0x0504`, answer part `0x0504`: percent, state (0 charging, 1 low, other normal),
   voltage (4 bytes). Set time `0x0501`, part `0x0501`: now, the zone's offset from UTC, the next clock change and the offset
   after it (4 bytes each). Sync done `0x0115` (empty); the notes say the watch stops answering when a session ends without it.
