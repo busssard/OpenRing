@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
 import android.bluetooth.BluetoothGattCharacteristic;
 import android.bluetooth.BluetoothGattDescriptor;
-import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.os.Build;
@@ -42,6 +41,7 @@ import app.openring.data.WatchStore;
 public final class WatchSync {
     private WatchSync() {}
 
+    /** The Steel HR's service, tried first; another Withings part only when it is missing ({@link WatchChannel}, issue #469). */
     public static final UUID SERVICE = UUID.fromString("00000020-5749-5448-0037-000000000000");
     /** The characteristic the requests go to and the answers come from (public notes; the Watch check showed write and notify). */
     public static final UUID CHANNEL = UUID.fromString("00000024-5749-5448-0037-000000000000");
@@ -234,7 +234,10 @@ public final class WatchSync {
             int alarmChange = prefs.watchAlarmChange();
             WatchSetup.Alarm alarm = prefs.watchAlarm();
             if (mode == SETUP) {
-                plan.steps = WatchSetup.setup(plan, who, alarm, movementSince);
+                // a ScanWatch keeps its own display screens (issue #469): only a Steel HR, or a watch with no name, gets the Steel HR's
+                boolean steelScreens = app.openring.core.withings.WatchUuid.sendSteelScreens(prefs.watchName());
+                if (!steelScreens) ring.log("watch: setup leaves the display screens as they are (" + prefs.watchName() + ")");
+                plan.steps = WatchSetup.setup(plan, who, alarm, movementSince, steelScreens);
                 plan.limitMs = 180000;
             } else if (mode == ALARM) {
                 plan.steps = WatchSetup.alarmOnly(alarm);
@@ -337,6 +340,8 @@ public final class WatchSync {
         private volatile boolean connected;
         private BluetoothGatt gatt;
         private BluetoothGattCharacteristic channel;
+        /** The channel whose notifications are answers: {@link #CHANNEL} until {@link #open} found it (issue #469). */
+        private volatile UUID listenOn = CHANNEL;
         private int mtu = 23;
 
         Link(RingManager ring) {
@@ -385,7 +390,7 @@ public final class WatchSync {
         };
 
         private void piece(BluetoothGattCharacteristic c, byte[] v) {
-            if (!CHANNEL.equals(c.getUuid()) || v == null) return;
+            if (!listenOn.equals(c.getUuid()) || v == null) return;
             List<byte[]> out;
             synchronized (assembler) {
                 out = assembler.take(v.clone());
@@ -411,10 +416,14 @@ public final class WatchSync {
             SystemClock.sleep(300);
             if (!gatt.discoverServices()) return NO_SERVICE;
             Integer d = found.poll(STEP_MS * 2, TimeUnit.MILLISECONDS);
-            BluetoothGattService s = d != null && d == BluetoothGatt.GATT_SUCCESS ? gatt.getService(SERVICE) : null;
-            channel = s == null ? null : s.getCharacteristic(CHANNEL);
-            ring.log("watch: " + gatt.getServices().size() + " services, Withings channel " + (channel == null ? "missing" : "found"));
+            // the Steel HR's service and channel first, with the same two calls as always; another part only when they find none (issue #469)
+            channel = d != null && d == BluetoothGatt.GATT_SUCCESS ? WatchChannel.find(gatt, SERVICE, CHANNEL) : null;
+            String part = WatchChannel.otherPart(channel);
+            ring.log("watch: " + gatt.getServices().size() + " services, Withings channel " + (channel == null ? "missing" : "found")
+                    + (part == null ? "" : " in service part " + part));
             if (channel == null) return NO_SERVICE;
+            // its answers come on the channel found: the Steel HR's is CHANNEL, as before
+            listenOn = channel.getUuid();
             if (gatt.requestMtu(MTU)) {
                 Integer m = mtus.poll(STEP_MS, TimeUnit.MILLISECONDS);
                 if (m != null && m > 23) mtu = m;
@@ -423,10 +432,18 @@ public final class WatchSync {
             boolean ok = gatt.setCharacteristicNotification(channel, true);
             BluetoothGattDescriptor cccd = channel.getDescriptor(Protocol.CCCD);
             if (ok && cccd != null) {
-                acks.clear();
-                boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                Integer ack = started ? acks.poll(STEP_MS, TimeUnit.MILLISECONDS) : null;
-                ok = ack != null && ack == BluetoothGatt.GATT_SUCCESS;
+                // a ScanWatch may refuse this until its link is encrypted, a moment after connecting (public notes on the
+                // ScanWatch, facts only): on a refusal, wait and try again; a Steel HR takes it the first time, as before
+                for (int attempt = 1; ; attempt++) {
+                    acks.clear();
+                    boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                    Integer ack = started ? acks.poll(STEP_MS, TimeUnit.MILLISECONDS) : null;
+                    ok = ack != null && ack == BluetoothGatt.GATT_SUCCESS;
+                    if (ok || !app.openring.core.withings.WatchUuid.retryNotifications(attempt) || !connected) break;
+                    ring.log("watch: notifications not confirmed" + (ack == null ? "" : ", status " + ack) + ", again in "
+                            + app.openring.core.withings.WatchUuid.NOTIFY_WAIT_MS / 1000 + " s");
+                    SystemClock.sleep(app.openring.core.withings.WatchUuid.NOTIFY_WAIT_MS);
+                }
             }
             ring.log("watch: notifications " + (ok ? "on" : "not confirmed"));
             return ok ? null : NOT_CONNECTED;

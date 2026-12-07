@@ -508,6 +508,7 @@ public final class Explain {
                 + "calendar on that same day. It is used on top of every method, also when Best for you picks drip style. Only drip style "
                 + "chosen by hand uses start days only, as drip does. Best for you leaves it out only when at least "
                 + app.openring.core.analysis.RiseBacktest.MIN + " cycles say it was further off.");
+        out.add(app.openring.core.analysis.CycleFactors.HOW);
         out.add("From research: one person's cycles vary by about 2.6 days on average (Bull and others, 2019, 612,613 cycles), so even a perfect "
                 + "method misses by about 2 days for most people. In large app data, neural networks were no better than the average of the "
                 + "person's own cycles (Li, Urteaga and others, Clue data), and a temperature rise found ovulation within about 1.3 days, the "
@@ -919,8 +920,9 @@ public final class Explain {
 
     // ---- the Withings watch (issue #251, phase 1b) ----
 
-    public static final String WATCH_ADD = "Withings Steel HR: Settings, Watch, Set up the watch. "
-            + "Open Ring then reads steps, heart rate, sleep, workouts and battery from it, without the Withings account.";
+    public static final String WATCH_ADD = "Withings Steel HR, or a ScanWatch (2, Light, Nova, Horizon; not tried on a real one yet): "
+            + "Settings, Watch, Set up the watch. Open Ring then reads steps, heart rate, sleep, workouts and battery from it, "
+            + "without the Withings account.";
 
     public static final String WATCH_WITHINGS_APP = "Open Ring sets up and syncs the watch itself, so use only one app with it: the Withings app "
             + "would send its own settings and take the watch's data first. Do not remove the watch in Android's Bluetooth settings: pairing it again may need a reset that erases the watch. "
