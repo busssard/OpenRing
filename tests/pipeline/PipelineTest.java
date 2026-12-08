@@ -8313,7 +8313,6 @@ public class PipelineTest {
     /** Start of boot 2 and 3 of {@link #boots188}: 15 and 26 days after boot 1. */
     static final long T2_188 = T188 + 15 * 86400L, T3_188 = T188 + 26 * 86400L;
 
-    /** A phone with three boots (14, 10 and 10 days of demo history, a day off between), analysed once. */
     /**
      * Issue #448, data safety: the factory reset wrote cursor 0 and then a new epoch as two separate writes, so a stop between
      * them left cursor 0 with the old epoch. The sync's rebases only run for a cursor above 0, so the erased ring's events of
@@ -8466,6 +8465,7 @@ public class PipelineTest {
         f.set(null, on);
     }
 
+    /** A phone with three boots (14, 10 and 10 days of demo history, a day off between), analysed once. */
     static Context boots188(String name) throws Exception {
         Context c = freshDb(name);
         Db db = Db.get(c);
