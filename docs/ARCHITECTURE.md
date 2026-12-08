@@ -85,7 +85,10 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
 * History: the ring keeps events (tag `0x41` and up) with a per boot decisecond counter. `RingClient`
   drains them in batches (extended `2f 0c 41`, or legacy GetEvent `0x10` on firmware that lacks it,
   like Ring 4 fw 2.6.7), with safeguards against replays, reboots and lost links. A cursor in `Db.kv`
-  makes the next sync continue where the last stopped.
+  makes the next sync continue where the last stopped. A factory reset and the sync's two rebases (the ring
+  rejects the cursor, or the cursor's event is gone) start a new boot `epoch` with cursor 0 through
+  `Db.newEpoch`: both in one transaction, epoch first, so a stop never leaves cursor 0 with the old epoch
+  (the rebases only run for a cursor above 0, issue #448).
 * Time: the counter becomes a date through time records: the ring's `time_sync` (`0x42`) and
   `rtc_beacon` (`0x85`) events plus a phone anchor written at the end of each drain. `Db.rebuildTime`
   dates the events after each sync, which also repairs interrupted syncs. It works the result out in Java

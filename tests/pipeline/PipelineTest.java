@@ -975,6 +975,8 @@ public class PipelineTest {
         handRestore427();
         handResets427();
         handLarge427();
+        // the factory reset and the sync's rebases write the new epoch and cursor 0 in one transaction (issue #448)
+        newEpoch448();
         // sleep sounds, phase 1b (issue #380): the night's logic of the listening service, Delete all while listening, settings
         soundNight1b380();
         soundEncoder1b380();
@@ -8310,6 +8312,158 @@ public class PipelineTest {
     static final long T188 = LocalDate.parse("2026-07-06").atStartOfDay(Z58).toEpochSecond();
     /** Start of boot 2 and 3 of {@link #boots188}: 15 and 26 days after boot 1. */
     static final long T2_188 = T188 + 15 * 86400L, T3_188 = T188 + 26 * 86400L;
+
+    /**
+     * Issue #448, data safety: the factory reset wrote cursor 0 and then a new epoch as two separate writes, so a stop between
+     * them left cursor 0 with the old epoch. The sync's rebases only run for a cursor above 0, so the erased ring's events of
+     * the next sync were stored under the old epoch. {@code Db.newEpoch} writes both in one transaction, epoch first: a stop
+     * inside leaves both as they were (the next sync's probe then rebases), it returns what the rebases used before, and run
+     * twice, on an older database, around a backup and its restore, no event, time record, night or day changes.
+     */
+    static void newEpoch448() throws Exception {
+        String rm = new String(Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ble/RingManager.java")), "UTF-8");
+        int from = rm.indexOf("public void factoryReset("), to = rm.indexOf("// ---", from);
+        String reset = from < 0 || to < 0 ? "" : rm.substring(from, to);
+        check("#448 the factory reset starts the new epoch through Db.newEpoch and writes no cursor or epoch itself", reset.contains("db.newEpoch();")
+                && !reset.contains("db.put(\"cursor\"") && !reset.contains("db.put(\"epoch\""), reset.length());
+        check("#448 the sync's two rebases use it too, and only they and the reset; their checks need a cursor above 0, as rebaseCan448 here",
+                count448(rm, "db.newEpoch()") == 3 && count448(rm, "epochF[0] = epoch = db.newEpoch();") == 2 && !rm.contains("db.put(\"epoch\"")
+                        && rm.contains("if (cursor > 0 && e.resultCode == 0xff) {") && rm.contains("if (r.eventsSynced == 0 && cursor > 0 && !c.cursorMarkerPresent(cursor)) {"), null);
+
+        // the reproduction: the reset's two writes as on dev 9d7b777, stopped after the first
+        Context old = phone254("openring448-old");
+        Db db = Db.get(old);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        db.put("cursor", 0); // the old reset's first write; a stop here, db.put("epoch", db.kvLong("epoch", 1) + 1) never ran
+        long epoch = db.kvLong("epoch", 1), cursor = db.kvLong("cursor", -1);
+        check("#448 (the old order) a stop between the reset's writes leaves cursor 0 with the old epoch", epoch == 3 && cursor == 0, epoch + "/" + cursor);
+        check("#448 (the old order) ... which the sync's rebase checks never see", !rebaseCan448(cursor), cursor);
+        long maxId = db.count("SELECT MAX(id) FROM events");
+        erased448(db, epoch);
+        check("#448 (the old order) the erased ring's events of the next sync land in the old epoch", db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId
+                + " AND epoch = 3") > 100 && db.count("SELECT COUNT(*) FROM events WHERE epoch = 4") == 0, db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId));
+
+        // the same with Db.newEpoch, stopped between its two writes
+        Context c = phone254("openring448-new");
+        db = Db.get(c);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        List<String> ev = events58(db), res = results139(db);
+        String anchors = anchors448(db);
+        String thrown = null;
+        stopNewEpoch448(true);
+        try {
+            db.newEpoch();
+        } catch (IllegalStateException e) {
+            thrown = e.getMessage();
+        } finally {
+            stopNewEpoch448(false);
+        }
+        check("#448 newEpoch stopped between its writes: the epoch and the cursor both as before (3, 4711)", thrown != null && db.kvLong("epoch", 1) == 3
+                && db.kvLong("cursor", -1) == 4711, thrown + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... so the next sync's checks run (the probe finds the cursor gone on the erased ring and rebases)", rebaseCan448(db.kvLong("cursor", 0)), null);
+        check("#448 ... and nothing of the history changed", events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors), null);
+        // the next sync's rebase, as RingManager.drainNew does it
+        final long[] epochF = {db.kvLong("epoch", 1)};
+        long local = epochF[0];
+        epochF[0] = local = db.newEpoch();
+        check("#448 the rebase: epoch 4 (what ++epoch gave), in memory and stored, cursor 0", epochF[0] == 4 && local == 4 && db.kvLong("epoch", 1) == 4
+                && db.kvLong("cursor", -1) == 0, epochF[0] + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... and still nothing of the history changed", events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors), null);
+        maxId = db.count("SELECT MAX(id) FROM events");
+        erased448(db, epochF[0]);
+        long added = db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId);
+        check("#448 the erased ring's events are stored under the new epoch only, the old rows as they were", added > 100
+                && db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId + " AND epoch <> 4") == 0 && events58(db).subList(0, ev.size()).equals(ev), added);
+
+        // run twice: one up each time, the cursor stays 0, nothing else changes
+        List<String> ev2 = events58(db), res2 = results139(db);
+        String an2 = anchors448(db);
+        long a = db.newEpoch(), b = db.newEpoch();
+        check("#448 newEpoch run twice: 5 then 6, cursor 0, every event, time record, night and day the same", a == 5 && b == 6 && db.kvLong("epoch", 1) == 6
+                && db.kvLong("cursor", -1) == 0 && events58(db).equals(ev2) && results139(db).equals(res2) && anchors448(db).equals(an2), a + ", " + b);
+        // no epoch stored yet (a new phone) or one that cannot be read: 2, as kvLong("epoch", 1) + 1 gave
+        Context none = freshDb("openring448-none");
+        MADE_254.add(none);
+        Db nd = Db.get(none);
+        long first = nd.newEpoch();
+        nd.put("epoch", "x");
+        long bad = nd.newEpoch();
+        check("#448 without an epoch, or an unreadable one, the new epoch is 2 and the cursor 0, as before", first == 2 && bad == 2 && nd.kvLong("cursor", -1) == 0, first + ", " + bad);
+
+        // an older database with history: upgrade from schema 13, then the helper; the history as before
+        Context up = phone254("openring448-up");
+        db = Db.get(up);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        ev = events58(db);
+        res = results139(db);
+        anchors = anchors448(db);
+        version380(up, 13, DROP14);
+        db = Db.get(up);
+        long ue = db.newEpoch();
+        check("#448 a schema 13 database with history: upgraded to " + CUR + ", epoch 4 and cursor 0, every event, time record, night and day the same",
+                db.getReadableDatabase().getVersion() == CUR && ue == 4 && db.kvLong("cursor", -1) == 0 && events58(db).equals(ev) && results139(db).equals(res)
+                        && anchors448(db).equals(anchors), ue);
+
+        // a backup made before, the helper, then its restore: the backup's history, the same events
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        byte[] full = backup252(up);
+        db.newEpoch();
+        db.newEpoch();
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(up, new java.io.ByteArrayInputStream(full));
+        db = Db.get(up);
+        check("#448 a backup made before the helper and restored after: the same events, time records, nights and days, its epoch and cursor (3, 4711)", r.ok
+                && r.history && events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors) && db.kvLong("epoch", 1) == 3
+                && db.kvLong("cursor", -1) == 4711, r.message + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... and the helper after the restore goes on from the backup's epoch", db.newEpoch() == 4 && db.kvLong("cursor", -1) == 0, db.kv("epoch", null));
+        byte[] older = withDb(full, alter(zipEntry(full, "openring.db"), 13, DROP14));
+        r = app.openring.data.Backup.read(up, new java.io.ByteArrayInputStream(older));
+        db = Db.get(up);
+        check("#448 a schema 13 backup restored after the helper: the same events, time records, nights and days", r.ok && r.history && events58(db).equals(ev)
+                && results139(db).equals(res) && anchors448(db).equals(anchors), r.message);
+        clean254();
+    }
+
+    /** The part of the sync's two rebase checks in RingManager.drainNew that a stored cursor decides: both need it above 0. */
+    static boolean rebaseCan448(long cursor) {
+        return cursor > 0;
+    }
+
+    /** Two days of a made up ring that was just erased (its counter starts again), stored by a sync under {@code epoch}. */
+    static void erased448(Db db, long epoch) {
+        long t0 = T3_188 + 16 * 86400L, end = t0 + 2 * 86400L + 12 * 3600;
+        List<RingEvent> ev = app.openring.data.Demo.history(t0, 2, end, Z58, new Random(448));
+        for (int i = 0; i < ev.size(); i += 4000) db.insertBatch(ev.subList(i, Math.min(ev.size(), i + 4000)), epoch, end);
+        long lastDs = ev.get(ev.size() - 1).ds;
+        db.insertPhoneAnchor(epoch, lastDs, t0 + (lastDs - app.openring.data.Demo.DS0) / 10);
+    }
+
+    /** Every row of the anchors table. */
+    static String anchors448(Db db) {
+        StringBuilder sb = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT epoch, ds, unix, source FROM anchors ORDER BY epoch, ds, source", null);
+        try {
+            while (c.moveToNext()) sb.append(c.getLong(0)).append(' ').append(c.getLong(1)).append(' ').append(c.getLong(2)).append(' ').append(c.getString(3)).append('\n');
+        } finally {
+            c.close();
+        }
+        return sb.toString();
+    }
+
+    static int count448(String text, String what) {
+        int n = 0;
+        for (int i = text.indexOf(what); i >= 0; i = text.indexOf(what, i + 1)) n++;
+        return n;
+    }
+
+    static void stopNewEpoch448(boolean on) throws Exception {
+        java.lang.reflect.Field f = Db.class.getDeclaredField("stopInNewEpoch");
+        f.setAccessible(true);
+        f.set(null, on);
+    }
 
     /** A phone with three boots (14, 10 and 10 days of demo history, a day off between), analysed once. */
     static Context boots188(String name) throws Exception {
