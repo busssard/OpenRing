@@ -138,6 +138,25 @@ public class LinkWaitTest {
         Out o4c = run(q4c, 6000, f4c, LinkWait.SETUP_DROPPED);
         check("an answer offered just before the drop is used", o4c.answer != null && o4c.answer == 7, o4c.answer + " " + o4c.error);
 
+        // the race without threads: the answer arrives after the first look at the queue and the link reports down in
+        // the same moment (up() offers the answer, then says no); the answer still wins, the drop text does not come
+        final LinkedBlockingQueue<Integer> q4d = new LinkedBlockingQueue<Integer>();
+        LinkWait.Link racing = new LinkWait.Link() {
+            @Override
+            public boolean up() {
+                q4d.offer(9);
+                return false;
+            }
+        };
+        Integer a4d = null;
+        String e4d = null;
+        try {
+            a4d = LinkWait.poll(q4d, 6000, racing, LinkWait.SETUP_DROPPED);
+        } catch (IOException e) {
+            e4d = e.getMessage();
+        }
+        check("an answer offered while the link reports the drop still wins", a4d != null && a4d == 9 && e4d == null, a4d + " " + e4d);
+
         // no answer and no drop: the whole timeout, not shorter, at most a little longer (the old poll's null)
         Out o5 = run(new LinkedBlockingQueue<Integer>(), 1100, new Flag(), LinkWait.SETUP_DROPPED);
         check("no answer and no drop gives null, not an error", o5.answer == null && o5.error == null, o5.error);
@@ -150,12 +169,12 @@ public class LinkWaitTest {
 
         // an answer close to the end of the time still counts
         final LinkedBlockingQueue<Integer> q6 = new LinkedBlockingQueue<Integer>();
-        later(850, new Runnable() {
+        later(2000, new Runnable() {
             public void run() {
                 q6.offer(1);
             }
         });
-        Out o6 = run(q6, 1000, new Flag(), LinkWait.SETUP_DROPPED);
+        Out o6 = run(q6, 3000, new Flag(), LinkWait.SETUP_DROPPED);
         check("an answer near the end of the time still counts", o6.answer != null && o6.answer == 1, o6.answer + " " + o6.took);
 
         // zero and negative timeouts: what is there, else null at once

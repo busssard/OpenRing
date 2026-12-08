@@ -38,7 +38,12 @@ public final class LinkWait {
         while (true) {
             T v = answers.poll();
             if (v != null) return v;
-            if (!link.up()) throw new IOException(dropped);
+            if (!link.up()) {
+                // an answer offered just before the drop (after the poll above, before up() said no) still wins
+                v = answers.poll();
+                if (v != null) return v;
+                throw new IOException(dropped);
+            }
             long left = end - System.nanoTime();
             if (left <= 0) return null;
             v = answers.poll(Math.min(slice, left), TimeUnit.NANOSECONDS);
