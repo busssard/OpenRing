@@ -168,6 +168,15 @@ share a row and together are exactly the rows of `stop > from AND start < to`. `
 file gets them at its next open, also a restored or older one; SQLite keeps them up to date with every write, so nothing can
 go stale, and without them (a file opened read only) the reads are the same, only slower.
 
+The same open makes `nights_stop ON nights(stop)` (issue #271): the five night queries after every sync (`nightAcross`,
+`nightDaysFrom`, `nightSpans`, `firstNightDay` and the delete of `replaceNights`) are bounded by `stop` only, and are written
+so that it is the only index they can use (a unary `+` on `start` and `day`, `Db.NIGHT_ACROSS` and the constants beside it),
+so they read the nights ending after the boundary instead of every night since install, on any SQLite version and without
+`INDEXED BY`; the rows are those of the queries before. The open also drops `ev_epoch_ds ON events(epoch, ds)` (issue
+#257), which no query used and which took about 12 % of the file and of every backup; nothing makes it any more. Neither
+touches a row and `VERSION` stays, so a backup of this version still restores in the version before. The freed pages stay
+inside the live file for new events (no `VACUUM`); a backup copy (`VACUUM INTO`) is written fresh and is smaller at once.
+
 A failed shrink is noted for the Data check (issue #299): one kv row `DataCheck.SHRINK_ERROR` written after the delete
 committed, with the step, the time and the error's class and place (never its message), gone with the next delete and
 removed from a restored file in `Db.replaceWith` (the restored file is compact). The Data check never names the period tables,
