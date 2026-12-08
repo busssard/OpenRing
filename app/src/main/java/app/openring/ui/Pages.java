@@ -416,7 +416,9 @@ public final class Pages {
         if (d.periodShown && d.periods != null) f.periodPhase = d.periods.phase(d.date);
         String stored = p.dayLineSeen();
         app.openring.core.DayLine.Memory m = app.openring.core.DayLine.Memory.parse(stored);
-        app.openring.core.DayLine.Result r = app.openring.core.DayLine.of(f, m, isToday, Locale.getDefault());
+        // a sync that brought new data gives a new line (owner, 8 December: the watch synced by hand)
+        app.openring.core.DayLine.Result r = app.openring.core.DayLine.of(f, m, isToday, Locale.getDefault(),
+                p.demo() ? null : app.openring.core.DayLine.stamp(f));
         if (isToday && !m.toString().equals(stored)) p.setDayLineSeen(m.toString());
         return r;
     }

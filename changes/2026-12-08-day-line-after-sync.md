@@ -1,0 +1,1 @@
+* The line at the top of Today now changes when a sync brings new data (for example after you sync your watch by hand): the topic it showed before steps aside if another one fits, and it is never the same sentence again. Between syncs it stays as it is.

@@ -86,8 +86,69 @@ public class DayLineTest {
         bank();
         tree();
         variety();
+        afterSync();
         System.out.println("DayLineTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    // ---------------------------------------------------------------------------------- a new line after a sync (owner, 8 December)
+
+    static void afterSync() {
+        DayLine.Facts f = day();
+        f.device = DayLine.WATCH;
+        f.bedScreenMin = 60; // late phone use: the screen line fits
+        DayLine.Memory m = DayLine.Memory.parse(null);
+        String s1 = DayLine.stamp(f);
+        DayLine.Result a = DayLine.of(f, m, true, Locale.ENGLISH, s1);
+        eq("after sync: the morning's line is the screen one", a.decision.branch, DayLine.SCREEN);
+        DayLine.Result again = DayLine.of(f, m, true, Locale.ENGLISH, DayLine.stamp(f));
+        eq("after sync: no new data, the same line all day", again.lineId, a.lineId);
+        // the watch syncs: more steps, a new night score
+        f.steps = 9800;
+        f.sleepScore = 82;
+        String s2 = DayLine.stamp(f);
+        check("after sync: new data changes the stamp", !s2.equals(s1));
+        DayLine.Result b = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        check("after sync: a new line", !b.lineId.equals(a.lineId), b.lineId);
+        check("after sync: the screen line steps aside for the next branch that fits", b.decision.branch != DayLine.SCREEN, b.decision.branch);
+        boolean said = false;
+        for (DayLine.Check c : b.decision.checks) if (c.branch == DayLine.SCREEN && c.facts.contains("new data since")) said = true;
+        check("after sync: Why this line says the earlier one stepped aside", said);
+        DayLine.Result still = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        eq("after sync: then the new line stays until the next new data", still.lineId, b.lineId);
+        // two branches above the new one fit later the same day (a new badge and the screen): the line still stays
+        f.badge = "Early bird";
+        DayLine.Result later = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        eq("after sync: other facts changing between syncs keep the line", later.lineId, b.lineId);
+        // only one branch fits (a plain weekday): still a new line, never the same one
+        DayLine.Facts plain = day();
+        plain.device = DayLine.WATCH;
+        plain.bedScreenMin = 0;
+        plain.nightScreenMin = 0;
+        DayLine.Memory pm = DayLine.Memory.parse(null);
+        DayLine.Result p1 = DayLine.of(plain, pm, true, Locale.ENGLISH, DayLine.stamp(plain));
+        plain.steps = 6000;
+        DayLine.Result p2 = DayLine.of(plain, pm, true, Locale.ENGLISH, DayLine.stamp(plain));
+        eq("after sync: the same branch when nothing else fits", p2.decision.branch, p1.decision.branch);
+        check("after sync: but another line of it", !p2.lineId.equals(p1.lineId), p1.lineId + " " + p2.lineId);
+        // the phone alone has no stamp (its steps change all the time): the line stays for the day
+        DayLine.Facts phone = day();
+        phone.device = DayLine.PHONE;
+        check("after sync: the phone alone has no stamp", DayLine.stamp(phone) == null);
+        // the memory keeps the stamp and still reads lines stored before (three fields)
+        DayLine.Memory old = DayLine.Memory.parse("2026-12-07 screen screen.2");
+        eq("after sync: an entry from before reads", old.size(), 1);
+        String stored = m.toString();
+        check("after sync: the stamp is stored with today's line", stored.contains(" " + s2), stored);
+        eq("after sync: and read back", DayLine.Memory.parse(stored).toString(), stored);
+        // an entry without a stamp (from an older version) is not treated as new data, it only gets the stamp
+        DayLine.Memory upgrade = DayLine.Memory.parse(WED + " screen " + a.lineId);
+        DayLine.Facts g = day();
+        g.device = DayLine.WATCH;
+        g.bedScreenMin = 60;
+        DayLine.Result u = DayLine.of(g, upgrade, true, Locale.ENGLISH, DayLine.stamp(g));
+        eq("after sync: an older entry keeps its line", u.lineId, a.lineId);
+        check("after sync: and now has a stamp", upgrade.toString().split(" ").length == 4, upgrade.toString());
     }
 
     // ---------------------------------------------------------------------------------- the bank
