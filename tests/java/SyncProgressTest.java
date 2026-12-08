@@ -543,16 +543,15 @@ public class SyncProgressTest {
                 "return true;"));
         // the drain calls after the sink, as on dev: the same requests in the same order, the same rebase
         List<String> drain = block(rm, "RingClient.DrainResult r;", "return r.eventsSynced;");
-        eq("source: the drain and its rebase as on dev", drain, Arrays.asList(
+        eq("source: the drain and its rebase as on dev (the rebase's writes in one, issue #448)", drain, Arrays.asList(
                 "RingClient.DrainResult r;",
                 "try {",
                 "r = c.drain(cursor, sink);",
                 "} catch (HistoryBatch.BatchException e) {",
                 "if (cursor > 0 && e.resultCode == 0xff) {",
                 "log(\"ring rejected the saved cursor; starting a new boot epoch\");",
-                "epochF[0] = ++epoch;",
-                "db.put(\"epoch\", epoch);",
-                "db.put(\"cursor\", 0);",
+                // issue #448: the new epoch and cursor 0 in one write (Db.newEpoch), the same epoch for the sink as before
+                "epochF[0] = epoch = db.newEpoch(); // the new epoch and cursor 0 in one write, epoch first (issue #448)",
                 "cursor = 0;",
                 "r = c.drain(0, sink);",
                 "} else {",
@@ -561,9 +560,7 @@ public class SyncProgressTest {
                 "}",
                 "if (r.eventsSynced == 0 && cursor > 0 && !c.cursorMarkerPresent(cursor)) {",
                 "log(\"saved cursor is not on the ring any more (reboot or reset); rebasing\");",
-                "epochF[0] = ++epoch;",
-                "db.put(\"epoch\", epoch);",
-                "db.put(\"cursor\", 0);",
+                "epochF[0] = epoch = db.newEpoch(); // the new epoch and cursor 0 in one write, epoch first (issue #448)",
                 "r = c.drain(0, sink);",
                 "}",
                 "log(String.format(Locale.US, \"synced %d events (%d new), cursor %d\", r.eventsSynced, inserted[0], r.nextCursor));",

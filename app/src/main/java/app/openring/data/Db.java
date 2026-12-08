@@ -383,6 +383,30 @@ public final class Db extends SQLiteOpenHelper {
         getWritableDatabase().insertWithOnConflict("kv", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    /** Tests only: {@link #newEpoch} throws after writing the epoch, as a stop or a failed write there would (issue #448). */
+    static volatile boolean stopInNewEpoch;
+
+    /**
+     * Starts a new boot epoch and sets the download cursor to 0 in one transaction, epoch first, and returns the new epoch
+     * (issue #448). A stop or a failed write anywhere inside leaves both as they were, so there is never a cursor of 0 with
+     * the old epoch (the erased or restarted ring's events would join the old history). Used by the factory reset and
+     * both rebases of the sync. The writes throw on an error (unlike {@link #put}), so a failure rolls both back.
+     */
+    public long newEpoch() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long epoch = kvLong("epoch", 1) + 1;
+            db.execSQL("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", new Object[] {"epoch", String.valueOf(epoch)});
+            if (stopInNewEpoch) throw new IllegalStateException("test stop between the epoch and the cursor");
+            db.execSQL("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", new Object[] {"cursor", "0"});
+            db.setTransactionSuccessful();
+            return epoch;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     // --------------------------------------------------------------------------- events
 
     /** Insert one drained batch and the anchors it carries. Returns rows actually inserted. */

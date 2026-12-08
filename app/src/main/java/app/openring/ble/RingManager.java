@@ -844,9 +844,7 @@ public final class RingManager {
         } catch (HistoryBatch.BatchException e) {
             if (cursor > 0 && e.resultCode == 0xff) {
                 log("ring rejected the saved cursor; starting a new boot epoch");
-                epochF[0] = ++epoch;
-                db.put("epoch", epoch);
-                db.put("cursor", 0);
+                epochF[0] = epoch = db.newEpoch(); // the new epoch and cursor 0 in one write, epoch first (issue #448)
                 cursor = 0;
                 r = c.drain(0, sink);
             } else {
@@ -855,9 +853,7 @@ public final class RingManager {
         }
         if (r.eventsSynced == 0 && cursor > 0 && !c.cursorMarkerPresent(cursor)) {
             log("saved cursor is not on the ring any more (reboot or reset); rebasing");
-            epochF[0] = ++epoch;
-            db.put("epoch", epoch);
-            db.put("cursor", 0);
+            epochF[0] = epoch = db.newEpoch(); // the new epoch and cursor 0 in one write, epoch first (issue #448)
             r = c.drain(0, sink);
         }
         log(String.format(Locale.US, "synced %d events (%d new), cursor %d", r.eventsSynced, inserted[0], r.nextCursor));
@@ -1064,8 +1060,8 @@ public final class RingManager {
                     ModeRestore.forget(modeStore()); // the erased ring has no modes of the person's left (issue #221)
                     prefs.clearKey();
                     prefs.setSetupDone(false);
-                    db.put("cursor", 0);
-                    db.put("epoch", db.kvLong("epoch", 1) + 1);
+                    // the erased ring starts its counter again: a new epoch and cursor 0 in one write, epoch first (issue #448)
+                    db.newEpoch();
                     log(serial + " was reset");
                     return Texts.RING_RESET_DONE; // a toast, Settings closes right after
                 } finally {
