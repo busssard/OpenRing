@@ -57,7 +57,10 @@
         </activity>
         <activity android:name="app.openring.ui.SetupActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name="app.openring.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name="app.openring.ui.LiveActivity" android:exported="false" />
+        <!-- Live (issue #234): a turn must not stop the session or lose the holds, the charts and the blood oxygen choice,
+             so the screen is not rebuilt -->
+        <activity android:name="app.openring.ui.LiveActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name="app.openring.ui.LogActivity" android:exported="false" />
         <activity android:name="app.openring.ui.BadgesActivity" android:exported="false" />
         <activity android:name="app.openring.ui.TrendsActivity" android:exported="false" />
