@@ -24,6 +24,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import app.openring.core.Auth;
 import app.openring.core.ConnectPlan;
 import app.openring.core.Hex;
+import app.openring.core.LiveTimers;
 import app.openring.core.ModeRestore;
 import app.openring.core.HistoryBatch;
 import app.openring.core.Protocol;
@@ -1208,8 +1209,8 @@ public final class RingManager {
                     }
                     if (now.worn != 0) post(token, spo2 ? "Measuring, keep your hand completely still. Blood oxygen needs 30 to 60 seconds of calm."
                             : "Measuring, keep your hand still. The first beats take 10 to 30 seconds.");
-                    long started = System.currentTimeMillis(), lastBeat = 0, lastLatest = started;
-                    long lastSpo2Poll = started, lastRefresh = started;
+                    // the session's timers, each decision tested on the JVM (issue #233)
+                    final LiveTimers timers = new LiveTimers(System.currentTimeMillis());
                     int spo2Counter = -1;
                     // real beats and always on heart rate stay apart: only real beats give HRV (issue #152)
                     final app.openring.core.analysis.LiveFeed feed = new app.openring.core.analysis.LiveFeed();
@@ -1219,8 +1220,6 @@ public final class RingManager {
                             feed.addAll(events);
                         }
                     };
-                    long lastArm = started;
-                    boolean subscribed = false;
                     int rawLogged = 0, beats = 0, frames = 0, stored = 0;
                     int lastStatus = -1;
                     RingClient.Terminal latestDone = new RingClient.Terminal() {
@@ -1229,8 +1228,8 @@ public final class RingManager {
                             return p.extTag() == 0x25;
                         }
                     };
-                    while (live.isCurrent(token) && System.currentTimeMillis() - started < 30 * 60 * 1000) {
-                        long nowMs = System.currentTimeMillis();
+                    while (live.isCurrent(token) && timers.running(System.currentTimeMillis())) {
+                        timers.pass(System.currentTimeMillis());
                         List<app.openring.core.Packet> packets = new ArrayList<app.openring.core.Packet>();
                         byte[] f = s.link.poll(500);
                         if (f != null) {
@@ -1246,15 +1245,12 @@ public final class RingManager {
                             packets.addAll(app.openring.core.Packet.parseMany(sf));
                         }
                         // the ring drops back to normal mode after about 48 s (DHR_mode:3 -> 1): re-arm
-                        if (nowMs - lastArm > 30000) {
-                            lastArm = nowMs;
+                        if (timers.arm()) {
                             s.client.request(Protocol.setFeatureMode(Protocol.FEATURE_DAYTIME_HR, Protocol.MODE_CONNECTED_LIVE), null, 600, false);
                             if (spo2) s.client.request(Protocol.setFeatureMode(Protocol.FEATURE_SPO2, Protocol.MODE_REQUESTED), null, 600, false);
                         }
-                        long quietFor = nowMs - Math.max(started, lastBeat);
                         // no beats after 10 s: ask for the feature's data too (official app style)
-                        if (beats == 0 && !subscribed && nowMs - started > 10000) {
-                            subscribed = true;
+                        if (timers.subscribe(beats)) {
                             List<app.openring.core.Packet> r = s.client.request(
                                     Protocol.setFeatureSubscription(Protocol.FEATURE_DAYTIME_HR, 0x07), new RingClient.Terminal() {
                                         @Override
@@ -1266,15 +1262,14 @@ public final class RingManager {
                             packets.addAll(r);
                         }
                         // still nothing after 20 s: the ring's on demand measurement (real time 0x06)
-                        if (beats == 0 && !realtimeOn && nowMs - started > 20000) {
+                        if (timers.realtime(beats)) {
                             realtimeOn = true;
                             List<app.openring.core.Packet> r = s.client.request(Protocol.realtime(Protocol.REALTIME_ON_DEMAND, 2), null, 1500, false);
                             log("live: on demand measurement reply " + r);
                             packets.addAll(r);
                         }
                         // blood oxygen: the ring's latest SpO2 reading, every 10 s (open_oura: data[3] SpO2, data[4] HR)
-                        if (spo2 && nowMs - lastSpo2Poll > 10000) {
-                            lastSpo2Poll = nowMs;
+                        if (spo2 && timers.spo2()) {
                             List<app.openring.core.Packet> r = s.client.request(Protocol.featureLatest(Protocol.FEATURE_SPO2), latestDone, 1500, false);
                             for (app.openring.core.Packet p : r) {
                                 if (p.extTag() != 0x25 || p.u8(1) != Protocol.FEATURE_SPO2) {
@@ -1296,8 +1291,7 @@ public final class RingManager {
                         }
                         // every 4 s: what the ring just stored. On rings that keep live readings in their
                         // history instead of streaming them (Ring 4, fw 2.6), this is the live view.
-                        if (nowMs - lastRefresh > 4000) {
-                            lastRefresh = nowMs;
+                        if (timers.refresh()) {
                             try {
                                 feed.clear();
                                 drainNew(s.client, true, watch);
@@ -1307,7 +1301,7 @@ public final class RingManager {
                                 int got = feed.beats.size() + feed.heartRates.size();
                                 if (got > 0) {
                                     beats += got;
-                                    lastBeat = nowMs;
+                                    timers.beat();
                                     if (stored++ == 0) post(token, "Measuring. Readings arrive in small batches every few seconds.");
                                 }
                                 if (!feed.spo2.isEmpty()) series("spo2", feed.spo2);
@@ -1316,8 +1310,7 @@ public final class RingManager {
                             }
                         }
                         // keep showing the ring's stored latest value while waiting
-                        if (quietFor > 12000 && nowMs - lastLatest > 15000) {
-                            lastLatest = nowMs;
+                        if (timers.latest()) {
                             List<app.openring.core.Packet> r = s.client.request(Protocol.featureLatest(Protocol.FEATURE_DAYTIME_HR), latestDone, 1500, false);
                             for (app.openring.core.Packet p : r) {
                                 if (p.extTag() != 0x25) {
@@ -1350,11 +1343,12 @@ public final class RingManager {
                             }
                             if (li.bpm > 0 && live.isCurrent(token)) {
                                 beats++;
-                                lastBeat = nowMs;
+                                timers.beat();
                                 beat(li.bpm, li.ibi);
                             }
                         }
-                        if (beats == 0 && frames == 0 && nowMs - started > 45000 && nowMs - started < 46100) {
+                        // once, at the first pass after 45 s: a long pass can no longer step over it (issue #233)
+                        if (timers.hint(beats, frames)) {
                             post(token, now.worn == 0 ? "No pulse: the ring does not seem to be on a finger."
                                     : "The ring has not sent a pulse yet. Wear it snugly on a warm finger, rest your hand on a table and wait.");
                         }
