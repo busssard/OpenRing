@@ -151,16 +151,17 @@ public final class BothDevices {
 
     /**
      * "watch worn 6 of 24 hours" for each device worn less than {@link #WORN_HINT_SHARE} of {@code upto} quarter hours, joined
-     * with a comma; "so far" for a day not over yet. Null when both covered at least that share.
+     * with a comma; "so far" for a day not over yet. Null when both covered at least that share. The worn hours are rounded
+     * down, so 11 hours 45 minutes of 24 never reads like half the day ("11 of 24 hours"). Public for the tests.
      */
-    static String wornHint(int a, int qa, int b, int qb, int upto, boolean soFar) {
+    public static String wornHint(int a, int qa, int b, int qb, int upto, boolean soFar) {
         long hours = Math.round(upto / 4.0);
         String of = " of " + hours + (hours == 1 ? " hour" : " hours") + (soFar ? " so far" : "");
         StringBuilder s = new StringBuilder();
-        if (qa < WORN_HINT_SHARE * upto) s.append(head(a, false)).append(" worn ").append(Math.round(qa / 4.0)).append(of);
+        if (qa < WORN_HINT_SHARE * upto) s.append(head(a, false)).append(" worn ").append(qa / 4).append(of);
         if (qb < WORN_HINT_SHARE * upto) {
             if (s.length() > 0) s.append(", ");
-            s.append(head(b, false)).append(" worn ").append(Math.round(qb / 4.0)).append(of);
+            s.append(head(b, false)).append(" worn ").append(qb / 4).append(of);
         }
         return s.length() == 0 ? null : s.toString();
     }

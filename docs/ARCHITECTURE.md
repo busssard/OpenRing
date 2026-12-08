@@ -1196,11 +1196,11 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   stored one, byte for byte (JVM test).
 * **Ring and watch worn together** (`core/BothDevices`, issue #505 design round, phase 1a): the day keeps every device's
   `Source` (`MainDevice.Day.sources`, read only) and the watch's own night when the ring's is shown (`Day.otherNight`); nothing
-  shown comes from them (WatchTest's fingerprints unchanged). Under the time asleep on Sleep "Ring 7h 12m, watch 7h 31m", only
+  shown comes from them (WatchTest's fingerprints unchanged). Under the time in bed line on Sleep "Ring 7h 12m, watch 7h 31m", only
   when the ring's main night and the watch's night overlap by at least half the shorter one (`NIGHT_OVERLAP`, by real times,
   never by date); under the steps on Activity "Ring 8,410, watch 9,120", each device's own total, only when both were worn at
   least 4 quarter hours (`MIN_WORN_QUARTERS`), with "(watch worn 6 of 24 hours)" when one covered less than half the day so
-  far. The big numbers stay the main device's, no averages. `BothDevices.at` gives the value of any series at a time (nearest
+  far (worn hours rounded down, so 11 hours 45 minutes reads "11 of 24", not like half). The big numbers stay the main device's, no averages. `BothDevices.at` gives the value of any series at a time (nearest
   point within 30 minutes, none in a left out time, #254) for phase 1b's charts. The Data check counts the days with both and
   the paired nights of 14 days (`ShownNights.bothLine`, counts only). The Steps tile's note names the device the day's steps
   come from (`Day.base`, #370), not the main device setting.

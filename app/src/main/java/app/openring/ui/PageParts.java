@@ -151,8 +151,8 @@ final class PageParts {
     }
 
     /**
-     * As above with the line of both devices under the big line, null for none (issue #505, phase 1a): "Ring 7h 12m, watch 7h 31m"
-     * and what it means ({@link Explain#BOTH_LINE}). The big line stays the main device's.
+     * As above with the line of both devices, null for none (issue #505, phase 1a): "Ring 7h 12m, watch 7h 31m" and what it means
+     * ({@link Explain#BOTH_LINE}), under the line below the big one (the time in bed). The big line stays the main device's.
      */
     static View hero(Context c, double score, String label, int color, String big, String both, String sub, String note) {
         LinearLayout card = Ui.card(c);
@@ -168,20 +168,21 @@ final class PageParts {
             b.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), 0);
             card.addView(b);
         }
+        TextView s = Ui.body(c, sub);
+        s.setGravity(Gravity.CENTER);
+        s.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), 0);
+        card.addView(s);
+        // after the time in bed line, so the big number and its time in bed stay together (review of #529)
         if (both != null) {
             TextView two = Ui.text(c, both, 14, Ui.TEXT_2, Ui.REGULAR);
             two.setGravity(Gravity.CENTER);
-            two.setPadding(Ui.dp(c, 8), Ui.dp(c, 2), Ui.dp(c, 8), 0);
+            two.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), 0);
             card.addView(two);
             TextView why = Ui.text(c, Explain.BOTH_LINE, 11, Ui.TEXT_3, Ui.REGULAR);
             why.setGravity(Gravity.CENTER);
             why.setPadding(Ui.dp(c, 8), Ui.dp(c, 2), Ui.dp(c, 8), 0);
             card.addView(why);
         }
-        TextView s = Ui.body(c, sub);
-        s.setGravity(Gravity.CENTER);
-        s.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), 0);
-        card.addView(s);
         if (note != null) {
             TextView n = Ui.text(c, note, 12, Ui.TEXT_3, Ui.REGULAR);
             n.setGravity(Gravity.CENTER);

@@ -286,6 +286,12 @@ public class BothDevicesTest {
         BothDevices.Pair noon = BothDevices.steps(part, f, at(DAY, 12, Z), Locale.US);
         check("#505 steps: today at noon, worn half the day so far: no hint", noon != null && !noon.line.contains("worn"));
         check("#505 steps: the minimum is a named hour", BothDevices.MIN_WORN_QUARTERS == 4);
+        // worn hours rounded down: 47 quarter hours of 96 is 11 hours 45 minutes, never "12 of 24" (reads like half)
+        eq("#505 steps: 47 quarter hours read as 11 of 24", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 47, 96, false), "watch worn 11 of 24 hours");
+        eq("#505 steps: 3 quarter hours read as 0", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 3, 96, false), "watch worn 0 of 24 hours");
+        eq("#505 steps: 4 quarter hours read as 1", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 4, 96, false), "watch worn 1 of 24 hours");
+        eq("#505 steps: so far, rounded down", BothDevices.wornHint(MainDevice.RING, 7, MainDevice.WATCH, 40, 70, true), "ring worn 1 of 18 hours so far");
+        eq("#505 steps: half the day or more: no hint", BothDevices.wornHint(MainDevice.RING, 48, MainDevice.WATCH, 48, 96, false), null);
         MainDevice.Source rs = BothDevices.source(both, MainDevice.RING);
         check("#505 steps: worn 3 quarter hours no pair, 4 a pair", edge(rs, 3) == null && edge(rs, 4) != null);
         // no total on one side: no pair
@@ -416,7 +422,7 @@ public class BothDevicesTest {
 
     static void texts() {
         eq("#505 Data check line", BothDevices.checkLine(5, 4), "Days with ring and watch: 5, nights paired: 4");
-        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number is from your main device (Settings, Main device); "
+        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number is mainly from your main device (Settings, Main device); "
                 + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.");
         check("#505 texts are plain (no dashes)", plain(app.openring.ui.Explain.BOTH_LINE) && plain(BothDevices.checkLine(1, 0))
                 && plain("Ring 8,410, watch 9,120 (watch worn 6 of 24 hours)"));
