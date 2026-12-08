@@ -174,6 +174,15 @@ public class PipelineTest {
             allTimeChild196(args[1], args[2]);
             return;
         }
+        // issue #354: DEMO_DATES=60 ./tests/run_pipeline.sh runs only the date dependent demo checks, on the 60 days up to
+        // yesterday (the main run's demo date; a later one would put the demo's events in the future, which dating refuses)
+        String sweep = System.getenv("DEMO_DATES");
+        if (sweep != null && !sweep.isEmpty()) {
+            int n = Integer.parseInt(sweep.trim());
+            demoDates354(LocalDate.now().minusDays(n), n);
+            System.out.println(passed + " passed, " + failed + " failed");
+            System.exit(failed > 0 ? 1 : 0);
+        }
         LocalDate day0 = LocalDate.of(2026, 10, 7);
         T0 = day0.atStartOfDay(ZONE).toEpochSecond();
         long now = T0 + 3 * 86400 + 7 * 3600 + 1800; // day 3, 07:30
@@ -1629,6 +1638,12 @@ public class PipelineTest {
                                 st.execute("INSERT INTO kv(k, v) VALUES ('w_" + (base + k) + "', '" + k + "')");
                                 st.execute("COMMIT");
                                 written.incrementAndGet();
+                                // issue #454: the copy needs the write lock, and SQLite does not queue for it (a waiting
+                                // connection only tries again now and then, the sqlite-jdbc connection here for 3 s); a writer
+                                // that takes it again within microseconds of each commit could keep the copy out for longer
+                                // and end the run with "database is locked". A short pause between commits, as a sync's
+                                // separate writes have, lets it in; VACUUM INTO only reads, so its writer keeps no pause.
+                                if (!vacuum) Thread.sleep(1);
                             }
                         } catch (Exception x) {
                             wErr.set(x.toString());
@@ -1638,7 +1653,16 @@ public class PipelineTest {
                 w.start();
                 while (written.get() < 100 && wErr.get() == null) Thread.sleep(1);
                 long evBefore = Db.get(ec).eventCount();
-                java.io.File snap = snapshotWith(ec, vacuum);
+                java.io.File snap;
+                try {
+                    snap = snapshotWith(ec, vacuum);
+                } catch (Exception x) {
+                    // a copy that fails is this check's failure, not the end of the whole run (issue #454)
+                    stop.set(true);
+                    w.join();
+                    check("snapshot by " + way + " while another connection writes (run " + (run + 1) + "): the copy is made", false, x + (x.getCause() != null ? " / " + x.getCause() : ""));
+                    continue;
+                }
                 // the check below needs rows written after the snapshot: wait for two more commits (the first may have
                 // been under way while the snapshot ended) instead of trusting the timing (issue #216), at most 10 s
                 int atSnap = written.get();
@@ -1654,6 +1678,7 @@ public class PipelineTest {
                 app.openring.data.Exporter.release(snap);
             }
         }
+        lockedCopy454(ec);
         // a full backup made while another connection writes restores on a new phone
         final String bpath = ec.getDatabasePath(Db.REAL).getPath();
         final java.util.concurrent.atomic.AtomicBoolean bstop = new java.util.concurrent.atomic.AtomicBoolean();
@@ -1890,6 +1915,82 @@ public class PipelineTest {
         } catch (java.lang.reflect.InvocationTargetException x) {
             throw (Exception) x.getCause();
         }
+    }
+
+    /**
+     * Issue #454: the copy under the write lock (Android 8 to 10) while another connection holds a write transaction for
+     * 500 ms waits for it instead of failing, and then holds exactly the data of the history, row for row and byte for byte.
+     */
+    static void lockedCopy454(Context ec) throws Exception {
+        final String path = ec.getDatabasePath(Db.REAL).getPath();
+        final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<String> err = new java.util.concurrent.atomic.AtomicReference<String>();
+        Thread w = new Thread(new Runnable() {
+            public void run() {
+                try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + path);
+                     java.sql.Statement st = cn.createStatement()) {
+                    st.execute("BEGIN IMMEDIATE");
+                    st.execute("INSERT INTO events(epoch, tag, ds, body, captured) VALUES (78, 70, 4540001, x'0454', 1)");
+                    st.execute("INSERT INTO kv(k, v) VALUES ('w454', 'held')");
+                    held.countDown();
+                    Thread.sleep(500);
+                    st.execute("COMMIT");
+                } catch (Exception x) {
+                    err.set(x.toString());
+                    held.countDown();
+                }
+            }
+        });
+        w.start();
+        held.await();
+        long t0 = System.nanoTime();
+        java.io.File snap = null;
+        String fail = null;
+        try {
+            snap = snapshotWith(ec, false);
+        } catch (Exception x) {
+            fail = x + (x.getCause() != null ? " / " + x.getCause() : "");
+        }
+        long waited = (System.nanoTime() - t0) / 1000000;
+        w.join();
+        String live = snap == null ? null : rowsHash454(new java.io.File(path)), copy = snap == null ? null : rowsHash454(snap);
+        check("#454 a copy under the write lock waits for another connection's short write (500 ms) and holds the same data byte for byte",
+                fail == null && err.get() == null && waited >= 400 && live.equals(copy) && countIn(snap, "SELECT COUNT(*) FROM kv WHERE k = 'w454'") == 1
+                        && quickCheck(snap), fail != null ? fail : err.get() != null ? err.get() : "waited " + waited + " ms, " + (live.equals(copy) ? "same rows" : "rows differ"));
+        if (snap != null) app.openring.data.Exporter.release(snap);
+        Db.get(ec).getWritableDatabase().execSQL("DELETE FROM events WHERE epoch = 78");
+        Db.get(ec).getWritableDatabase().execSQL("DELETE FROM kv WHERE k = 'w454'");
+    }
+
+    /** SHA-256 of every row of every table (by name, in rowid order; each value with its type and exact bits). */
+    static String rowsHash454(java.io.File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + f.getPath()); java.sql.Statement st = cn.createStatement()) {
+            List<String> tables = new ArrayList<String>();
+            try (java.sql.ResultSet r = st.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")) {
+                while (r.next()) tables.add(r.getString(1));
+            }
+            for (String t : tables) {
+                md.update(("table " + t + "\n").getBytes("UTF-8"));
+                try (java.sql.ResultSet r = st.executeQuery("SELECT * FROM \"" + t + "\" ORDER BY rowid")) {
+                    int n = r.getMetaData().getColumnCount();
+                    while (r.next()) {
+                        for (int i = 1; i <= n; i++) {
+                            Object o = r.getObject(i);
+                            byte[] b = o == null ? new byte[0] : o instanceof byte[] ? (byte[]) o
+                                    : o instanceof Double || o instanceof Float ? Long.toHexString(Double.doubleToLongBits(((Number) o).doubleValue())).getBytes("UTF-8")
+                                    : String.valueOf(o).getBytes("UTF-8");
+                            md.update(((o == null ? "null" : o.getClass().getSimpleName()) + ":" + b.length + ":").getBytes("UTF-8"));
+                            md.update(b);
+                        }
+                        md.update((byte) '\n');
+                    }
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte x : md.digest()) sb.append(String.format("%02x", x));
+        return sb.toString();
     }
 
     static boolean quickCheck(java.io.File f) throws Exception {
@@ -3499,10 +3600,16 @@ public class PipelineTest {
      * lower, and only when the day's lowest point lies in that next night (issue #406). That holds for whole nights only:
      * a night the demo cut short at its {@code now} falls and rises within minutes, so a quarter hour sits above its
      * 5 minute low (issue #123). Such days are left out of the second check; {@code wantCut} is how many there must be.
+     * The days of the demo's made up year are left out of it too (issue #354): they are copies, not analysed, and a copied
+     * day's evening can hold another night than the copy after it; how many is printed.
      */
     static void dayHeartChecks(Db db, long now, String label, int wantCut) {
-        int days = 0, matched = 0, nearNight = 0, withNight = 0, cut = 0;
-        String bad = "", bad72 = "";
+        int days = 0, matched = 0, nearNight = 0, withNight = 0, cut = 0, yearDays = 0, yearOff = 0;
+        String bad = "", bad72 = "", yearOffDays = "";
+        // issue #354: the demo's made up year (Demo.olderYear) is copied results, not analysed: each copied day keeps the line
+        // of its source day, whose evening holds the start of the source's next night, while the copied next night is another
+        // copy. So the rule below is a property of the analysis only on the analysed days after the year.
+        String yearUntil = db.kv(app.openring.data.Demo.YEAR_UNTIL, null);
         java.util.Map<String, Double> nightLow = new java.util.HashMap<String, Double>();
         List<String> dayKeys = new ArrayList<String>();
         List<JSONObject> dayRows = new ArrayList<JSONObject>();
@@ -3534,7 +3641,6 @@ public class PipelineTest {
                 cut++;
                 continue;
             }
-            withNight++;
             // the day's line also holds the start of the next night (from bedtime to midnight): an early bedtime before a
             // calmer night can dip below this day's own night, never below the lower of the two nights. That is allowed only
             // when the day's lowest point lies in the next night (issue #406): a lowest point earlier in the day must stay
@@ -3543,13 +3649,25 @@ public class PipelineTest {
             double nextStart = nightStart(db, day.plusDays(1).toString());
             double lowAt = Double.NaN;
             for (int i = 0; i < line.size(); i++) if (line.v(i) <= line.min() + 1e-9) lowAt = line.t(i); // the latest lowest point
-            if (dayLowNearNight(low, lowAt, night, next == null ? Double.NaN : next, nextStart)) nearNight++;
+            boolean near = dayLowNearNight(low, lowAt, night, next == null ? Double.NaN : next, nextStart);
+            if (yearUntil != null && key.compareTo(yearUntil) <= 0) {
+                yearDays++;
+                if (!near) {
+                    yearOff++;
+                    if (yearOff <= 3) yearOffDays += key + " (lowest " + low + " at " + clockOf(lowAt) + ", night " + night + ") ";
+                }
+                continue;
+            }
+            withNight++;
+            if (near) nearNight++;
             else bad72 += key + " (lowest " + low + " at " + clockOf(lowAt) + ", night " + night + ", next "
                     + (next == null || Double.isNaN(next) ? "none" : next + " from " + clockOf(nextStart)) + ") ";
         }
+        if (yearDays > 0) System.out.println("    " + label + ": made up year left out of the #72 night rule, " + yearOff + " of " + yearDays
+                + " copied days outside it (#354) " + yearOffDays);
         check(label + ": Highest and Lowest are the drawn line's highest and lowest point, Average its mean (#72)",
                 days >= 28 && matched == days, matched + " of " + days + " " + bad);
-        check(label + ": the day's lowest within 3 bpm of the night's lowest, or of the next night's when the lowest point lies in that lower night (#72, #406)",
+        check(label + ": the day's lowest within 3 bpm of the night's lowest, or of the next night's when the lowest point lies in that lower night, on every analysed day (#72, #406, #354)",
                 withNight >= 28 && nearNight == withNight && cut == wantCut, nearNight + " of " + withNight + ", " + cut + " night cut short left out " + bad72);
     }
 
@@ -3572,6 +3690,37 @@ public class PipelineTest {
         }
         check(label + ": days with a night show the night as rest (#112)", nights >= 28 && restDays == nights && cut == wantCut,
                 restDays + " of " + nights + ", " + cut + " night cut short left out");
+    }
+
+    /**
+     * Issue #354: the demo is built for the real date, and its story, cycle and made up year move with it, so the checks of
+     * its days can pass on one date and fail on the next. This builds the demo for {@code n} days from {@code from} (14:00 on
+     * each, as the main run does) and runs the checks that depend on what lands on which day. Not part of the normal run
+     * (a few seconds a day); {@code DEMO_DATES=n} runs only this, on the n days up to yesterday.
+     */
+    static void demoDates354(LocalDate from, int n) throws Exception {
+        List<String> bad = new ArrayList<String>();
+        for (int i = 0; i < n; i++) {
+            LocalDate d = from.plusDays(i);
+            long now = d.atTime(14, 0).atZone(ZoneId.systemDefault()).toEpochSecond();
+            Context c = freshDb("openring-dates354");
+            try {
+                setStatic("testNow", now);
+                app.openring.data.Demo.enter(c, null, d, now);
+            } finally {
+                setStatic("testNow", 0L);
+            }
+            Db demo = Db.get(c);
+            int before = failed;
+            String label = "demo for " + d + " (" + d.getDayOfWeek().toString().substring(0, 3).toLowerCase(java.util.Locale.ROOT) + ")";
+            dayHeartChecks(demo, now, label, 0);
+            restChecks(demo, now, label, 0);
+            demoBadges(demo, app.openring.data.Prefs.of(c), d, now);
+            demoDayLines(demo, d);
+            if (failed > before) bad.add(d.toString());
+            app.openring.data.Demo.leave(c);
+        }
+        check("#354 the demo's date dependent checks pass for each of " + n + " days from " + from, bad.isEmpty(), bad);
     }
 
     /**
@@ -14273,21 +14422,52 @@ public class PipelineTest {
         check("#329b a reading stopped while its intervals are worked out: nothing changed, not even the reading", threw && phoneRows329(db).equals(rows), null);
         // the ring's newest day stays the ring's when phone steps are newer (review of #367: the Settings preview, the Data check)
         String ringDay = db.latestDay();
-        double nowS = System.currentTimeMillis() / 1000.0;
-        List<app.openring.core.PhoneSteps.Reading> today = new ArrayList<app.openring.core.PhoneSteps.Reading>();
-        today.add(new app.openring.core.PhoneSteps.Reading("today", 1, 3_600_000, 10, nowS - 3700));
-        today.add(new app.openring.core.PhoneSteps.Reading("today", 1, 7_200_000, 500, nowS - 100));
-        app.openring.data.PhoneStore.addAll(db, today);
-        check("#329b ring days older than phone steps today: the ring's newest day for Settings and the Data check, today for the main screen",
-                ringDay != null && ringDay.equals(db.latestDay()) && ringDay.equals(DataCheck.run(c, LocalDate.now()).latestDay)
-                        && LocalDate.now().toString().equals(db.latestDayWithPhone()) && !ringDay.equals(db.latestDayWithPhone()), ringDay + " " + db.latestDayWithPhone());
-        db.getWritableDatabase().execSQL("DELETE FROM phone_readings WHERE device = 'today'");
-        app.openring.data.PhoneStore.rebuild(db);
+        double realNow = System.currentTimeMillis() / 1000.0;
+        // issue #465: the newest reading lies on today whatever the hour; also with the clock at 00:00:30, where 100 s before
+        // now was still yesterday
+        double justAfterMidnight = LocalDate.now().atStartOfDay(Z58).toEpochSecond() + 30;
+        for (double nowS : new double[] {justAfterMidnight, realNow}) {
+            double[] at = todayReadings329(nowS, Z58);
+            LocalDate today = java.time.Instant.ofEpochSecond((long) Math.floor(nowS)).atZone(Z58).toLocalDate();
+            List<app.openring.core.PhoneSteps.Reading> rs = new ArrayList<app.openring.core.PhoneSteps.Reading>();
+            rs.add(new app.openring.core.PhoneSteps.Reading("today", 1, 3_600_000, 10, at[0]));
+            rs.add(new app.openring.core.PhoneSteps.Reading("today", 1, 7_200_000, 500, at[1]));
+            app.openring.data.PhoneStore.addAll(db, rs);
+            check("#329b ring days older than phone steps today: the ring's newest day for Settings and the Data check, today for the main screen"
+                    + (nowS == realNow ? "" : " (clock at 00:00:30, #465)"),
+                    ringDay != null && ringDay.equals(db.latestDay()) && ringDay.equals(DataCheck.run(c, today).latestDay)
+                            && today.toString().equals(db.latestDayWithPhone()) && !ringDay.equals(db.latestDayWithPhone()), ringDay + " " + today + " " + db.latestDayWithPhone());
+            db.getWritableDatabase().execSQL("DELETE FROM phone_readings WHERE device = 'today'");
+            app.openring.data.PhoneStore.rebuild(db);
+        }
         db.resetRingData();
         check("#329b pairing another ring: the phone's readings and intervals stay row for row", phoneRows329(db).equals(rows) && db.eventCount() == 0, null);
         Analyzer.deleteAll(c);
         check("#329b Delete all: no reading and no interval left", phoneCount329(db, "phone_readings") == 0 && phoneCount329(db, "phone_steps") == 0, null);
         clean254();
+        // issue #465: the placing of the two readings at any clock time, also on the days the clocks change
+        List<String> off = new ArrayList<String>();
+        for (String day : new String[] {"2026-12-08", "2026-03-29", "2026-10-25"}) {
+            LocalDate d = LocalDate.parse(day);
+            double start = d.atStartOfDay(Z58).toEpochSecond(), end = d.plusDays(1).atStartOfDay(Z58).toEpochSecond();
+            for (double nowS : new double[] {start, start + 30, start + 99, start + 101, start + 3700, start + 12 * 3600, end - 1}) {
+                double[] at = todayReadings329(nowS, Z58);
+                // Db.latestDayWithPhone takes the day of the second before the newest stop
+                LocalDate got = java.time.Instant.ofEpochSecond((long) Math.ceil(at[1]) - 1).atZone(Z58).toLocalDate();
+                if (!got.equals(d) || at[1] - at[0] != 3600 || at[1] > nowS + 60 || at[1] < nowS - 100) off.add(day + " +" + (long) (nowS - start) + " s: " + got);
+            }
+        }
+        check("#465 the newest made up phone reading lies on today at any clock time, at most 100 s before now and 60 s after", off.isEmpty(), off);
+    }
+
+    /**
+     * Issue #465: when the two made up phone readings of the #329b check are taken, one hour apart: the newest 100 s before
+     * {@code nowS}, but never before 00:01 of {@code nowS}'s day (so right after midnight it lies up to 60 s ahead, still today).
+     */
+    static double[] todayReadings329(double nowS, ZoneId z) {
+        double midnight = java.time.Instant.ofEpochSecond((long) Math.floor(nowS)).atZone(z).toLocalDate().atStartOfDay(z).toEpochSecond();
+        double newest = Math.max(nowS - 100, midnight + 60);
+        return new double[] {newest - 3600, newest};
     }
 
     /**
