@@ -1,7 +1,8 @@
 # Devices
 
 Every device Open Ring can talk to, and the ones people asked for. Each device is read directly over
-Bluetooth, without the maker's account or app. "In the nightly" means it is only in the
+Bluetooth, without the maker's account or app, and its data stays on your phone. The aim is that every
+health device you own can be read this way, one by one. "In the nightly" means it is only in the
 [nightly build](https://github.com/busssard/OpenRing/releases) for now.
 
 ## Rings and watches
