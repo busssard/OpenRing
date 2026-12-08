@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import app.openring.core.LinkWait;
 import app.openring.core.Protocol;
 import app.openring.core.RingClient;
 
@@ -51,6 +52,13 @@ public final class GattLink implements RingClient.Link {
     private final LinkedBlockingQueue<Integer> discovered = new LinkedBlockingQueue<Integer>();
     private volatile boolean connected;
     private volatile int mtu = 23;
+    /** The link as the waits see it: once it dropped no answer comes any more (issue #231). */
+    private final LinkWait.Link up = new LinkWait.Link() {
+        @Override
+        public boolean up() {
+            return connected;
+        }
+    };
 
     private GattLink(Context ctx, BluetoothDevice device, Log log) {
         this.ctx = ctx.getApplicationContext();
@@ -177,16 +185,18 @@ public final class GattLink implements RingClient.Link {
         gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
         for (int attempt = 0; attempt < 2 && mtu < 100; attempt++) {
             if (gatt.requestMtu(247)) {
-                Integer m = mtuAcks.poll(6, TimeUnit.SECONDS);
+                Integer m = await(mtuAcks, TimeUnit.SECONDS.toMillis(6));
                 log.log("MTU " + mtu + (m == null ? " (no reply)" : ""));
             } else {
                 SystemClock.sleep(500);
             }
         }
-        // history frames use the ring's ~203 byte MTU and are not reassembled across notifications
+        // history frames use the ring's ~203 byte MTU and are not reassembled across notifications;
+        // a link that dropped is not the phone's MTU problem (issue #231)
+        if (mtu < 100 && !connected) throw new IOException(LinkWait.SETUP_DROPPED);
         if (mtu < 100) throw new IOException("the phone could not raise the Bluetooth MTU (" + mtu + "), data would be cut off");
         if (!gatt.discoverServices()) throw new IOException("service discovery could not start");
-        Integer d = discovered.poll(20, TimeUnit.SECONDS);
+        Integer d = await(discovered, TimeUnit.SECONDS.toMillis(20));
         if (d == null || d != BluetoothGatt.GATT_SUCCESS) throw new IOException("service discovery failed");
         BluetoothGattService svc = gatt.getService(Protocol.SERVICE);
         if (svc == null) throw new IOException("this device has no Oura ring service");
@@ -194,6 +204,8 @@ public final class GattLink implements RingClient.Link {
         notifyChar = svc.getCharacteristic(Protocol.NOTIFY);
         if (writeChar == null || notifyChar == null) throw new IOException("ring characteristics missing");
         if (!subscribe()) {
+            // refused because the link is gone: bonding and a second try cannot help (issue #231)
+            if (!connected) throw new IOException(LinkWait.SETUP_DROPPED);
             log.log("ring wants an encrypted link; bonding");
             ensureBond();
             if (!subscribe()) throw new IOException("could not subscribe to ring notifications even after bonding");
@@ -206,7 +218,7 @@ public final class GattLink implements RingClient.Link {
      * Also listen on every other notify or indicate channel the ring exposes. A Ring 4 has
      * 98ed0004..6 (BrightOura's GATT dump); live streams may arrive there instead of on 0003.
      */
-    private void subscribeOthers(BluetoothGattService svc) throws InterruptedException {
+    private void subscribeOthers(BluetoothGattService svc) throws IOException, InterruptedException {
         StringBuilder found = new StringBuilder();
         for (BluetoothGattService s : gatt.getServices()) {
             for (BluetoothGattCharacteristic ch : s.getCharacteristics()) {
@@ -225,7 +237,7 @@ public final class GattLink implements RingClient.Link {
                     byte[] val = notify ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
                     descAcks.clear();
                     boolean started = Gatt.startDescriptorWrite(gatt, d, val);
-                    Integer st = started ? descAcks.poll(5, TimeUnit.SECONDS) : null;
+                    Integer st = started ? await(descAcks, TimeUnit.SECONDS.toMillis(5)) : null;
                     ok = st != null && st == BluetoothGatt.GATT_SUCCESS;
                 }
                 if (found.length() > 0) found.append(", ");
@@ -241,7 +253,15 @@ public final class GattLink implements RingClient.Link {
         if (st < 0) throw new IOException("connection failed (GATT status " + (-st) + ")");
     }
 
-    private boolean subscribe() throws InterruptedException {
+    /**
+     * The next answer in {@code q} within {@code ms} while the connection is set up, or null; ends at once with "the link
+     * dropped during setup" when the link is gone (issue #231). With a link that stays up it is {@code q.poll(ms)}.
+     */
+    private <T> T await(LinkedBlockingQueue<T> q, long ms) throws IOException, InterruptedException {
+        return LinkWait.poll(q, ms, up, LinkWait.SETUP_DROPPED);
+    }
+
+    private boolean subscribe() throws IOException, InterruptedException {
         gatt.setCharacteristicNotification(notifyChar, true);
         BluetoothGattDescriptor cccd = notifyChar.getDescriptor(Protocol.CCCD);
         if (cccd == null) return true;
@@ -249,7 +269,7 @@ public final class GattLink implements RingClient.Link {
         boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
         if (!started) return false;
         // the system pairing consent can appear here, so give the user time to accept it
-        Integer st = descAcks.poll(45, TimeUnit.SECONDS);
+        Integer st = await(descAcks, TimeUnit.SECONDS.toMillis(45));
         return st != null && st == BluetoothGatt.GATT_SUCCESS;
     }
 
@@ -298,7 +318,8 @@ public final class GattLink implements RingClient.Link {
         }
         if (!started) throw new IOException("Bluetooth stack refused the write");
         try {
-            Integer st = writeAcks.poll(6, TimeUnit.SECONDS);
+            // a link that drops while the answer is awaited ends the write at once (issue #231)
+            Integer st = LinkWait.poll(writeAcks, TimeUnit.SECONDS.toMillis(6), up, LinkWait.DROPPED);
             if (st == null) throw new IOException("write was never acknowledged");
             if (st != BluetoothGatt.GATT_SUCCESS) throw new IOException("write failed (GATT status " + st + ")");
         } catch (InterruptedException e) {
