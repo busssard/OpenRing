@@ -22,7 +22,9 @@ the other one fills the time it was not worn.
 
 ## Wanted
 
-Collected in [#418](https://github.com/busssard/OpenRing/issues/418). None of these can be read yet.
+Rings are collected in [#418](https://github.com/busssard/OpenRing/issues/418). None of these can be read yet.
+What is known about each one's protocol, and the order they are worked on, is on
+[PROTOCOLS.md](PROTOCOLS.md) (for developers).
 In the nightly, the Device check recognises the ones marked with a dot (•) and makes a report that
 helps to build them.
 
@@ -35,6 +37,8 @@ helps to build them.
 * Amazfit Helio • (likely out of reach: its key comes only from Zepp's servers, and Open Ring never
   goes online)
 * Circular, Movano Evie
+* WHOOP 4.0, 5.0 and MG (bands; their protocol is open, so they are on the list to build)
+* Fitbit (likely out of reach: its link needs keys tied to the Fitbit account)
 
 Something else? Open a Device request (below).
 
