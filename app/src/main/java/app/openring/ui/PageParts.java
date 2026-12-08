@@ -34,6 +34,28 @@ final class PageParts {
         return Ui.stat(c, "Steps", Ui.fmt(m.steps, 0), note.startsWith("Counted") ? "" : "est.", color, note);
     }
 
+    /**
+     * "Ring 7h 12m, watch 7h 31m" under the time asleep (issue #505, phase 1a): the ring's night of the day and the watch's,
+     * only when both have one and they are the same night ({@code core/BothDevices}); null otherwise and for a night by hand.
+     */
+    static String sleepBoth(DayData d) {
+        if (d.merged == null || d.handShown || d.night == null || !d.merged.ringNight) return null;
+        JSONObject n = d.night;
+        app.openring.core.BothDevices.Pair p = app.openring.core.BothDevices.sleep(Json.d(n, "start"), Json.d(n, "end"), Json.d(n, "asleep_min"),
+                app.openring.core.BothDevices.watchNight(d.merged));
+        return p == null ? null : p.line;
+    }
+
+    /**
+     * "Ring 8,410, watch 9,120" under the steps (issue #505, phase 1a): each device's own total, only when both were worn at least
+     * an hour of the day; with "(watch worn 6 of 24 hours)" when one covered less than half the day so far. Null otherwise.
+     */
+    static String stepsBoth(DayData d) {
+        if (d.merged == null) return null;
+        app.openring.core.BothDevices.Pair p = app.openring.core.BothDevices.steps(d.merged, d.dayStart(), System.currentTimeMillis() / 1000.0, Locale.getDefault());
+        return p == null ? null : p.line;
+    }
+
     /** The line under the steps when part of them came from the other device, else null (issue #251). */
     static String stepsLine(DayData d) {
         return d.merged == null ? null : app.openring.core.MainDevice.stepsLine(d.merged, d.zone, Locale.getDefault());
@@ -125,6 +147,14 @@ final class PageParts {
      * as big as the tiles on Today and in the score's colour.
      */
     static View hero(Context c, double score, String label, int color, String big, String sub, String note) {
+        return hero(c, score, label, color, big, null, sub, note);
+    }
+
+    /**
+     * As above with the line of both devices, null for none (issue #505, phase 1a): "Ring 7h 12m, watch 7h 31m" and what it means
+     * ({@link Explain#BOTH_LINE}), under the line below the big one (the time in bed). The big line stays the main device's.
+     */
+    static View hero(Context c, double score, String label, int color, String big, String both, String sub, String note) {
         LinearLayout card = Ui.card(c);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         Charts.ScoreRing ring = new Charts.ScoreRing(c, score, label, color, true);
@@ -142,6 +172,17 @@ final class PageParts {
         s.setGravity(Gravity.CENTER);
         s.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), 0);
         card.addView(s);
+        // after the time in bed line, so the big number and its time in bed stay together (review of #529)
+        if (both != null) {
+            TextView two = Ui.text(c, both, 14, Ui.TEXT_2, Ui.REGULAR);
+            two.setGravity(Gravity.CENTER);
+            two.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), 0);
+            card.addView(two);
+            TextView why = Ui.text(c, Explain.BOTH_LINE, 11, Ui.TEXT_3, Ui.REGULAR);
+            why.setGravity(Gravity.CENTER);
+            why.setPadding(Ui.dp(c, 8), Ui.dp(c, 2), Ui.dp(c, 8), 0);
+            card.addView(why);
+        }
         if (note != null) {
             TextView n = Ui.text(c, note, 12, Ui.TEXT_3, Ui.REGULAR);
             n.setGravity(Gravity.CENTER);

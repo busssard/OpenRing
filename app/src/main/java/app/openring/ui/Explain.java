@@ -1008,6 +1008,10 @@ public final class Explain {
     public static final String MAIN_WATCH_NIGHT = "Stages from Withings' own analysis on the watch, not from this app. "
             + "The sleep score needs the ring's night, so there is none here.";
 
+    /** Under "Ring 7h 12m, watch 7h 31m" on Sleep and "Ring 8,410, watch 9,120" on Activity (issue #505, phase 1a). */
+    public static final String BOTH_LINE = "Both were worn. The big number is mainly from your main device (Settings, Main device); "
+            + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.";
+
     // ---- scores without a ring (issue #379, core/DeviceScores) ----
 
     /** Under the watch's night when it has a score. */
