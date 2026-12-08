@@ -725,14 +725,16 @@ final class LifeCard {
         final Context ctx = c.getApplicationContext();
         final Context screen = c;
         undo = null;
-        new AsyncTask<Void, Void, Boolean>() {
+        new AsyncTask<Void, Void, String>() {
+            /** Null when undone, else the toast. */
             @Override
-            protected Boolean doInBackground(Void... v) {
+            protected String doInBackground(Void... v) {
                 try {
-                    if (Prefs.of(ctx).demo() != u.demo) return false;
+                    if (Prefs.of(ctx).demo() != u.demo) return LifeTags.NOT_UNDONE;
                     final Db db = Db.get(ctx);
-                    // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed
-                    if (db != u.db) return false;
+                    // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed,
+                    // and trying again cannot help
+                    if (db != u.db) return LifeTags.UNDO_REPLACED;
                     final double now = System.currentTimeMillis() / 1000.0;
                     db.inTransaction(new Runnable() {
                         @Override
@@ -740,16 +742,16 @@ final class LifeCard {
                             for (int i = 0; i < u.days.size(); i++) LifeLog.restore(db, u.days.get(i), u.tag, u.before.get(i), now);
                         }
                     });
-                    return true;
+                    return null;
                 } catch (RuntimeException e) {
                     app.openring.ble.RingManager.get(ctx).log("life factors not undone: " + e.getClass().getSimpleName());
-                    return false;
+                    return LifeTags.NOT_UNDONE;
                 }
             }
 
             @Override
-            protected void onPostExecute(Boolean ok) {
-                if (!ok) Toast.makeText(screen, LifeTags.NOT_UNDONE, Toast.LENGTH_LONG).show();
+            protected void onPostExecute(String refused) {
+                if (refused != null) Toast.makeText(screen, refused, Toast.LENGTH_LONG).show();
                 nav.reload();
             }
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);

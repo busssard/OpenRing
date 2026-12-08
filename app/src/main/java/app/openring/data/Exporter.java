@@ -8,7 +8,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -351,9 +350,9 @@ public final class Exporter {
         try {
             // takes the write lock now, also where a transaction starts without it
             d.execSQL("DELETE FROM kv WHERE 0");
-            copy(live, tmp);
+            FileCopy.copy(live, tmp);
             File wal = new File(live.getPath() + "-wal");
-            if (wal.exists()) copy(wal, new File(tmp.getPath() + "-wal"));
+            if (wal.exists()) FileCopy.copy(wal, new File(tmp.getPath() + "-wal"));
         } finally {
             d.endTransaction(); // never marked successful: nothing was written, nothing to keep
         }
@@ -392,15 +391,6 @@ public final class Exporter {
             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
         } finally {
             in.close();
-        }
-    }
-
-    private static void copy(File src, File dst) throws IOException {
-        OutputStream out = new FileOutputStream(dst);
-        try {
-            stream(src, out);
-        } finally {
-            out.close();
         }
     }
 

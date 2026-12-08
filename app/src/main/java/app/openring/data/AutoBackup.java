@@ -375,10 +375,10 @@ public final class AutoBackup {
                     fail.message = cp != null && Backups.BAD.equals(cp.state) ? BAD_COPY : GONE_COPY;
                     return fail;
                 }
-                BeforeUpdate.copy(src, tmp);
+                FileCopy.copy(src, tmp);
                 for (String s : BeforeUpdate.SIDE) {
                     File side = new File(src.getPath() + s);
-                    if (side.exists()) BeforeUpdate.copy(side, new File(tmp.getPath() + s));
+                    if (side.exists()) FileCopy.copy(side, new File(tmp.getPath() + s));
                 }
             }
             Db.Info i;
@@ -422,7 +422,7 @@ public final class AutoBackup {
                 File d = BeforeUpdate.dir(c);
                 if (!d.isDirectory() && !d.mkdirs()) throw new IOException("could not make the folder for the copy");
                 File partial = new File(d, Backups.backName(now, Backups.PARTIAL)), done = new File(d, Backups.backName(now, Backups.CHECKED));
-                if (!snap.renameTo(partial)) BeforeUpdate.copy(snap, partial);
+                if (!snap.renameTo(partial)) FileCopy.copy(snap, partial);
                 BeforeUpdate.move(partial, done);
             }
         } finally {
