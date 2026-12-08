@@ -934,6 +934,7 @@ public class PipelineTest {
         watchReview389();
         watchReaders();
         routes251();
+        both505();
         startDevices373();
         phoneMovedReview();
         watchOnlyBackupReview();
@@ -15257,6 +15258,63 @@ public class PipelineTest {
         db2.getWritableDatabase().execSQL("DELETE FROM watch_hr");
         db2.getWritableDatabase().execSQL("INSERT INTO watch_sleep(device, start, dur, stage) VALUES ('w', ?, 3600, 1)", new Object[] {LocalDate.parse(ringLatest).minusDays(5).atTime(2, 0).atZone(z).toEpochSecond()});
         check("routes #251: an older watch night leaves the ring's newer day", ringLatest.equals(db2.latestDayWithPhone()), db2.latestDayWithPhone());
+        clean254();
+    }
+
+    /**
+     * Ring and watch worn together (issue #505, phase 1a) on the demo, which has both: the Data check's line counts days and paired
+     * nights only, and reading both devices' days and nights (the Sleep and Activity lines) leaves the events, the nights, the day
+     * summaries and every watch table exactly as stored.
+     */
+    static void both505() throws Exception {
+        Context c = phone254("openring-both505");
+        // the same clock as routes251: never inside the demo watch's night in progress
+        java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
+        if (clock.getHour() >= 22) clock = clock.withHour(22).withMinute(0).withSecond(0).withNano(0);
+        else if (clock.getHour() < 7) clock = clock.minusDays(1).withHour(22).withMinute(0).withSecond(0).withNano(0);
+        LocalDate today = clock.toLocalDate();
+        app.openring.data.Demo.enter(c, null, today, clock.toEpochSecond());
+        Db demo = Db.get(c);
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        String before = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        String line = app.openring.data.ShownNights.bothLine(demo, today, z);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\nDays with ring and watch: (\\d+), nights paired: (\\d+) \\(last 14 days, counts only\\)\n").matcher(line);
+        boolean form = m.matches();
+        int days = form ? Integer.parseInt(m.group(1)) : -1, nights = form ? Integer.parseInt(m.group(2)) : -1;
+        check("#505 Data check: one counts only line, no clock time or value", form && !line.matches("(?s).*\\d{1,2}:\\d{2}.*"), line);
+        // the demo wears both: most of the 14 days with both, and its nights pair (the made up watch sleeps the ring's nights)
+        int paired = 0, both = 0;
+        for (int k = 1; k <= 13; k++) {
+            LocalDate d = today.minusDays(k);
+            JSONObject main = null;
+            List<JSONObject> around = new ArrayList<JSONObject>();
+            for (String js : demo.nightsJson(d.minusDays(1).toString(), d.plusDays(1).toString(), false)) {
+                JSONObject o = Json.parse(js);
+                around.add(o);
+                if (o.optBoolean("main") && d.toString().equals(o.optString("day"))) main = o;
+            }
+            double ds = d.atStartOfDay(z).toEpochSecond(), de = d.plusDays(1).atStartOfDay(z).toEpochSecond();
+            app.openring.core.MainDevice.Ring ring = app.openring.data.WatchStore.ringDay(Json.parse(demo.dayJson(d.toString())), main, around, ds, de);
+            app.openring.core.MainDevice.Watch w = app.openring.data.WatchStore.window(demo, ds - 86400, de);
+            for (int main2 : new int[] {app.openring.core.MainDevice.RING, app.openring.core.MainDevice.WATCH}) {
+                app.openring.core.MainDevice.Day day = app.openring.core.MainDevice.of(main2, d, ds, de, z, ring, w);
+                app.openring.core.BothDevices.Pair st = app.openring.core.BothDevices.steps(day, ds, Double.NaN, java.util.Locale.US);
+                app.openring.core.BothDevices.Pair sl = main == null ? null : app.openring.core.BothDevices.sleep(Json.d(main, "start"), Json.d(main, "end"),
+                        Json.d(main, "asleep_min"), app.openring.core.BothDevices.watchNight(day));
+                if (main2 == app.openring.core.MainDevice.RING) {
+                    if (st != null) both++;
+                    if (sl != null) paired++;
+                }
+            }
+        }
+        check("#505 demo: days with both devices and paired nights are found (" + days + " and " + nights + " in the Data check)",
+                form && days >= 10 && nights >= 10 && both >= 9 && paired >= 9, both + " " + paired + " / " + line);
+        String after = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        check("#505 both devices on the same nights: the events, nights, days and watch tables are the same before and after", before.equals(after), null);
+        // only the ring: no line
+        db251NoWatch(demo);
+        check("#505 Data check: no line without a watch row", app.openring.data.ShownNights.bothLine(demo, today, z).isEmpty(), null);
+        app.openring.data.Prefs.of(c).setDemo(false);
         clean254();
     }
 

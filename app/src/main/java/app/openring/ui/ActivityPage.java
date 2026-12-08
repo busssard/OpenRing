@@ -80,6 +80,12 @@ final class ActivityPage {
         goal.addView(Ui.statRow(c, Ui.stat(c, "Active burn", Ui.fmt(active, 0), "kcal", 0, "Calories burned by moving"),
                 Ui.stat(c, "Total burn", Ui.fmt(Json.d(day, "total_kcal"), 0), "kcal", 0, Explain.totalBurn(Json.d(day, "total_until"), d.zone))));
         goal.addView(Ui.statRow(c, PageParts.stepsStat(c, d, 0, "Estimated from how much you moved, so \"est.\""), distanceStat(c, d)));
+        // ring and watch worn together (issue #505, phase 1a): what each counted on its own, the big number stays the main device's
+        String both = PageParts.stepsBoth(d);
+        if (both != null) {
+            goal.addView(Ui.text(c, both, 14, Ui.TEXT_2, Ui.REGULAR));
+            goal.addView(Ui.text(c, Explain.BOTH_LINE, 12, Ui.TEXT_3, Ui.REGULAR));
+        }
         String fill = PageParts.stepsLine(d);
         if (fill != null) {
             goal.addView(Ui.text(c, fill, 12, Ui.TEXT_3, Ui.REGULAR));

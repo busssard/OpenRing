@@ -213,6 +213,38 @@ public final class ShownNights {
     public static final int CHECK_DAYS = 14;
 
     /**
+     * The Data check's line on ring and watch worn together (issue #505, phase 1a), counts only, never a value or a time: of the
+     * last {@link #CHECK_DAYS} days, the days both were worn at least an hour ({@code BothDevices.bothWorn}) and the nights the
+     * ring's main night and the watch's night are the same night ({@code BothDevices.sleep}, overlap by half the shorter one),
+     * worked out as the Sleep and Activity tabs do. Empty without any watch row or any ring day. Reads only.
+     */
+    public static String bothLine(Db db, LocalDate today, ZoneId phone) {
+        if (db.count("SELECT EXISTS (SELECT 1 FROM watch_steps) OR EXISTS (SELECT 1 FROM watch_sleep) OR EXISTS (SELECT 1 FROM watch_hr)") == 0) return "";
+        LocalDate first = today.minusDays(CHECK_DAYS - 1);
+        if (db.daysJson(first.toString(), today.toString()).isEmpty() && db.nightsJson(first.toString(), today.toString(), true).isEmpty()) return "";
+        int days = 0, nights = 0;
+        for (LocalDate d = first; !d.isAfter(today); d = d.plusDays(1)) {
+            JSONObject main = null;
+            List<JSONObject> around = new ArrayList<JSONObject>();
+            for (String js : db.nightsJson(d.minusDays(1).toString(), d.plusDays(1).toString(), false)) {
+                JSONObject o = Json.parse(js);
+                if (o == null) continue;
+                around.add(o);
+                if (o.optBoolean("main") && d.toString().equals(o.optString("day"))) main = o;
+            }
+            ZoneId zone = Json.dayZone(main, db.zoneAt(Json.noon(d, phone)), phone);
+            double ds = d.atStartOfDay(zone).toEpochSecond(), de = d.plusDays(1).atStartOfDay(zone).toEpochSecond();
+            MainDevice.Ring ring = WatchStore.ringDay(Json.parse(db.dayJson(d.toString())), main, around, ds, de);
+            // a day earlier for the night that ends this morning, as the day load reads it
+            MainDevice.Day day = MainDevice.of(MainDevice.RING, d, ds, de, zone, ring, WatchStore.window(db, ds - 86400, de));
+            if (app.openring.core.BothDevices.bothWorn(day, MainDevice.RING, MainDevice.WATCH)) days++;
+            if (main != null && app.openring.core.BothDevices.sleep(Json.d(main, "start"), Json.d(main, "end"), Json.d(main, "asleep_min"),
+                    app.openring.core.BothDevices.watchNight(day)) != null) nights++;
+        }
+        return "\n" + app.openring.core.BothDevices.checkLine(days, nights) + " (last " + CHECK_DAYS + " days, counts only)\n";
+    }
+
+    /**
      * The Data check's lines on the watch's nights of the last {@link #CHECK_DAYS} days (owner's report of 14 November): how many
      * and which days, the days the ring has a main night too, nothing else (no times, minutes or scores), so it stays safe to
      * share. Empty without any watch sleep piece.
