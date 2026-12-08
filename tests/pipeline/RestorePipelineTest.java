@@ -440,10 +440,11 @@ public class RestorePipelineTest {
             putBack(db, phone);
             check("#501 the phone's rows put back for the next round", text(rows(db)).equals(text(phone)), firstDiff(text(rows(db)), text(phone)));
         }
-        // the phone's rows reached the restored file itself (the log was folded in before .old went, #359)
+        // no write ahead log file is left over after a restore (that the log is folded in before .old goes is the source
+        // order check in sources(); the test's SQLite has no write ahead log, so this cannot prove the fold itself)
         File wal = new File(c.getDatabasePath(Db.REAL).getPath() + "-wal");
         Backup.read(c, new java.io.ByteArrayInputStream(full));
-        check("#359 after a restore the restored file's write ahead log is folded in (empty or none)", !wal.exists() || wal.length() == 0, wal.length());
+        check("#359 after a restore no left over write ahead log (empty or none)", !wal.exists() || wal.length() == 0, wal.length());
     }
 
     /** Writes the rows of {@link #rows} back (each column with its type), for the next round of a test. */
@@ -589,9 +590,11 @@ public class RestorePipelineTest {
         String swap = db.substring(sw, db.indexOf("static boolean damaged(", sw));
         int copy = swap.indexOf("FileCopy.copy(src, dst);"), ck = swap.indexOf("PRAGMA wal_checkpoint(TRUNCATE)", copy), done = swap.indexOf("mergeStep(MERGE_DONE);"),
                 folder = swap.indexOf("FileCopy.syncFolder(dst.getParentFile());"), del = swap.indexOf("new java.io.File(old + SIDE[i]).delete();", folder),
-                delOld = swap.indexOf("new java.io.File(old).delete();");
-        check("#359 the swap: copy, merges, the restored file's log folded in, the last step, then the folder synced, then .old deleted",
-                copy > 0 && ck > copy && done > ck && folder > done && del > folder && delOld > del, copy + " " + ck + " " + done + " " + folder + " " + del + " " + delOld);
+                delOld = swap.indexOf("new java.io.File(old).delete();"),
+                folder2 = swap.indexOf("FileCopy.syncFolder(dst.getParentFile());", delOld), ret = swap.indexOf("return logDamaged;", delOld);
+        check("#359 the swap: copy, merges, the restored file's log folded in, the last step, then the folder synced, then .old deleted, then the folder synced again",
+                copy > 0 && ck > copy && done > ck && folder > done && del > folder && delOld > del && folder2 > delOld && ret > folder2,
+                copy + " " + ck + " " + done + " " + folder + " " + del + " " + delOld + " " + folder2 + " " + ret);
         // #501: the value line once, in TableRows; the four logs use it
         String line = "k == 'T' ? c.getString(i) : k == 'I' ? (Object) c.getLong(i) : (Object) c.getDouble(i)";
         int count = 0;
@@ -623,7 +626,8 @@ public class RestorePipelineTest {
         int u = card.indexOf("static void undo(Context c");
         String undo = card.substring(u, card.indexOf("// ----", u));
         check("#407 the period card's Undo writes only into the file it changed (the Db it wrote into, as the life factors')",
-                undo.indexOf("if (db != u.db) return false;") > 0 && undo.indexOf("if (db != u.db) return false;") < undo.indexOf("Periods.setFlow(db")
+                undo.indexOf("if (db != u.db) return \"Could not undo: the history was replaced.\";") > 0
+                && undo.indexOf("if (db != u.db) return \"Could not undo: the history was replaced.\";") < undo.indexOf("Periods.setFlow(db")
                 && card.contains("static void forget() {\n        undo = null;") && count(card, "return new Undo(db, demo, day, ") == 3, null);
     }
 

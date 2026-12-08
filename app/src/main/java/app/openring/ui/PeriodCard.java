@@ -490,27 +490,29 @@ final class PeriodCard {
         final Context ctx = c.getApplicationContext();
         final Context screen = c;
         undo = null;
-        new AsyncTask<Void, Void, Boolean>() {
+        new AsyncTask<Void, Void, String>() {
+            /** Null when undone, else the toast. */
             @Override
-            protected Boolean doInBackground(Void... v) {
+            protected String doInBackground(Void... v) {
                 try {
-                    if (Prefs.of(ctx).demo() != u.demo) return false;
+                    if (Prefs.of(ctx).demo() != u.demo) return "Could not undo. Please try again.";
                     Db db = Db.get(ctx);
-                    // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed (issue #407)
-                    if (db != u.db) return false;
+                    // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed (issue #407),
+                    // and trying again cannot help
+                    if (db != u.db) return "Could not undo: the history was replaced.";
                     if (u.kind == FLOW) Periods.setFlow(db, u.day, u.before == null ? Periods.REMOVED : u.before);
                     else if (u.kind == END && !u.hadEnd) Periods.clearEnd(db, u.day);
                     else if (u.kind == UNEND && u.hadEnd) Periods.setEnd(db, u.day);
-                    return true;
+                    return null;
                 } catch (RuntimeException e) {
                     app.openring.ble.RingManager.get(ctx).log("period log not saved: " + e.getClass().getSimpleName());
-                    return false;
+                    return "Could not undo. Please try again.";
                 }
             }
 
             @Override
-            protected void onPostExecute(Boolean ok) {
-                if (!ok) Toast.makeText(screen, "Could not undo. Please try again.", Toast.LENGTH_LONG).show();
+            protected void onPostExecute(String refused) {
+                if (refused != null) Toast.makeText(screen, refused, Toast.LENGTH_LONG).show();
                 app.openring.sync.PeriodReminder.planLater(ctx);
                 nav.reload();
             }

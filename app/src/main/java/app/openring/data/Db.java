@@ -1963,6 +1963,9 @@ public final class Db extends SQLiteOpenHelper {
         // side files first, the main .old last: while it exists, recoverSwap treats the swap as unfinished
         for (int i = 1; i < SIDE.length; i++) new java.io.File(old + SIDE[i]).delete();
         new java.io.File(old).delete();
+        // the delete on storage too: a power loss soon after must not bring .old back, or recoverSwap would undo the
+        // restore and lose what was written since (review of #526; best effort)
+        FileCopy.syncFolder(dst.getParentFile());
         return logDamaged;
     }
 
