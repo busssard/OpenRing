@@ -73,3 +73,6 @@ java $JAVA_OPTS -cp "$OUT" EffectTest
 # the Watch page's per day lookups (WatchDays.Index) against the code before they were worked out once, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/WatchIndexTest.java
 java $JAVA_OPTS -cp "$OUT" WatchIndexTest
+# the timers of a Live session (issue #233), compiled on its own line so other new suites never touch the same line
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LiveTimersTest.java
+java $JAVA_OPTS -cp "$OUT" LiveTimersTest

@@ -34,6 +34,9 @@ import app.openring.core.analysis.TS;
 public final class LiveActivity extends Activity implements RingManager.LiveListener {
     private TextView state, source, hrV, hrvV, hrvNote, spo2V, tempV, holdBtn, holdTime, summary;
     private LinearLayout hrBox, spo2Box;
+    /** Built at the first redraw and then only given new data, so a touch readout stays (issue #234). */
+    private Charts.LineChart hrChart, spo2Chart;
+    private Marked hrMarked, spo2Marked;
     private final TS hrSeries = new TS(), spo2Series = new TS();
     /** Only real beat to beat intervals (green IBI, live indications); never always on heart rate (issue #152). */
     private final LiveHrv hrv = new LiveHrv(40);
@@ -340,10 +343,20 @@ public final class LiveActivity extends Activity implements RingManager.LiveList
     void redraw() {
         double t = now(), from = Math.max(started, t - 300);
         if (t - from < 30) from = t - 30;
-        hrBox.removeAllViews();
-        hrBox.addView(new Marked(new Charts.LineChart(this, hrSeries, from, t, Ui.HEART).noFill().unit(" bpm"), from, t), Ui.sized(this, -1, 150));
-        spo2Box.removeAllViews();
-        spo2Box.addView(new Marked(new Charts.LineChart(this, spo2Series, from, t, Ui.OXY).range(80, 100).unit("%"), from, t), Ui.sized(this, -1, 150));
+        if (hrChart == null) {
+            // the cards stay empty until the first value, as before; from then on the same two charts are kept
+            hrChart = new Charts.LineChart(this, hrSeries, from, t, Ui.HEART).noFill().unit(" bpm");
+            hrMarked = new Marked(hrChart, from, t);
+            hrBox.addView(hrMarked, Ui.sized(this, -1, 150));
+            spo2Chart = new Charts.LineChart(this, spo2Series, from, t, Ui.OXY).range(80, 100).unit("%");
+            spo2Marked = new Marked(spo2Chart, from, t);
+            spo2Box.addView(spo2Marked, Ui.sized(this, -1, 150));
+        } else {
+            hrChart.data(hrSeries, from, t);
+            hrMarked.range(from, t);
+            spo2Chart.data(spo2Series, from, t);
+            spo2Marked.range(from, t);
+        }
         StringBuilder sb = new StringBuilder();
         if (!holds.isEmpty()) {
             double best = 0;
@@ -355,9 +368,9 @@ public final class LiveActivity extends Activity implements RingManager.LiveList
         summary.setText(sb.toString());
     }
 
-    /** A chart with the breath holds shaded behind it. */
+    /** A chart with the breath holds shaded behind it; {@link #range} moves them with the chart's window. */
     final class Marked extends LinearLayout {
-        final double from, to;
+        double from, to;
         final Paint p = new Paint();
 
         Marked(View chart, double from, double to) {
@@ -367,6 +380,13 @@ public final class LiveActivity extends Activity implements RingManager.LiveList
             setWillNotDraw(false);
             p.setColor(Ui.alpha(Ui.OXY, 0.14f));
             addView(chart, new LinearLayout.LayoutParams(-1, -1));
+        }
+
+        /** The chart's new time window: the holds are drawn again for it. */
+        void range(double from, double to) {
+            this.from = from;
+            this.to = to;
+            invalidate();
         }
 
         @Override
