@@ -10,11 +10,11 @@ labels: bug
 **Steps to see it**
 1.
 
-**Ring and phone**
-Ring model and firmware (Settings, Ring):
+**Device and phone**
+Ring or watch, model and firmware (Settings, Ring or Watch):
 Android version:
 Open Ring version (Settings, About):
 
-**Data check** (Settings, Help, Data check and log, copy and paste here; it contains no health values)
+**Data check** (Settings, Help and diagnostics, Data check and log, copy and paste here; it contains no health values)
 
 <!-- Please do not attach raw events, database exports or screenshots of a real night: that is health data. -->
