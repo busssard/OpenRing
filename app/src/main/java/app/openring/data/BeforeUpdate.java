@@ -129,10 +129,10 @@ public final class BeforeUpdate {
             File partial = new File(d, Backups.copyName(current, name, Backups.PARTIAL));
             File raw = new File(d, Backups.copyName(current, name, Backups.RAW));
             try {
-                copy(db, partial);
+                FileCopy.copy(db, partial);
                 for (String s : SIDE) {
                     File side = new File(db.getPath() + s);
-                    if (side.exists()) copy(side, new File(partial.getPath() + s));
+                    if (side.exists()) FileCopy.copy(side, new File(partial.getPath() + s));
                 }
                 // the side files first, the main file last: only a complete .raw counts as a copy
                 for (String s : SIDE) move(new File(partial.getPath() + s), new File(raw.getPath() + s));
@@ -294,23 +294,5 @@ public final class BeforeUpdate {
 
     static void move(File from, File to) throws IOException {
         if (from.exists() && !from.renameTo(to)) throw new IOException("could not rename " + from.getName());
-    }
-
-    static void copy(File src, File dst) throws IOException {
-        java.io.InputStream in = new java.io.FileInputStream(src);
-        try {
-            java.io.OutputStream out = new java.io.FileOutputStream(dst);
-            try {
-                byte[] buf = new byte[256 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                out.flush();
-                if (out instanceof java.io.FileOutputStream) ((java.io.FileOutputStream) out).getFD().sync();
-            } finally {
-                out.close();
-            }
-        } finally {
-            in.close();
-        }
     }
 }

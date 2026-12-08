@@ -1862,11 +1862,11 @@ public final class Db extends SQLiteOpenHelper {
         }
         if (instance == null && dst.exists()) instance = new Db(c.getApplicationContext(), REAL);
         // the period log typed on this phone (issue #252), read before anything moves; it goes into the restored file
-        Periods.Rows phoneLog = null;
+        TableRows phoneLog = null;
         WatchStore.Rows phoneWatch = null;
         List<Object[]> phoneSteps = null;
-        LifeLog.Rows phoneLife = null;
-        Sounds.Rows phoneSounds = null;
+        TableRows phoneLife = null;
+        TableRows phoneSounds = null;
         List<Object[]> phoneHand = null;
         boolean logDamaged = false;
         if (instance != null) {
@@ -1913,7 +1913,8 @@ public final class Db extends SQLiteOpenHelper {
             throw e;
         }
         try {
-            copy(src, dst);
+            // on storage before anything else happens (issue #359): .old is deleted only after this copy is surely written
+            FileCopy.copy(src, dst);
             instance = new Db(c.getApplicationContext(), REAL);
             long n = instance.eventCount();
             if (n != expectedEvents) throw new java.io.IOException("the restored history holds " + n + " events, expected " + expectedEvents);
@@ -1937,6 +1938,13 @@ public final class Db extends SQLiteOpenHelper {
             mergeStep(MERGE_PHONE);
             // a failed shrink noted in the backup's file (issue #299) is not true here: the restored file is compact
             instance.getWritableDatabase().delete("kv", "k = ?", new String[] {DataCheck.SHRINK_ERROR});
+            // the phone's rows merged above go from the write ahead log into the file itself, which SQLite syncs (issue #359)
+            Cursor ck = instance.getWritableDatabase().rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null);
+            try {
+                ck.moveToFirst();
+            } finally {
+                ck.close();
+            }
             mergeStep(MERGE_DONE);
         } catch (java.io.IOException | RuntimeException e) {
             if (instance != null) {
@@ -1950,6 +1958,8 @@ public final class Db extends SQLiteOpenHelper {
             recoverSwap(c);
             throw new java.io.IOException("the restored history did not open", e);
         }
+        // the new file's name and the rename to .old on storage before .old goes (issue #359; best effort, the file itself is synced)
+        FileCopy.syncFolder(dst.getParentFile());
         // side files first, the main .old last: while it exists, recoverSwap treats the swap as unfinished
         for (int i = 1; i < SIDE.length; i++) new java.io.File(old + SIDE[i]).delete();
         new java.io.File(old).delete();
@@ -2002,22 +2012,6 @@ public final class Db extends SQLiteOpenHelper {
     private static void move(String from, String to) throws java.io.IOException {
         java.io.File f = new java.io.File(from);
         if (f.exists() && !f.renameTo(new java.io.File(to))) throw new java.io.IOException("could not rename " + f.getName());
-    }
-
-    private static void copy(java.io.File src, java.io.File dst) throws java.io.IOException {
-        java.io.InputStream in = new java.io.FileInputStream(src);
-        try {
-            java.io.OutputStream out = new java.io.FileOutputStream(dst);
-            try {
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            } finally {
-                out.close();
-            }
-        } finally {
-            in.close();
-        }
     }
 
     /** Every table of {@link #SCHEMA}: what Delete all local data empties (issue #272). */

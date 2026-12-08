@@ -50,8 +50,12 @@ final class PeriodCard {
 
     static final int FLOW = 0, END = 1, UNEND = 2;
 
-    /** What one tap changed, so Undo can put it back in the same file. */
+    /**
+     * What one tap changed, so Undo can put it back in the same file. It names the database it wrote into: after a restore or
+     * going back to a copy (a new {@code Db}), or Delete all (which clears it, {@link #forget}), Undo writes nothing (issue #407).
+     */
     static final class Undo {
+        final Db db;
         final boolean demo;
         final String day;
         final int kind;
@@ -61,7 +65,8 @@ final class PeriodCard {
         final String text;
         final long at = System.currentTimeMillis();
 
-        Undo(boolean demo, String day, int kind, Integer before, boolean hadEnd, String text) {
+        Undo(Db db, boolean demo, String day, int kind, Integer before, boolean hadEnd, String text) {
+            this.db = db;
             this.demo = demo;
             this.day = day;
             this.kind = kind;
@@ -69,6 +74,11 @@ final class PeriodCard {
             this.hadEnd = hadEnd;
             this.text = text;
         }
+    }
+
+    /** Delete all, a restore or going back to a copy: the last change belongs to a file that is gone, so no Undo for it (issue #407). */
+    static void forget() {
+        undo = null;
     }
 
     static String day(LocalDate d) {
@@ -448,15 +458,15 @@ final class PeriodCard {
                         LocalDate stopped = Cycles.day(p.periodStopped());
                         if (flow >= Cycles.LIGHT && stopped != null && !LocalDate.parse(day).isBefore(stopped)) p.setPeriodStopped(null);
                         String what = flow == Periods.REMOVED ? "Entry taken away from " + when + "." : Cycles.amount(flow) + " logged for " + when + ".";
-                        return new Undo(demo, day, FLOW, before == null ? null : before.flow, false, what);
+                        return new Undo(db, demo, day, FLOW, before == null ? null : before.flow, false, what);
                     }
                     boolean had = !Periods.ends(db, day, day).isEmpty();
                     if (kind == END) {
                         Periods.setEnd(db, day);
-                        return new Undo(demo, day, END, null, had, "Ended logged for " + when + ".");
+                        return new Undo(db, demo, day, END, null, had, "Ended logged for " + when + ".");
                     }
                     Periods.clearEnd(db, day);
-                    return new Undo(demo, day, UNEND, null, had, "End mark taken away from " + when + ".");
+                    return new Undo(db, demo, day, UNEND, null, had, "End mark taken away from " + when + ".");
                 } catch (RuntimeException e) {
                     // the error's kind only, never a date or an amount (the log can be shared)
                     app.openring.ble.RingManager.get(ctx).log("period log not saved: " + e.getClass().getSimpleName());
@@ -486,6 +496,8 @@ final class PeriodCard {
                 try {
                     if (Prefs.of(ctx).demo() != u.demo) return false;
                     Db db = Db.get(ctx);
+                    // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed (issue #407)
+                    if (db != u.db) return false;
                     if (u.kind == FLOW) Periods.setFlow(db, u.day, u.before == null ? Periods.REMOVED : u.before);
                     else if (u.kind == END && !u.hadEnd) Periods.clearEnd(db, u.day);
                     else if (u.kind == UNEND && u.hadEnd) Periods.setEnd(db, u.day);

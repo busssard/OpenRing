@@ -61,7 +61,7 @@ public final class Sounds {
     /** The sweep leaves files younger than this alone: a clip being written has no row yet. */
     static final long SWEEP_GRACE_MS = 10 * 60 * 1000L;
 
-    /** Each table's columns and their types (T text, I integer, R real), in the order {@link Rows} keeps them. */
+    /** Each table's columns and their types (T text, I integer, R real), in the order {@link TableRows} keeps them. */
     private static final String[][] COLUMNS = {
         {"start, stop, floor, clips, ended", "RRRIT"},
         {"start, stop, kind, peak, file, kept, gone", "RRTRTII"},
@@ -295,34 +295,9 @@ public final class Sounds {
 
     // ------------------------------------------------------------------------------------- the restore merge (Db.replaceWith)
 
-    /** Every row of the three tables of one file, as read before a restore's swap. */
-    static final class Rows {
-        final List<List<Object[]>> tables = new ArrayList<List<Object[]>>();
-    }
-
-    /** Reads every row of the three tables of {@code d}. */
-    static Rows read(SQLiteDatabase d) {
-        Rows r = new Rows();
-        for (int t = 0; t < TABLES.length; t++) {
-            List<Object[]> rows = new ArrayList<Object[]>();
-            String types = COLUMNS[t][1];
-            Cursor c = d.rawQuery("SELECT " + COLUMNS[t][0] + " FROM " + TABLES[t], null);
-            try {
-                while (c.moveToNext()) {
-                    Object[] row = new Object[types.length()];
-                    for (int i = 0; i < row.length; i++) {
-                        if (c.isNull(i)) continue;
-                        char k = types.charAt(i);
-                        row[i] = k == 'T' ? c.getString(i) : k == 'I' ? (Object) c.getLong(i) : (Object) c.getDouble(i);
-                    }
-                    rows.add(row);
-                }
-            } finally {
-                c.close();
-            }
-            r.tables.add(rows);
-        }
-        return r;
+    /** Reads every row of the three tables of {@code d}, per table of {@link #TABLES}. */
+    static TableRows read(SQLiteDatabase d) {
+        return TableRows.read(d, TABLES, COLUMNS);
     }
 
     /**
@@ -332,22 +307,16 @@ public final class Sounds {
      * another of the phone's marks, gets {@code gone} 1: the mark stays, it never points at a sound this phone does not have.
      * Twice gives the same. A folder that cannot be listed fails before anything is written.
      */
-    static void merge(SQLiteDatabase d, Rows phone, File folder) throws java.io.IOException {
+    static void merge(SQLiteDatabase d, TableRows phone, File folder) throws java.io.IOException {
         Set<String> present = names(folder);
         Map<String, Double> phoneFiles = new HashMap<String, Double>();
         // only the phone's marks with sound own their file: a mark without sound that names it too owns nothing (review of #420)
         if (phone != null) for (Object[] row : phone.tables.get(1)) if (row[6] != null && (Long) row[6] == 0) phoneFiles.put((String) row[4], (Double) row[0]);
         d.beginTransaction();
         try {
-            for (int t = 0; t < TABLES.length; t++) {
-                if (phone != null) {
-                    StringBuilder q = new StringBuilder();
-                    for (int i = 0; i < COLUMNS[t][1].length(); i++) q.append(i == 0 ? "?" : ", ?");
-                    String sql = "INSERT OR REPLACE INTO " + TABLES[t] + "(" + COLUMNS[t][0] + ") VALUES (" + q + ")";
-                    for (Object[] row : phone.tables.get(t)) d.execSQL(sql, row);
-                }
-                if (t == 0) Db.mergeStep(Db.MERGE_SOUNDS);
-            }
+            // the phone's rows, each replacing the backup's with the same start; the step after the first table either way
+            if (phone != null) TableRows.write(d, phone, TABLES, COLUMNS, Db.MERGE_SOUNDS);
+            else Db.mergeStep(Db.MERGE_SOUNDS);
             List<Double> lost = new ArrayList<Double>();
             Cursor c = d.rawQuery("SELECT start, file FROM sound_clips WHERE gone = 0", null);
             try {
