@@ -3,6 +3,8 @@ package app.openring.core;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -13,9 +15,7 @@ import java.util.Arrays;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
-import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
@@ -24,8 +24,9 @@ import javax.crypto.spec.SecretKeySpec;
  * HMAC SHA 256, HMAC SHA 256), so the JVM tests cover every byte. Nothing in the app calls it yet.
  *
  * <p><b>Keys.</b> A random 256 bit <i>backup key</i> is made once when the lock is turned on ({@link #newBackupKey}).
- * {@link #seal} wraps it with a key derived from the password (PBKDF2WithHmacSHA256, {@link #DEFAULT_ROUNDS} rounds,
- * 16 byte random salt; the password is NFC normalised and read as UTF-8) into a {@link Sealed} record, made once per
+ * {@link #seal} wraps it with a key derived from the password (PBKDF2 with HMAC SHA 256, {@link #DEFAULT_ROUNDS} rounds,
+ * 16 byte random salt; the password is NFC normalised and read as UTF-8, and PBKDF2 is computed here over those bytes
+ * with {@code Mac}, so no provider decides the encoding) into a {@link Sealed} record, made once per
  * password and stored; every file carries a copy of it. So a background job that holds the backup key (never the
  * password) can write files with {@link #encrypt}, and only the password opens them ({@link #decrypt(InputStream, char[])}),
  * on this phone or another one. Each file gets a random 16 byte <i>file id</i> and its own key,
@@ -55,15 +56,19 @@ import javax.crypto.spec.SecretKeySpec;
  * holds 0 to 1 MB (an empty input still writes one empty last chunk). Each chunk is AES-256-GCM under the file key with
  * a 128 bit tag, stored as its cipher text plus tag (1 MB + 16 bytes for a full chunk). Nonce (12 bytes): the first 4
  * bytes of the file id, then the chunk number as 8 bytes. It never repeats under one key: within a file the chunk
- * number only counts up; another file has another random file id and so another key (a repeat needs two equal 128 bit
- * random ids). Authenticated data of a chunk: the whole header (157 bytes), the chunk number (8 bytes) and a last
+ * number only counts up, and a writer whose chunk failed to go out seals nothing more (so a chunk is never sealed
+ * again with other content or another last flag); another file has another random file id and so another key (a
+ * repeat needs two equal 128 bit random ids). Authenticated data of a chunk: the whole header (157 bytes), the chunk number (8 bytes) and a last
  * flag (1 byte, 1 on the last chunk). So a changed header, chunks swapped or moved, a file cut at a chunk edge (its new
  * last chunk was not written as last) and anything appended are all caught by a tag.
  *
- * <p><b>Streaming.</b> Both directions hold one chunk at a time (about 2 MB), never the file. The reader releases a
- * chunk's bytes only after that chunk's tag checked; the file as a whole is proven only when the stream reached its end
- * ({@code read} returned -1) or {@link #decrypt(InputStream, char[], OutputStream)} returned, so a caller copies into a
- * temporary file and uses it only then.
+ * <p><b>Streaming.</b> Both directions hold one chunk at a time (about 2 MB), never the file. The writer writes the last
+ * chunk only in {@link Writer#finish}, the explicit commit: a {@code close} without it (a producer that failed inside a
+ * try with resources) or after any failed write leaves a file without a last chunk, which every reader refuses as
+ * {@link #DAMAGED}. The reader releases a chunk's bytes only after that chunk's tag checked, and after a refused chunk
+ * it refuses every later read; the file as a whole is proven only when the stream reached its end ({@code read}
+ * returned -1) or {@link #decrypt(InputStream, char[], OutputStream)} returned, so a caller copies into a temporary file
+ * and uses it only then.
  *
  * <p><b>Refusals</b> ({@link Refused#reason}): {@link #NOT_ENCRYPTED} (no magic: a plain zip, another file),
  * {@link #UNSUPPORTED} (a newer format version), {@link #WRONG_PASSWORD}, {@link #WRONG_KEY} (opened with a backup key
@@ -75,8 +80,11 @@ public final class BackupCrypt {
 
     /** The PBKDF2 rounds a new record gets (OWASP's advice for PBKDF2 HMAC SHA 256 in 2023); stored in each file. */
     public static final int DEFAULT_ROUNDS = 600_000;
-    /** The rounds a record may have: fewer are refused when sealing and reading, more would hang a phone for minutes. */
-    public static final int MIN_ROUNDS = 1_000, MAX_ROUNDS = 10_000_000;
+    /**
+     * The rounds a record may have: fewer are refused when sealing and reading; more are refused too, so a made up file
+     * cannot keep a slow phone busy for minutes (5 000 000 is about 8 times the default).
+     */
+    public static final int MIN_ROUNDS = 1_000, MAX_ROUNDS = 5_000_000;
     /** Plain bytes per chunk. */
     public static final int CHUNK = 1 << 20;
     public static final int VERSION = 1;
@@ -218,18 +226,56 @@ public final class BackupCrypt {
         }
     }
 
-    /** PBKDF2 HMAC SHA 256 (RFC 8018), the password NFC normalised; public for the known answer tests. */
+    /**
+     * PBKDF2 HMAC SHA 256 (RFC 8018) over the password's bytes, NFC normalised and UTF-8; public for the known answer
+     * tests. Written out with {@code Mac} rather than {@code SecretKeyFactory}, because Android's providers do not all
+     * turn a password's characters into bytes the same way (some take only the low 8 bits of each character), and a
+     * backup must open with the same password on any phone.
+     */
     public static byte[] pbkdf2(char[] password, byte[] salt, int rounds, int bytes) {
-        char[] pw = normalised(password);
-        PBEKeySpec spec = new PBEKeySpec(pw, salt, rounds, bytes * 8);
+        if (rounds < 1 || bytes < 1) throw new IllegalArgumentException("rounds and length must be positive");
+        byte[] pw = utf8(normalised(password));
+        byte[] u = null, t = null;
         try {
-            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            Mac m = Mac.getInstance("HmacSHA256");
+            // HMAC pads a short key with zero bytes (RFC 2104), so the empty password is the key of one zero byte;
+            // SecretKeySpec refuses an empty array
+            m.init(new SecretKeySpec(pw.length == 0 ? new byte[1] : pw, "HmacSHA256"));
+            int h = m.getMacLength();
+            u = new byte[h];
+            t = new byte[h];
+            byte[] out = new byte[bytes];
+            for (int block = 1, at = 0; at < bytes; block++) {
+                m.update(salt);
+                m.update(new byte[]{(byte) (block >>> 24), (byte) (block >>> 16), (byte) (block >>> 8), (byte) block});
+                m.doFinal(u, 0);
+                System.arraycopy(u, 0, t, 0, h);
+                for (int i = 1; i < rounds; i++) {
+                    m.update(u);
+                    m.doFinal(u, 0);
+                    for (int j = 0; j < h; j++) t[j] ^= u[j];
+                }
+                int n = Math.min(h, bytes - at);
+                System.arraycopy(t, 0, out, at, n);
+                at += n;
+            }
+            return out;
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("PBKDF2WithHmacSHA256 is missing", e);
+            throw new IllegalStateException("HmacSHA256 is missing", e);
         } finally {
-            spec.clearPassword();
-            if (pw != password) Arrays.fill(pw, '\0');
+            Arrays.fill(pw, (byte) 0);
+            if (u != null) Arrays.fill(u, (byte) 0);
+            if (t != null) Arrays.fill(t, (byte) 0);
         }
+    }
+
+    /** The characters as UTF-8 bytes, without a String (the buffer the encoder used is wiped). */
+    static byte[] utf8(char[] chars) {
+        ByteBuffer bb = StandardCharsets.UTF_8.encode(CharBuffer.wrap(chars));
+        byte[] b = new byte[bb.remaining()];
+        bb.get(b);
+        if (bb.hasArray()) Arrays.fill(bb.array(), (byte) 0);
+        return b;
     }
 
     /**
@@ -292,8 +338,11 @@ public final class BackupCrypt {
 
     // ------------------------------------------------------------------ writing
 
-    /** An encrypting stream: writes the header at once, the chunks as they fill, the last chunk on close. */
-    public static OutputStream encrypt(OutputStream out, byte[] backupKey, Sealed sealed) throws IOException {
+    /**
+     * An encrypting stream: writes the header at once, the chunks as they fill, the last chunk only on
+     * {@link Writer#finish} (call it when everything was written, then close).
+     */
+    public static Writer encrypt(OutputStream out, byte[] backupKey, Sealed sealed) throws IOException {
         return encrypt(out, backupKey, sealed, new SecureRandom());
     }
 
@@ -308,14 +357,20 @@ public final class BackupCrypt {
         return new Writer(out, backupKey, sealed, id);
     }
 
-    /** Writes the encrypted file; {@link #finish} writes the last chunk, {@link #close} also closes the stream under it. */
+    /**
+     * Writes the encrypted file. {@link #finish} is the commit: it writes the last chunk. {@link #close} only closes the
+     * stream under it; without {@code finish} before it the file has no last chunk and is refused as damaged, so a
+     * producer that failed half way (an exception inside try with resources) never leaves a file that looks complete.
+     * After any failure while a chunk goes out the writer is broken: later writes and {@code finish} throw, and nothing
+     * is sealed again (the same chunk number with other content would reuse a key and nonce pair).
+     */
     public static final class Writer extends OutputStream {
         private final OutputStream out;
         private final byte[] header, id, key;
         private final byte[] buf = new byte[CHUNK];
         private int filled;
         private long chunk;
-        private boolean finished;
+        private boolean finished, broken;
 
         Writer(OutputStream out, byte[] backupKey, Sealed sealed, byte[] id) throws IOException {
             this.out = out;
@@ -344,6 +399,7 @@ public final class BackupCrypt {
 
         @Override
         public void write(byte[] b, int off, int len) throws IOException {
+            if (broken) throw new IOException("encrypted backup failed earlier");
             if (finished) throw new IOException("encrypted backup already finished");
             if (off < 0 || len < 0 || off + len > b.length) throw new IndexOutOfBoundsException();
             while (len > 0) {
@@ -358,18 +414,33 @@ public final class BackupCrypt {
         }
 
         private void flushChunk(boolean last) throws IOException {
+            // broken until this chunk is out: any exception (the cipher, the stream under it) leaves it broken
+            broken = true;
             out.write(seal(key, id, header, chunk, last, buf, filled));
             chunk++;
             filled = 0;
+            broken = false;
         }
 
-        /** Writes the last chunk (an empty one for an empty stream) without closing the stream under it. */
-        public void finish() throws IOException {
-            if (finished) return;
-            flushChunk(true);
-            finished = true;
+        private void wipe() {
             Arrays.fill(buf, (byte) 0);
             Arrays.fill(key, (byte) 0);
+        }
+
+        /**
+         * Writes the last chunk (an empty one for an empty stream) without closing the stream under it: call it once
+         * everything was written. Throws if an earlier write failed. A second call does nothing.
+         */
+        public void finish() throws IOException {
+            if (broken) throw new IOException("encrypted backup failed earlier");
+            if (finished) return;
+            try {
+                flushChunk(true);
+            } finally {
+                if (broken) wipe();
+            }
+            finished = true;
+            wipe();
             out.flush();
         }
 
@@ -378,13 +449,15 @@ public final class BackupCrypt {
             out.flush();
         }
 
+        /**
+         * Closes the stream under it. Writes no last chunk: after {@link #finish} the file is complete, without it the
+         * file is incomplete on purpose. The writer takes no more bytes after this.
+         */
         @Override
         public void close() throws IOException {
-            try {
-                finish();
-            } finally {
-                out.close();
-            }
+            if (!finished) broken = true;
+            wipe();
+            out.close();
         }
     }
 
@@ -482,6 +555,7 @@ public final class BackupCrypt {
         private long chunk;
         private boolean done;
         private int peeked = -1;  // a byte read to see whether more follows, or -1
+        private IOException failed;  // the refusal of a chunk, or the stream's error: every later read throws it again
 
         Reader(InputStream in, Header header, byte[] backupKey) {
             this.in = in;
@@ -502,7 +576,14 @@ public final class BackupCrypt {
             if (len == 0) return 0;
             while (pos == plain.length) {
                 if (done) return -1;
-                nextChunk();
+                if (failed != null) throw again(failed);
+                try {
+                    nextChunk();
+                } catch (IOException e) {
+                    failed = e;
+                    Arrays.fill(key, (byte) 0);
+                    throw e;
+                }
             }
             int n = Math.min(len, plain.length - pos);
             System.arraycopy(plain, pos, b, off, n);
@@ -513,6 +594,11 @@ public final class BackupCrypt {
         @Override
         public int available() {
             return plain.length - pos;
+        }
+
+        private static IOException again(IOException e) {
+            if (e instanceof Refused) return new Refused(((Refused) e).reason);
+            return new IOException("encrypted backup failed earlier: " + e.getMessage(), e);
         }
 
         private void nextChunk() throws IOException {

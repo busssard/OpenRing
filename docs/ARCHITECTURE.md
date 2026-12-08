@@ -600,17 +600,19 @@ reaches the log or a notification. The demo file has one made up night (the day 
 
 ## Encrypted backup format (issue #506, step 1)
 
-`core/BackupCrypt`, plain Java (`javax.crypto` only: AES-256-GCM, PBKDF2WithHmacSHA256, HmacSHA256, all on Android
-from API 26), tested byte by byte in `tests/java/BackupCryptTest.java`. **Nothing calls it yet**: the lock screen (phase
+`core/BackupCrypt`, plain Java (`javax.crypto` only: AES-256-GCM and HmacSHA256, both on Android from API 26; PBKDF2 is
+written out over HmacSHA256), tested byte by byte in `tests/java/BackupCryptTest.java`. **Nothing calls it yet**: the lock screen (phase
 1a) and the wiring into `Backup` and `AutoBackup` (phase 1b) come in later pull requests (design round and decisions on
 #506). Post quantum by design: no public key is involved, and AES with a 256 bit key stays safe against quantum computers.
 
 * **Keys.** A random 256 bit backup key (`newBackupKey`). `seal(password, key)` wraps it once per password into a 97 byte
-  `Sealed` record: version, PBKDF2 rounds (600 000 by default, stored so it can change; 1 000 to 10 000 000 accepted),
+  `Sealed` record: version, PBKDF2 rounds (600 000 by default, stored so it can change; 1 000 to 5 000 000 accepted, so a made up file cannot keep a slow
+  phone busy for minutes),
   16 byte salt, 12 byte nonce, the key under AES-256-GCM with the password's PBKDF2 key (authenticated data
   "OPENRING-KEY", version, rounds, salt), and a 16 byte key check (`HMAC SHA 256(key, "OPENRING-CHECK")`, first 16
   bytes). The password is NFC normalised and read as UTF-8 (PKCS #5), so the same password typed on another keyboard
-  gives the same key. The record is meant to be stored (Prefs) and is copied into every file, so a background job that
+  gives the same key; PBKDF2 runs in `BackupCrypt` itself over those bytes (`Mac`, not `SecretKeyFactory`, whose
+  encoding of a password's characters differs between Android providers). The record is meant to be stored (Prefs) and is copied into every file, so a background job that
   holds the backup key (never the password) can write files; only the password opens them. Each file has a random
   16 byte file id and its own key `HMAC SHA 256(backup key, file id)`.
 * **Header** (157 bytes): `OPENRING-ENC` (12), the record (97, version first), the file id (16), SHA 256 of everything
@@ -618,13 +620,16 @@ from API 26), tested byte by byte in `tests/java/BackupCryptTest.java`. **Nothin
 * **Body:** the plain stream in chunks of 1 MB (1 048 576 bytes), each AES-256-GCM under the file key with a 16 byte tag;
   all chunks but the last are full, the last holds 0 to 1 MB (an empty input gives one empty last chunk). Nonce: the
   first 4 bytes of the file id, then the chunk number (8 bytes, big endian); under one file key the number only counts up,
-  and another file has another key, so a key and nonce pair is never used twice. Authenticated data: the whole header,
+  a writer whose chunk failed to go out seals nothing more, and another file has another key, so a key and nonce pair
+  is never used twice. Authenticated data: the whole header,
   the chunk number and a last flag, so a changed header, swapped, dropped or appended chunks and a file cut at a chunk
   edge are all caught. A file is `157 + plain length + 16 per chunk` bytes.
 * **Streams:** `encrypt(out, key, sealed)` writes the header at once and a chunk as soon as the next byte follows it, the
-  last chunk on `finish` or `close` (it refuses a key that does not belong to the record). `decrypt(in, password)` checks
+  last chunk only on `finish`, the explicit commit (it refuses a key that does not belong to the record). `close`
+  without `finish` (a producer that failed inside try with resources) or after a failed write leaves no last chunk, so
+  the file is refused as damaged; after a failed write the writer refuses everything. `decrypt(in, password)` checks
   the header and the password before it returns a stream; `decrypt(in, key)` does the same with the backup key (for the
-  background read back). The reader releases a chunk only after its tag checked; the whole file is proven only at the
+  background read back). The reader releases a chunk only after its tag checked and refuses every read after a refused chunk; the whole file is proven only at the
   end of the stream, so a caller copies into a temp file and uses it only then. At most about 2 MB in memory either way.
 * **Refusals** (`Refused.reason`, each with a plain sentence in `text`): not an encrypted backup (no magic, also a plain
   zip), unsupported (a newer format version), wrong password, wrong key (another backup key), damaged or incomplete

@@ -77,6 +77,7 @@ public class BackupCryptTest {
         twoFiles();
         rounds();
         streaming();
+        failures();
         large();
         System.out.println("backup crypt: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -92,8 +93,9 @@ public class BackupCryptTest {
 
     static byte[] enc(byte[] plain) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (OutputStream e = BackupCrypt.encrypt(out, KEY, SEALED, RND)) {
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(out, KEY, SEALED, RND)) {
             e.write(plain);
+            e.finish();
         }
         return out.toByteArray();
     }
@@ -160,6 +162,18 @@ public class BackupCryptTest {
         byte[] composed = BackupCrypt.pbkdf2("café au lait".toCharArray(), salt, 1000, 32);
         eq("nfc: two spellings one key", hex(BackupCrypt.pbkdf2("café au lait".toCharArray(), salt, 1000, 32)), hex(composed));
         eq("utf-8 as in RFC 8018", hex(composed), hex(refPbkdf2("café au lait".getBytes(StandardCharsets.UTF_8), salt, 1000, 32)));
+        // characters beyond 8 bits and beyond 16 bits (a surrogate pair) are UTF-8 too, not cut to their low byte
+        String wide = "密码 пароль \ud83d\udd11";
+        eq("utf-8 of wide characters", hex(BackupCrypt.pbkdf2(wide.toCharArray(), salt, 1000, 32)),
+                hex(refPbkdf2(wide.getBytes(StandardCharsets.UTF_8), salt, 1000, 32)));
+        // the empty password: HMAC pads the key with zeros, so it is the key of one zero byte
+        eq("empty password", hex(BackupCrypt.pbkdf2(new char[0], salt, 1000, 32)), hex(refPbkdf2(new byte[1], salt, 1000, 32)));
+        // the same answers as Java's own PBKDF2WithHmacSHA256 for ASCII passwords, also past one block
+        for (int len : new int[]{16, 32, 33, 64, 100}) {
+            javax.crypto.spec.PBEKeySpec spec = new javax.crypto.spec.PBEKeySpec(PW, salt, 2000, len * 8);
+            byte[] want = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            eq("as the provider, " + len + " bytes", hex(BackupCrypt.pbkdf2(PW, salt, 2000, len)), hex(want));
+        }
 
         // McGrew and Viega, The Galois/Counter Mode of Operation, test cases 13 to 16 (AES-256)
         byte[] z = new byte[32], iv0 = new byte[12];
@@ -230,7 +244,7 @@ public class BackupCryptTest {
         // written one byte at a time and in odd pieces gives the same plain text
         byte[] p = plain(MB + 3, 9);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (OutputStream e = BackupCrypt.encrypt(out, KEY, SEALED, RND)) {
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(out, KEY, SEALED, RND)) {
             int at = 0;
             for (int step = 1; at < p.length; step = step * 3 % 70001 + 1) {
                 int n = Math.min(step, p.length - at);
@@ -238,6 +252,7 @@ public class BackupCryptTest {
                 else e.write(p, at, n);
                 at += n;
             }
+            e.finish();
         }
         check("pieces round trip", Arrays.equals(dec(out.toByteArray(), PW), p));
         // read one byte at a time
@@ -312,8 +327,9 @@ public class BackupCryptTest {
         Sealed other = BackupCrypt.seal("a new password".toCharArray(), KEY, FAST, RND);
         byte[] oldFile = enc(plain(100, 1));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (OutputStream e = BackupCrypt.encrypt(out, KEY, other, RND)) {
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(out, KEY, other, RND)) {
             e.write(plain(100, 1));
+            e.finish();
         }
         check("new password opens the new file", Arrays.equals(dec(out.toByteArray(), "a new password".toCharArray()), plain(100, 1)));
         eq("old password does not open the new file", refusal(out.toByteArray()), BackupCrypt.WRONG_PASSWORD);
@@ -339,6 +355,10 @@ public class BackupCryptTest {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    static void putInt(byte[] b, int at, int v) {
+        for (int i = 0; i < 4; i++) b[at + i] = (byte) (v >>> (24 - 8 * i));
     }
 
     static byte[] withByte(byte[] b, int at, int v) {
@@ -388,6 +408,18 @@ public class BackupCryptTest {
         big[13] = (byte) 0x7f;
         resum(big);
         eq("rounds above the maximum", refusal(big), BackupCrypt.DAMAGED);
+        // the bound: 5 000 000 rounds at most (a made up file must not keep a slow phone busy for minutes)
+        eq("max rounds", BackupCrypt.MAX_ROUNDS, 5_000_000);
+        byte[] rec = SEALED.toBytes();
+        byte[] atMax = rec.clone(), aboveMax = rec.clone();
+        putInt(atMax, 1, BackupCrypt.MAX_ROUNDS);
+        putInt(aboveMax, 1, BackupCrypt.MAX_ROUNDS + 1);
+        eq("record with the maximum rounds is read", Sealed.fromBytes(atMax).rounds, BackupCrypt.MAX_ROUNDS);
+        eq("record with one round more is refused", reason(() -> Sealed.fromBytes(aboveMax)), BackupCrypt.DAMAGED);
+        byte[] above = f.clone();
+        putInt(above, 13, BackupCrypt.MAX_ROUNDS + 1);
+        resum(above);
+        eq("header with one round more than the maximum", refusal(above), BackupCrypt.DAMAGED);
         // the stream is refused before any plain byte: decrypt throws before it returns a stream
         eq("wrong password before the stream", reason(() -> BackupCrypt.decrypt(new ByteArrayInputStream(f), "x".toCharArray())),
                 BackupCrypt.WRONG_PASSWORD);
@@ -441,6 +473,23 @@ public class BackupCryptTest {
             thrown = x.reason == BackupCrypt.DAMAGED;
         }
         check("cut second chunk gives no byte", thrown);
+        // after a refused chunk every later read is refused too, without reading on in the file
+        byte[] flipped = withByte(big, H + FULL + 5, big[H + FULL + 5] ^ 1);
+        ByteArrayInputStream under = new ByteArrayInputStream(flipped);
+        InputStream r2 = BackupCrypt.decrypt(under, PW);
+        got = 0;
+        for (int n; got < MB && (n = r2.read(first, got, MB - got)) > 0; ) got += n;
+        int refusals = 0;
+        for (int i = 0; i < 3; i++) {
+            int left = under.available();
+            try {
+                r2.read(first, 0, 10);
+            } catch (Refused x) {
+                if (x.reason == BackupCrypt.DAMAGED && (i == 0 || under.available() == left)) refusals++;
+            }
+        }
+        eq("refused chunk: later reads keep refusing and read no further", refusals, 3);
+        eq("refused chunk: read of one byte refused too", reason(r2::read), BackupCrypt.DAMAGED);
     }
 
     // ------------------------------------------------------------------ flipped bytes
@@ -516,6 +565,8 @@ public class BackupCryptTest {
         BackupCrypt.Writer wa = BackupCrypt.encrypt(a, KEY, SEALED, RND), wb = BackupCrypt.encrypt(b, KEY, SEALED, RND);
         wa.write(p);
         wb.write(p);
+        wa.finish();
+        wb.finish();
         wa.close();
         wb.close();
         byte[] fa = a.toByteArray(), fb = b.toByteArray();
@@ -536,8 +587,9 @@ public class BackupCryptTest {
         int ok = 0;
         for (int i = 0; i < 20; i++) {
             ByteArrayOutputStream o = new ByteArrayOutputStream();
-            try (OutputStream e = BackupCrypt.encrypt(o, KEY, stored, RND)) {
+            try (BackupCrypt.Writer e = BackupCrypt.encrypt(o, KEY, stored, RND)) {
                 e.write(plain(i * 37, i));
+                e.finish();
             }
             if (Arrays.equals(dec(o.toByteArray(), PW), plain(i * 37, i))) ok++;
         }
@@ -564,8 +616,9 @@ public class BackupCryptTest {
         Sealed s = BackupCrypt.seal(PW, KEY, 1500, RND);
         eq("rounds kept", s.rounds, 1500);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
-        try (OutputStream e = BackupCrypt.encrypt(o, KEY, s, RND)) {
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(o, KEY, s, RND)) {
             e.write(plain(10, 1));
+            e.finish();
         }
         byte[] f = o.toByteArray();
         eq("rounds in the header", ((f[13] & 0xff) << 24) | ((f[14] & 0xff) << 16) | ((f[15] & 0xff) << 8) | (f[16] & 0xff), 1500);
@@ -582,8 +635,9 @@ public class BackupCryptTest {
         eq("default rounds", d.rounds, 600_000);
         eq("default rounds constant", BackupCrypt.DEFAULT_ROUNDS, 600_000);
         ByteArrayOutputStream od = new ByteArrayOutputStream();
-        try (OutputStream e = BackupCrypt.encrypt(od, KEY, d)) {
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(od, KEY, d)) {
             e.write(plain(10, 2));
+            e.finish();
         }
         check("default rounds round trip", Arrays.equals(dec(od.toByteArray(), PW), plain(10, 2)));
         check("default rounds take time (" + ms + " ms)", ms >= 20);
@@ -625,8 +679,11 @@ public class BackupCryptTest {
         eq("full chunk held until more comes", c.n, (long) H);
         w.write(0);
         eq("first chunk out", c.n, (long) H + FULL);
+        w.finish();
+        eq("last chunk on finish", c.n, (long) H + FULL + 1 + 16);
+        check("finish leaves the stream under it open", !c.closed);
         w.close();
-        eq("last chunk on close", c.n, (long) H + FULL + 1 + 16);
+        eq("close after finish writes nothing more", c.n, (long) H + FULL + 1 + 16);
         check("close closes the stream under it", c.closed);
         // flush passes through; available is what is left of the checked chunk
         CountingOut c2 = new CountingOut();
@@ -670,6 +727,134 @@ public class BackupCryptTest {
         eq("seal with too many rounds", reason(() -> BackupCrypt.seal(PW, KEY, BackupCrypt.MAX_ROUNDS + 1, RND)), -1);
         eq("write past the array", reason(() -> BackupCrypt.encrypt(new ByteArrayOutputStream(), KEY, SEALED, RND).write(new byte[2], 1, 2)), -1);
         eq("read past the array", reason(() -> BackupCrypt.decrypt(new ByteArrayInputStream(enc(plain(5, 1))), PW).read(new byte[2], 1, 2)), -1);
+    }
+
+    // ------------------------------------------------------------------ failures while writing
+
+    /** A stream that records each write call's bytes and throws on the given call (1 is the header). */
+    static final class FailingOut extends OutputStream {
+        final int failOn;
+        final java.util.List<byte[]> writes = new java.util.ArrayList<>();
+        final ByteArrayOutputStream kept = new ByteArrayOutputStream();
+        boolean closed;
+
+        FailingOut(int failOn) {
+            this.failOn = failOn;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            write(new byte[]{(byte) b}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            writes.add(Arrays.copyOfRange(b, off, off + len));
+            if (writes.size() == failOn) {
+                kept.write(b, off, len / 2);  // half of it reached the file, then the disk was full
+                throw new IOException("disk full");
+            }
+            kept.write(b, off, len);
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    static void failures() throws Exception {
+        // a producer that fails inside try with resources: close without finish leaves no last chunk
+        for (int n : new int[]{0, 100, MB, MB + 100, 2 * MB + 5}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            boolean thrown = false;
+            try (BackupCrypt.Writer e = BackupCrypt.encrypt(out, KEY, SEALED, RND)) {
+                e.write(plain(n, n));
+                throw new IOException("the zip could not be read");
+            } catch (IOException x) {
+                thrown = true;
+            }
+            check("producer failed " + n, thrown);
+            byte[] f = out.toByteArray();
+            int fullChunks = n / MB - (n % MB == 0 && n > 0 ? 1 : 0);
+            eq("producer failed " + n + ": only the full chunks before it were written", (long) f.length, (long) H + (long) fullChunks * FULL);
+            eq("producer failed " + n + ": the file is refused", refusal(f), BackupCrypt.DAMAGED);
+            // also with the backup key (the background read back)
+            eq("producer failed " + n + ": refused with the key", reason(() -> {
+                InputStream r = BackupCrypt.decrypt(new ByteArrayInputStream(f), KEY);
+                byte[] b = new byte[65536];
+                while (r.read(b) != -1) { }
+            }), BackupCrypt.DAMAGED);
+        }
+        // close without finish: the writer takes nothing more
+        BackupCrypt.Writer closed = BackupCrypt.encrypt(new ByteArrayOutputStream(), KEY, SEALED, RND);
+        closed.write(1);
+        closed.close();
+        eq("write after close without finish", reason(() -> closed.write(2)), -1);
+        eq("finish after close without finish", reason(closed::finish), -1);
+        // the sink fails on the last chunk (write 2: header, then the only chunk)
+        FailingOut sink = new FailingOut(2);
+        boolean thrown = false;
+        try (BackupCrypt.Writer e = BackupCrypt.encrypt(sink, KEY, SEALED, RND)) {
+            e.write(plain(500, 3));
+            e.finish();
+        } catch (IOException x) {
+            thrown = true;
+        }
+        check("sink failed on the last chunk: finish throws", thrown);
+        eq("sink failed on the last chunk: nothing written after the failure", sink.writes.size(), 2);
+        check("sink failed on the last chunk: closed", sink.closed);
+        eq("sink failed on the last chunk: the file is refused", refusal(sink.kept.toByteArray()), BackupCrypt.DAMAGED);
+        // the sink fails on a middle chunk; the caller ignores it and calls finish and close anyway
+        FailingOut sink2 = new FailingOut(3);
+        BackupCrypt.Writer w = BackupCrypt.encrypt(sink2, KEY, SEALED, RND);
+        byte[] p = plain(3 * MB, 4);
+        int failedWrites = 0;
+        for (int at = 0; at < p.length; at += MB / 4) {
+            try {
+                w.write(p, at, MB / 4);
+            } catch (IOException x) {
+                failedWrites++;
+            }
+        }
+        eq("sink failed on a middle chunk: finish refused", reason(w::finish), -1);
+        w.close();
+        check("sink failed on a middle chunk: every write after it refused", failedWrites == 12 - 2 * 4);
+        eq("sink failed on a middle chunk: no chunk sealed after the failure", sink2.writes.size(), 3);
+        eq("sink failed on a middle chunk: the file is refused", refusal(sink2.kept.toByteArray()), BackupCrypt.DAMAGED);
+        // no key and nonce pair sealed twice: every chunk written in both runs has its own nonce, so its own number;
+        // decrypt each written chunk with its number's nonce and check none repeats
+        java.util.Set<Long> numbers = new java.util.HashSet<>();
+        byte[] id = Arrays.copyOfRange(sink2.writes.get(0), 109, 125);
+        byte[] fileKey = BackupCrypt.fileKey(KEY, id);
+        int sealedOk = 0;
+        for (int i = 1; i < sink2.writes.size(); i++) {
+            byte[] c = sink2.writes.get(i);
+            for (long n = 0; n < 4; n++) {
+                if (opens(fileKey, id, sink2.writes.get(0), n, false, c) || opens(fileKey, id, sink2.writes.get(0), n, true, c)) {
+                    if (numbers.add(n)) sealedOk++;
+                    else sealedOk = -100;
+                }
+            }
+        }
+        eq("each chunk number sealed once", sealedOk, 2);
+    }
+
+    /** Whether a written chunk opens as chunk n with that last flag. */
+    static boolean opens(byte[] key, byte[] id, byte[] header, long n, boolean last, byte[] chunk) {
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, BackupCrypt.nonce(id, n)));
+            c.updateAAD(header);
+            byte[] aad = new byte[9];
+            for (int i = 0; i < 8; i++) aad[i] = (byte) (n >>> (56 - 8 * i));
+            aad[8] = (byte) (last ? 1 : 0);
+            c.updateAAD(aad);
+            c.doFinal(chunk);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static final class CountingOut extends OutputStream {
@@ -727,13 +912,14 @@ public class BackupCryptTest {
         try {
             long t0 = System.nanoTime();
             MessageDigest before = MessageDigest.getInstance("SHA-256");
-            try (OutputStream e = BackupCrypt.encrypt(new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp)), KEY, SEALED, RND);
+            try (BackupCrypt.Writer e = BackupCrypt.encrypt(new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp)), KEY, SEALED, RND);
                  InputStream s = new Source(size)) {
                 byte[] b = new byte[100_000];
                 for (int n; (n = s.read(b)) != -1; ) {
                     before.update(b, 0, n);
                     e.write(b, 0, n);
                 }
+                e.finish();
             }
             long chunks = (size + MB - 1) / MB;
             eq("64 MB file size", tmp.length(), H + size + 16 * chunks);
