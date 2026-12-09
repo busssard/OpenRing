@@ -1119,8 +1119,8 @@ public final class Analyzer {
             return;
         }
 
-        // history: previous 60 days of day summaries and 90 days of main nights
-        List<JSONObject> prevDays = past.days(day.minusDays(60), day.minusDays(1));
+        // history: previous 60 days of day summaries (History.DAYS_BACK, what its cache keeps) and 90 days of main nights
+        List<JSONObject> prevDays = past.days(day.minusDays(History.DAYS_BACK), day.minusDays(1));
         List<JSONObject> prevNights = past.nights(day.minusDays(90), day.minusDays(1), true);
 
         JSONObject out = new JSONObject();
@@ -1143,26 +1143,21 @@ public final class Analyzer {
             tempDev = b.tempDev;
         }
         // sleep balance and debt from total sleep per day
-        double[] asleep14 = new double[14];
-        int[] actual = new int[14], need = new int[14];
         Map<String, Double> asleepByDay = new HashMap<String, Double>();
-        for (JSONObject o : past.nights(day.minusDays(104), day, false)) {
+        for (JSONObject o : past.nights(day.minusDays(History.NIGHTS_BACK), day, false)) {
             String dd = o.optString("day");
             Double prev = asleepByDay.get(dd);
             asleepByDay.put(dd, (prev == null ? 0 : prev) + o.optDouble("asleep_min", 0) * 60);
         }
-        for (int i = 0; i < 14; i++) {
-            LocalDate di = day.minusDays(i);
-            Double a = asleepByDay.get(di.toString());
-            actual[i] = a == null ? 0 : (int) Math.round(a);
-            asleep14[i] = a == null ? Double.NaN : a;
-            double[] prior = new double[90];
-            for (int k = 0; k < 90; k++) {
-                Double v = asleepByDay.get(di.minusDays(k + 1).toString());
-                prior[k] = v == null ? Double.NaN : v;
-            }
-            need[i] = Wellness.sleepNeedS(prior);
+        // each day looked up once (not 14 times 90), then Wellness.balance takes the windows from the array
+        double[] asleepBack = new double[Wellness.BALANCE_BACK];
+        for (int j = 0; j < asleepBack.length; j++) {
+            Double a = asleepByDay.get(day.minusDays(j).toString());
+            asleepBack[j] = a == null ? Double.NaN : a;
         }
+        Wellness.Balance balance = Wellness.balance(asleepBack);
+        double[] asleep14 = balance.asleep;
+        int[] actual = balance.actual, need = balance.need;
         double avgAsleep = Stats.mean(asleep14);
         if (!Double.isNaN(avgAsleep) && Stats.countFinite(asleep14) >= 3) ri.sleepBalance = avgAsleep / need[0];
         double[] debt = Wellness.sleepDebt(actual, need);
@@ -1319,8 +1314,8 @@ public final class Analyzer {
     static final class History {
         static final String[] NIGHT_FIELDS = {"day", "start", "end", "asleep_min", "lowest_hr", "avg_hrv", "temp", "breath"};
         static final String[] DAY_FIELDS = {"date", "target_kcal", "active_kcal", "covered_min", "medium_min", "high_min", "training_kcal"};
-        /** How far back a day looks: every night of 104 days (sleep balance), day summaries of 60 days. */
-        static final int NIGHTS_BACK = 104, DAYS_BACK = 60;
+        /** How far back a day looks: every night of 104 days (sleep balance, {@code Wellness.BALANCE_BACK}), day summaries of 60 days. */
+        static final int NIGHTS_BACK = Wellness.BALANCE_BACK, DAYS_BACK = 60;
         /** Tests only (issue #228): the copies throw when a field outside their list is read. Off in the app. */
         static volatile boolean strict;
         private static final JSONObject NONE = new JSONObject();

@@ -1,6 +1,7 @@
 import app.openring.core.analysis.Baselines;
 import app.openring.core.analysis.Scores;
 import app.openring.core.analysis.Stats;
+import app.openring.core.analysis.Wellness;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,7 +11,8 @@ import java.util.Random;
  * The readiness baselines in {@code core/analysis/Baselines} (issue #292, phase 1.5): bit for bit what the inline code of
  * {@code data/Analyzer} gave before the move (a verbatim copy of it is below, {@link #old}), on 2000 seeded made up histories
  * with missing values, fewer than 3 nights, exactly 3, 14 and 90 and more, and nights without a value tonight; the windows and
- * the minimum of 3 at their edges; and {@link Baselines#usual}, the usual value phase 2 compares each night with. Made up
+ * the minimum of 3 at their edges; and {@link Baselines#usual}, the usual value phase 2 compares each night with. Also the sleep
+ * balance and debt inputs of {@code Wellness.balance} against the two loops it replaced ({@link #balance}). Made up
  * numbers only. Run with tests/run_tests.sh.
  */
 public class BaselinesTest {
@@ -299,10 +301,165 @@ public class BaselinesTest {
         return out;
     }
 
+
+    // ---------------------------------------------------------------- sleep balance and debt (Wellness.balance)
+
+    /** Verbatim the loop {@code data/Analyzer.analyzeDay} ran before {@code Wellness.balance}: {asleep14, actual, need} by day string. */
+    static Object[] oldAnalyzer(java.util.Map<String, Double> asleepByDay, java.time.LocalDate day) {
+        double[] asleep14 = new double[14];
+        int[] actual = new int[14], need = new int[14];
+        for (int i = 0; i < 14; i++) {
+            java.time.LocalDate di = day.minusDays(i);
+            Double a = asleepByDay.get(di.toString());
+            actual[i] = a == null ? 0 : (int) Math.round(a);
+            asleep14[i] = a == null ? Double.NaN : a;
+            double[] prior = new double[90];
+            for (int k = 0; k < 90; k++) {
+                Double v = asleepByDay.get(di.minusDays(k + 1).toString());
+                prior[k] = v == null ? Double.NaN : v;
+            }
+            need[i] = Wellness.sleepNeedS(prior);
+        }
+        return new Object[] {asleep14, actual, need};
+    }
+
+    /** What {@code data/Analyzer.analyzeDay} runs now (the same lines). */
+    static Object[] nowAnalyzer(java.util.Map<String, Double> asleepByDay, java.time.LocalDate day) {
+        double[] asleepBack = new double[Wellness.BALANCE_BACK];
+        for (int j = 0; j < asleepBack.length; j++) {
+            Double a = asleepByDay.get(day.minusDays(j).toString());
+            asleepBack[j] = a == null ? Double.NaN : a;
+        }
+        Wellness.Balance b = Wellness.balance(asleepBack);
+        return new Object[] {b.asleep, b.actual, b.need};
+    }
+
+    /** Verbatim the loop {@code core/DeviceHistory.debt} ran before, on whole minutes asleep per day (null for no night). */
+    static double[] oldDevice(java.util.Map<java.time.LocalDate, Integer> minutes, java.time.LocalDate day) {
+        int[] actual = new int[14], need = new int[14];
+        for (int i = 0; i < 14; i++) {
+            java.time.LocalDate di = day.minusDays(i);
+            Integer r = minutes.get(di);
+            actual[i] = r == null ? 0 : r * 60;
+            double[] prior = new double[90];
+            for (int k = 0; k < 90; k++) {
+                Integer p = minutes.get(di.minusDays(k + 1));
+                prior[k] = p == null ? Double.NaN : p * 60.0;
+            }
+            need[i] = Wellness.sleepNeedS(prior);
+        }
+        double[] d = Wellness.sleepDebt(actual, need);
+        return new double[] {d[0] / 60, d[1], need[0] / 3600.0};
+    }
+
+    /** What {@code core/DeviceHistory.debt} runs now (the same lines). */
+    static double[] nowDevice(java.util.Map<java.time.LocalDate, Integer> minutes, java.time.LocalDate day) {
+        double[] asleepBack = new double[Wellness.BALANCE_BACK];
+        for (int j = 0; j < asleepBack.length; j++) {
+            Integer r = minutes.get(day.minusDays(j));
+            asleepBack[j] = r == null ? Double.NaN : r * 60.0;
+        }
+        Wellness.Balance b = Wellness.balance(asleepBack);
+        double[] d = Wellness.sleepDebt(b.actual, b.need);
+        return new double[] {d[0] / 60, d[1], b.need[0] / 3600.0};
+    }
+
+    static boolean same(double[] a, double[] b) {
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+        return true;
+    }
+
+    /** The day's balance, debt and need as the analysis stores them, from {asleep14, actual, need}. */
+    static double[] stored(Object[] o) {
+        double[] asleep14 = (double[]) o[0];
+        int[] actual = (int[]) o[1], need = (int[]) o[2];
+        double avg = Stats.mean(asleep14);
+        double balance = !Double.isNaN(avg) && Stats.countFinite(asleep14) >= 3 ? avg / need[0] : Double.NaN;
+        double[] debt = Wellness.sleepDebt(actual, need);
+        return new double[] {balance, debt[0] / 60, debt[1], need[0] / 3600.0};
+    }
+
+    /**
+     * Wellness.balance against the two loops it replaced, on 2000 seeded made up histories of up to 200 days: gaps, nights of 0
+     * minutes, several nights on one day, a NaN sum (a stored night without a number), histories shorter than the 104 days, sleep
+     * from 3 to 11 hours. Every value bit for bit, for every day of each history.
+     */
+    static void balance() {
+        check("the windows: 14 days, a need from the 90 before each, 104 days read", Wellness.BALANCE_DAYS == 14 && Wellness.NEED_DAYS == 90
+                && Wellness.BALANCE_BACK == 104, Wellness.BALANCE_DAYS + " " + Wellness.NEED_DAYS + " " + Wellness.BALANCE_BACK);
+        boolean thrown = false;
+        try {
+            Wellness.balance(new double[103]);
+        } catch (IllegalArgumentException e) {
+            thrown = true;
+        }
+        check("balance refuses fewer than 104 days instead of reading past the end", thrown, null);
+        Random r = new Random(1104);
+        int runs = 2000, days = 0, sameA = 0, sameD = 0, withDebt = 0, withNeed = 0, eight = 0, withNan = 0;
+        String firstA = null, firstD = null;
+        java.time.LocalDate start = java.time.LocalDate.of(2024, 2, 20);
+        for (int k = 0; k < runs; k++) {
+            int size = 1 + r.nextInt(200);
+            double missing = k % 4 == 0 ? 0.8 : k % 4 == 1 ? 0.3 : k % 4 == 2 ? 0.05 : 0;
+            double mean = (5 + r.nextDouble() * 4) * 3600;
+            java.util.Map<String, Double> byDay = new java.util.HashMap<String, Double>();
+            java.util.Map<java.time.LocalDate, Integer> minutes = new java.util.HashMap<java.time.LocalDate, Integer>();
+            for (int i = 0; i < size; i++) {
+                if (r.nextDouble() < missing) continue;
+                java.time.LocalDate d = start.plusDays(i);
+                int m = r.nextInt(50) == 0 ? 0 : (int) Math.max(180, Math.min(660, (mean + r.nextGaussian() * 3600) / 60));
+                minutes.put(d, m);
+                double s = m * 60 + r.nextDouble() * 59;
+                if (r.nextInt(10) == 0) s += 1800 + r.nextInt(3600);      // a nap or a second night on the same day
+                if (r.nextInt(300) == 0) { s = Double.NaN; withNan++; }   // a night stored without its number
+                byDay.put(d.toString(), s);
+            }
+            for (int i = 0; i < size + 3; i++) {
+                java.time.LocalDate day = start.plusDays(i);
+                days++;
+                Object[] a = oldAnalyzer(byDay, day), b = nowAnalyzer(byDay, day);
+                boolean ok = same((double[]) a[0], (double[]) b[0]) && java.util.Arrays.equals((int[]) a[1], (int[]) b[1])
+                        && java.util.Arrays.equals((int[]) a[2], (int[]) b[2]) && same(stored(a), stored(b));
+                if (ok) sameA++;
+                else if (firstA == null) firstA = "history " + k + " day " + i;
+                double[] x = oldDevice(minutes, day), y = nowDevice(minutes, day);
+                if (same(x, y)) sameD++;
+                else if (firstD == null) firstD = "history " + k + " day " + i + ": " + java.util.Arrays.toString(x) + " against " + java.util.Arrays.toString(y);
+                if (x[0] > 0) withDebt++;
+                if (((int[]) a[2])[0] == 8 * 3600) eight++;
+                else withNeed++;
+            }
+        }
+        System.out.println("  balance: " + runs + " histories, " + days + " days, " + withDebt + " with a debt, " + withNeed + " with an own need, "
+                + eight + " at the 8 hours of too few nights, " + withNan + " nights without a number");
+        check("2000 made up histories: the analysis' balance, debt and need bit for bit as its old loop, every day", sameA == days, firstA);
+        check("2000 made up histories: the device history's debt bit for bit as its old loop, every day", sameD == days, firstD);
+        check("the histories cover every case (a debt, none, an own need, the 8 hours, a night without a number)",
+                withDebt > 1000 && withDebt < days && withNeed > 1000 && eight > 1000 && withNan > 10, null);
+        // the cost: the old analysis loop looks up 14 times 91 day strings, the new one 104
+        java.util.Map<String, Double> year3 = new java.util.HashMap<String, Double>();
+        for (int i = 0; i < 1200; i++) year3.put(start.plusDays(i).toString(), 7.2 * 3600 + (i % 13) * 300);
+        long[] best = {Long.MAX_VALUE, Long.MAX_VALUE};
+        for (int round = 0; round < 3; round++) {
+            for (int w = 0; w < 2; w++) {
+                long t0 = System.nanoTime();
+                for (int i = 104; i < 104 + 1095; i++) {
+                    if (w == 0) oldAnalyzer(year3, start.plusDays(i));
+                    else nowAnalyzer(year3, start.plusDays(i));
+                }
+                best[w] = Math.min(best[w], System.nanoTime() - t0);
+            }
+        }
+        System.out.println("  balance: 3 years of days, old loop " + best[0] / 1000000 + " ms, now " + best[1] / 1000000 + " ms (best of 3)");
+        check("3 years of days: the balance not slower than the old loop", best[1] <= best[0], best[1] / 1000000 + " ms against " + best[0] / 1000000);
+    }
+
     public static void main(String[] args) {
         sameAsBefore();
         windows();
         usual();
+        balance();
         System.out.println("BaselinesTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
