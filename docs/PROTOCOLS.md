@@ -11,7 +11,8 @@ today; this page is for whoever builds the next driver.
   have no license: their code is never copied. UUIDs, message numbers and byte layouts are facts and may be used.
 * A device is only "tested" once someone wore it with Open Ring ([DEVICES.md](DEVICES.md) links the proof).
 * New findings go here (with the source and the date), so the next session does not search again.
-* The Device check in Settings, Diagnostics makes a report that helps fill the gaps for unknown devices.
+* The Device check (Settings, Watch, *Check a ring or watch*, nightly only) makes a report that helps fill the gaps for
+  unknown devices.
 
 **Contents:** rings (from the driver hunt of 19 November 2026, [#418](https://github.com/busssard/OpenRing/issues/418)),
 then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitbit.
@@ -224,5 +225,5 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 5. Ultrahuman Ring Air.
 6. Samsung Galaxy Ring, once its health records are decoded publicly.
 
-Blocked: Amazfit Helio (Zepp server key), Fitbit (account keys). Unknown: everything in 3.8; the Device check report
+Blocked: Amazfit Helio (Zepp server key), Fitbit (account keys). Unknown: everything in 3.8; the Device check report (Settings, Watch, *Check a ring or watch*)
 of an owner is the way in.
