@@ -70,6 +70,7 @@ public class TrendsPipelineTest {
         handNights();
         threeYears();
         periodRingNights();
+        sounds();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -933,6 +934,27 @@ public class TrendsPipelineTest {
                 }
             }
         });
+        // sleep sounds (issue #380, phase 2): a night listened every other night, 20 marks each (a snoring stretch, talking, coughs)
+        final LocalDate soundFrom = first;
+        final LocalDate soundTo = today;
+        final ZoneId sz = z;
+        db.inTransaction(new Runnable() {
+            @Override
+            public void run() {
+                int k = 0;
+                for (LocalDate d = soundFrom; d.isBefore(soundTo); d = d.plusDays(2), k++) {
+                    double st = d.minusDays(1).atTime(23, 0).atZone(sz).toEpochSecond();
+                    db.getWritableDatabase().execSQL("INSERT INTO sound_nights(start, stop, floor, clips, ended) VALUES (?, ?, -60, 20, 'time')",
+                            new Object[] {st, st + 8 * 3600});
+                    for (int j = 0; j < 20; j++) {
+                        String kind = j == 0 ? "snore" : j % 3 == 0 ? "cough" : "talk";
+                        double a = st + 1800 + j * 1200;
+                        db.getWritableDatabase().execSQL("INSERT INTO sound_clips(start, stop, kind, peak, file, kept, gone) VALUES (?, ?, ?, -30, ?, 0, ?)",
+                                new Object[] {a, a + (j == 0 ? 600 + (k % 7) * 60 : 4), kind, "s" + (long) (a * 1000) + ".m4a", j % 2});
+                    }
+                }
+            }
+        });
         // a first read warms the code up as a phone that opened the app has it; the second is timed
         TrendDays.read(db, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z);
         TrendDays.logs(db, today, true, new int[1]);
@@ -943,6 +965,12 @@ public class TrendsPipelineTest {
         int periods = 0;
         for (int m = 0; m < Trends.COUNT; m++) {
             for (int p = 0; p < 3; p++) periods += Trends.of(td, m, p, today).buckets.size();
+            Trends.compare(td, m, today, Locale.US);
+        }
+        // sleep sounds (issue #380, phase 2): both measures in every period, and this month against the last
+        int soundPeriods = 0;
+        for (int m : new int[] {Trends.SOUNDS, Trends.SNORE}) {
+            for (int p = 0; p < 3; p++) soundPeriods += Trends.of(td, m, p, today).buckets.size();
             Trends.compare(td, m, today, Locale.US);
         }
         // phase 3: every factor in every period, its comparison, and its marks on time asleep
@@ -971,13 +999,14 @@ public class TrendsPipelineTest {
         long t2 = System.nanoTime();
         int[] none = new int[1];
         List<TrendChange.Event> known = TrendDays.events(db, today, z, ShownNights.Devices.RING, none);
-        for (int m = 0; m < Trends.COUNT; m++) {
+        for (int m = 0; m < Trends.MEASURES; m++) {
+            if (!Trends.daily(m)) continue;
             TrendChange.of(td, m, today, Locale.US);
             TrendChange.events(td, m, today, known);
         }
         double changeMs = (System.nanoTime() - t2) / 1e6;
         System.out.printf(Locale.US, "    #374 phase 2, three years: did something change and the events of every measure in %.0f ms%n", changeMs);
-        check("#374 phase 2: three years, every measure's change and events under 1 s", changeMs < 1000, Math.round(changeMs) + " ms");
+        check("#374 phase 2: three years, every measure's change and events under 1 s (the sleep sounds' too)", changeMs < 1000, Math.round(changeMs) + " ms");
         System.out.printf(Locale.US, "    #374 three years (%d days, %d screen sessions): read in %.0f ms, every measure and period grouped in %.0f ms in all%n",
                 td.size(), screen.size(), readMs, allMs);
         int asleep = 0, scr = 0;
@@ -986,7 +1015,16 @@ public class TrendsPipelineTest {
             if (!Double.isNaN(d.v[Trends.SCREEN])) scr++;
         }
         check("#374 three years: every night and every day of screen time read", asleep == 3 * 365 && scr >= 3 * 365, asleep + " " + scr);
-        check("#374 three years of nights and daily tags read and grouped under 1.5 s", allMs < 1500, Math.round(allMs) + " ms");
+        int listened = 0;
+        boolean twenty = true;
+        for (Trends.Day d : td) {
+            if (Double.isNaN(d.v[Trends.SOUNDS])) continue;
+            listened++;
+            twenty &= d.v[Trends.SOUNDS] == 20 && d.v[Trends.SNORE] >= 10 && d.v[Trends.SNORE] <= 16 && d.listened == 480;
+        }
+        check("#380 phase 2, three years: every night listened read, 20 sounds each (half of them deleted), the others gaps", listened == (3 * 365 + 1) / 2
+                && twenty && soundPeriods > 0, listened + " " + soundPeriods);
+        check("#374 three years of nights, daily tags and nights listened read and grouped under 1.5 s", allMs < 1500, Math.round(allMs) + " ms");
         check("#374 three years: " + periods + " periods", periods > 13 * (156 + 36 + 3), periods);
     }
 
@@ -1134,5 +1172,118 @@ public class TrendsPipelineTest {
             if (Double.doubleToLongBits(e.getValue()) != Double.doubleToLongBits(b.get(e.getKey()))) return false;
         }
         return true;
+    }
+
+    /** Every row of the three sound tables and the clip files of {@code folder} (name and size), to show reading changes none. */
+    static String soundRows(Db db, java.io.File folder) {
+        StringBuilder b = new StringBuilder();
+        String[][] tables = {{"sound_nights", "start, stop, floor, clips, ended"}, {"sound_clips", "start, stop, kind, peak, file, kept, gone"},
+            {"sound_gaps", "start, stop, why"}};
+        for (String[] t : tables) {
+            int cols = t[1].split(",").length;
+            android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT " + t[1] + " FROM " + t[0] + " ORDER BY start", null);
+            try {
+                while (c.moveToNext()) {
+                    for (int i = 0; i < cols; i++) b.append(c.isNull(i) ? "null" : c.getString(i)).append(',');
+                    b.append(';');
+                }
+            } finally {
+                c.close();
+            }
+        }
+        java.io.File[] fs = folder.listFiles();
+        if (fs != null) {
+            java.util.Arrays.sort(fs);
+            for (java.io.File f : fs) b.append(f.getName()).append(':').append(f.length()).append(';');
+        }
+        return b.toString();
+    }
+
+    /**
+     * Sleep sounds, phase 2 (issue #380): Trends reads the nights listened. The demo's night on its day (4 sounds with the deleted
+     * one, snoring 14 min, 7 h 38 min listened); on a made up file a night of 30 minutes and a running one are gaps, a quiet night
+     * is 0, a night noted in Tokyo is that Tokyo morning's; "Delete all clips of this night" makes its day a gap; the stamp moves
+     * with a night, a mark, a gap and a closed night; reading changes no row and no clip file.
+     */
+    static void sounds() throws Exception {
+        ZoneId z = ZoneId.systemDefault();
+        LocalDate today = LocalDate.parse("2026-11-18");
+        long now = today.atTime(9, 41).atZone(z).toEpochSecond();
+        Context c = freshDb("trends-sounds-demo");
+        Demo.enter(c, null, today, now);
+        Db db = Db.get(c);
+        java.io.File demoFolder = app.openring.data.Sounds.folder(c, db);
+        String before = soundRows(db, demoFolder);
+        List<Trends.Day> td = TrendDays.read(db, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z);
+        Trends.Day t = day(td, today);
+        System.out.println("    #380 demo night: " + (t == null ? null : t.v[Trends.SOUNDS] + " sounds, " + t.v[Trends.SNORE] + " min snoring, " + t.listened + " min listened"));
+        check("#380 phase 2 demo: last night on today, 4 sounds (the deleted one too), snoring 14 min, 7 h 38 min listened", t != null
+                && t.v[Trends.SOUNDS] == 4 && t.v[Trends.SNORE] == 14 && t.listened == 458 && t.src[Trends.SNORE] == Trends.PHONE, null);
+        int listened = 0;
+        for (Trends.Day x : td) if (!Double.isNaN(x.v[Trends.SOUNDS])) listened++;
+        check("#380 phase 2 demo: only that night, every other day a gap (no 0)", listened == 1 && Trends.listened(td), listened);
+        check("#380 phase 2 demo: Sleep gets Sounds and Snoring", Trends.measures(Trends.G_SLEEP, false, Trends.listened(td)).length == 8, null);
+        Trends.View v = Trends.of(td, Trends.SNORE, Trends.MONTHS, today);
+        String ro = Trends.readout(v, v.indexOf(today), Locale.US);
+        System.out.println("    #380 " + ro);
+        check("#380 phase 2 demo: the readout", ro.equals("November 2026: snoring 14 min a night on average, only 1 night, listened 7h 38m a night on average"), ro);
+        check("#380 phase 2 demo: reading changes no row and no clip file", soundRows(db, demoFolder).equals(before) && before.contains(".wav:"), null);
+        Demo.leave(c);
+
+        // a real file without a ring: a whole night, a short one, a running one, a quiet one, and the next night's marks kept apart
+        Context r = freshDb("trends-sounds");
+        Db rdb = Db.get(r);
+        rdb.noteZone(at(today.minusDays(20), 12, 0, z), z.getId());
+        double n1 = at(today.minusDays(6), 23, 0, z), n2 = at(today.minusDays(4), 23, 0, z), n3 = at(today.minusDays(1), 23, 30, z),
+                n4 = at(today.minusDays(3), 22, 0, z);
+        app.openring.data.Sounds.addNight(rdb, n1, n1 + 8 * 3600, -60.0, 3, "time");
+        app.openring.data.Sounds.addClip(rdb, n1 + 3600, n1 + 3600 + 20 * 60, "snore", -30.0, "s1.m4a");
+        app.openring.data.Sounds.addClip(rdb, n1 + 7200, n1 + 7204, "talk", -32.0, "s2.m4a");
+        app.openring.data.Sounds.addMark(rdb, n1 + 9000, n1 + 9001, "cough", -28.0);
+        app.openring.data.Sounds.addGap(rdb, n1 + 4 * 3600, n1 + 4 * 3600 + 600, "silence");
+        // stopped by hand after 30 minutes, with a mark: no quiet night and no night of 1 sound
+        app.openring.data.Sounds.addNight(rdb, n2, n2 + 1800, -60.0, 0, "hand");
+        app.openring.data.Sounds.addMark(rdb, n2 + 60, n2 + 64, "talk", -30.0);
+        app.openring.data.Sounds.addNight(rdb, n4, n4 + 7 * 3600, -60.0, 0, "time");
+        app.openring.data.Sounds.addNight(rdb, n3, n3 + 3 * 3600, -60.0, 0, null);
+        app.openring.data.Sounds.addMark(rdb, n3 + 600, n3 + 604, "talk", -30.0);
+        String s0 = TrendDays.stamp(rdb);
+        List<Trends.Day> rd = TrendDays.read(rdb, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z);
+        Trends.Day d1 = day(rd, today.minusDays(5)), d2 = day(rd, today.minusDays(3)), d3 = day(rd, today), d4 = day(rd, today.minusDays(2));
+        check("#380 phase 2: Trends starts with the first night listened (no ring)", rd.size() > 0 && rd.get(0).date.equals(today.minusDays(5)), rd.isEmpty() ? null : rd.get(0).date);
+        check("#380 phase 2: a whole night, 3 sounds with the deleted cough, snoring 20 min, 7 h 50 min listened", d1 != null && d1.v[Trends.SOUNDS] == 3
+                && d1.v[Trends.SNORE] == 20 && d1.listened == 470, d1 == null ? null : d1.v[Trends.SOUNDS] + " " + d1.v[Trends.SNORE] + " " + d1.listened);
+        check("#380 phase 2: 30 minutes listened is a gap, not a quiet night", d2 != null && Double.isNaN(d2.v[Trends.SOUNDS]) && Double.isNaN(d2.v[Trends.SNORE]), null);
+        check("#380 phase 2: a night still running is a gap until it stops", d3 != null && Double.isNaN(d3.v[Trends.SOUNDS]), null);
+        check("#380 phase 2: a quiet night listened is 0 and 0", d4 != null && d4.v[Trends.SOUNDS] == 0 && d4.v[Trends.SNORE] == 0 && d4.listened == 420, null);
+        int days = 0;
+        for (Trends.Day x : rd) if (!Double.isNaN(x.v[Trends.SOUNDS])) days++;
+        check("#380 phase 2: only those two days have values", days == 2, days);
+        // the stamp moves with a closed night, a mark, a gap, a removed night
+        app.openring.data.Sounds.addNight(rdb, n3, n3 + 3 * 3600, -60.0, 0, "hand");
+        String s1 = TrendDays.stamp(rdb);
+        check("#380 phase 2: the running night closed by hand counts now (1 sound) and the stamp moved", !s0.equals(s1)
+                && day(TrendDays.read(rdb, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z), today).v[Trends.SOUNDS] == 1, s0 + " / " + s1);
+        app.openring.data.Sounds.addMark(rdb, n4 + 3600, n4 + 3604, "talk", -30.0);
+        String s2 = TrendDays.stamp(rdb);
+        app.openring.data.Sounds.addGap(rdb, n4 + 7200, n4 + 7230, "system");
+        String s3 = TrendDays.stamp(rdb);
+        String before2 = soundRows(rdb, app.openring.data.Sounds.folder(r, rdb));
+        TrendDays.read(rdb, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z);
+        check("#380 phase 2: reading a real file changes no row", soundRows(rdb, app.openring.data.Sounds.folder(r, rdb)).equals(before2), null);
+        app.openring.data.Sounds.deleteNight(rdb, app.openring.data.Sounds.folder(r, rdb), n1);
+        String s4 = TrendDays.stamp(rdb);
+        Trends.Day gone = day(TrendDays.read(rdb, today, now, new TreeSet<String>(), ShownNights.Devices.RING, z), today.minusDays(5));
+        check("#380 phase 2: the stamp moves with a mark, a gap and a deleted night", !s1.equals(s2) && !s2.equals(s3) && !s3.equals(s4), s2 + " / " + s3 + " / " + s4);
+        check("#380 phase 2: Delete all clips of this night makes its day a gap", gone == null || Double.isNaN(gone.v[Trends.SOUNDS]), null);
+        // a night started in Tokyo (noted there) belongs to the Tokyo morning: 11:00 Zurich time is 19:00 in Tokyo, the next day's
+        Context k = freshDb("trends-sounds-tokyo");
+        Db kdb = Db.get(k);
+        double tk = at(today.minusDays(3), 11, 0, ZoneId.of("Europe/Zurich"));
+        kdb.noteZone(tk - 86400, "Asia/Tokyo");
+        app.openring.data.Sounds.addNight(kdb, tk, tk + 8 * 3600, -60.0, 0, "time");
+        java.util.TreeMap<LocalDate, app.openring.core.SoundNights.Total> byDay = app.openring.data.Sounds.perDay(kdb, ZoneId.of("Europe/Zurich"), Double.NEGATIVE_INFINITY);
+        check("#380 phase 2: a night noted in Tokyo is that Tokyo morning's (not the Zurich day's)", byDay.size() == 1 && byDay.firstKey().equals(today.minusDays(2))
+                && app.openring.core.SleepSounds.nightDay(tk, ZoneId.of("Europe/Zurich")).equals(today.minusDays(3)), byDay.keySet());
     }
 }

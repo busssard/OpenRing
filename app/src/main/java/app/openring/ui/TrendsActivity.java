@@ -32,6 +32,8 @@ import app.openring.data.TrendDays;
  * Phase 3: cycle and period length in the Body group (with the period tracker on and 2 periods logged), a group Life with the
  * days of each logged factor, and "Mark days with" under the chart, which draws a factor's periods as marks (None when the page
  * opens; display only, it changes no number and no sentence).
+ * Sleep sounds, phase 2 (issue #380): Sounds and Snoring in the Sleep group once a night listened counts, one value per such
+ * night (a night without listening is a gap, never 0), the minutes listened in the readout.
  */
 public final class TrendsActivity extends Activity {
     /** Extras: the group to open at ({@code Trends.G_SLEEP} and so on), the shown day (yyyy-mm-dd), and for the screen test a measure and period. */
@@ -304,7 +306,7 @@ public final class TrendsActivity extends Activity {
         }
         // phase 3: the Life group only with a logged factor, the cycle measures only with the tracker's cycles
         if (group == Trends.G_LIFE && factors.isEmpty()) group = Trends.G_SLEEP;
-        final int[] measures = Trends.measures(group, cycles != null);
+        final int[] measures = Trends.measures(group, cycles != null, Trends.listened(days));
         if (measure < 0 || !contains(measures, measure)) measure = measures[0];
         if (group == Trends.G_LIFE && (factor == null || !factors.contains(factor))) factor = factors.get(0);
         if (mark != null && !factors.contains(mark)) mark = null;
@@ -392,7 +394,7 @@ public final class TrendsActivity extends Activity {
             banner.addView(Ui.text(this, Explain.TRENDS_DEMO, 12, Ui.TEXT_2, Ui.REGULAR));
             body.addView(banner);
         }
-        final int[] measures = Trends.measures(group, cycles != null);
+        final int[] measures = Trends.measures(group, cycles != null, Trends.listened(days));
         int c = color(group);
         // the Life group (phase 3) only with a logged factor; it is the last chip
         String[] groupNames = factors.isEmpty() ? java.util.Arrays.copyOf(Trends.GROUP_NAMES, Trends.G_LIFE) : Trends.GROUP_NAMES;

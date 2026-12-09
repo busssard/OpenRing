@@ -48,6 +48,7 @@ public class EffectPipelineTest {
         threeYears();
         cacheKey();
         ownTagZone();
+        snoring();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -319,5 +320,100 @@ public class EffectPipelineTest {
         boolean left = true;
         for (FactorEffect.Factor f : LifeEffects.tagFactors(gone, days, hnl)) left &= !f.key.equals(own);
         check("#383 review: a removed own tag gives no factor", left, null);
+    }
+
+    /**
+     * Sleep sounds, phase 2 (issue #380): snoring minutes of the nights listened as a fifth measure, read by LifeEffects. A made up
+     * year and a half of day summaries, Alcohol on about one day in four and a night listened every other night with 10 more minutes
+     * of snoring after Alcohol: snoring clear for Alcohol; every ring measure and row text the same as before any night was listened;
+     * a night listened works it out again (the stamp); reading changes no row; 455 days with 20 marks a night well under a second.
+     */
+    static void snoring() throws Exception {
+        Context c = freshDb("effect-snoring");
+        final Db db = Db.get(c);
+        final ZoneId z = ZoneId.systemDefault();
+        final LocalDate today = LocalDate.parse("2026-11-20");
+        final Random r = new Random(380);
+        db.getWritableDatabase().beginTransaction();
+        try {
+            for (int i = 540; i >= 0; i--) {
+                LocalDate d = today.minusDays(i);
+                db.putDay(d.toString(), "{\"date\":\"" + d + "\",\"rhr\":" + (50 + r.nextInt(6)) + ",\"hrv\":" + (40 + r.nextInt(20)) + ",\"temp\":"
+                        + (35.6 + r.nextInt(40) / 100.0) + ",\"sleep_score\":" + (70 + r.nextInt(20)) + ",\"asleep_min\":" + (380 + r.nextInt(80)) + "}");
+            }
+            db.getWritableDatabase().setTransactionSuccessful();
+        } finally {
+            db.getWritableDatabase().endTransaction();
+        }
+        final java.util.Set<LocalDate> alcohol = new java.util.HashSet<LocalDate>();
+        for (int i = 540; i >= 1; i--) {
+            if (r.nextInt(4) != 0) continue;
+            alcohol.add(today.minusDays(i));
+            LifeLog.set(db, today.minusDays(i).toString(), LifeTags.ALCOHOL, true, 1000);
+        }
+        for (int i = 540; i >= 1; i--) if (r.nextInt(3) == 0) LifeLog.set(db, today.minusDays(i).toString(), LifeTags.MEDITATION, true, 1000);
+        LifeEffects.forget();
+        List<FactorEffect.Result> plain = read(db, today, z, false);
+        String plainText = ringText(plain);
+        // a night listened every other night (23:00 to 07:00), a snoring stretch of about 12 minutes, 10 more after Alcohol, and 19 other marks
+        db.inTransaction(new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 540; i >= 0; i -= 2) {
+                    LocalDate morning = today.minusDays(i);
+                    double st = morning.minusDays(1).atTime(23, 0).atZone(z).toEpochSecond();
+                    db.getWritableDatabase().execSQL("INSERT INTO sound_nights(start, stop, floor, clips, ended) VALUES (?, ?, -60, 20, 'time')", new Object[] {st, st + 8 * 3600});
+                    double snore = Math.max(1, 12 + r.nextGaussian() * 4 + (alcohol.contains(morning.minusDays(1)) ? 10 : 0));
+                    for (int j = 0; j < 20; j++) {
+                        double a = st + 1800 + j * 1300;
+                        db.getWritableDatabase().execSQL("INSERT INTO sound_clips(start, stop, kind, peak, file, kept, gone) VALUES (?, ?, ?, -30, ?, 0, 1)",
+                                new Object[] {a, a + (j == 0 ? snore * 60 : 4), j == 0 ? "snore" : "talk", ""});
+                    }
+                }
+            }
+        });
+        String rows = soundRows(db) + stored(db);
+        long t0 = System.nanoTime();
+        List<FactorEffect.Result> with = read(db, today, z, false);
+        double ms = (System.nanoTime() - t0) / 1e6;
+        System.out.println("    #380 455 days, 20 marks a night listened every other night: " + Math.round(ms) + " ms");
+        FactorEffect.Result alc = find(with, LifeTags.ALCOHOL), med = find(with, LifeTags.MEDITATION);
+        check("#380 phase 2: a night listened works the kept result out again", with != plain, null);
+        FactorEffect.Measure s = alc.m[FactorEffect.SNORE];
+        System.out.println("    " + FactorEffect.detail(alc, FactorEffect.SNORE, Locale.US) + " | " + FactorEffect.detail(med, FactorEffect.SNORE, Locale.US));
+        check("#380 phase 2: snoring clear for Alcohol, about 10 min more, only listened nights", s.clear() && s.diff > 6 && s.diff < 14
+                && s.nWith + s.nWithout <= 183 && s.nWith + s.nWithout > 150, s.diff + " " + s.nWith + " " + s.nWithout);
+        check("#380 phase 2: snoring not clear for Meditation (no effect made up)", !med.m[FactorEffect.SNORE].clear() && med.m[FactorEffect.SNORE].enough(), med.m[FactorEffect.SNORE].diff);
+        check("#380 phase 2: every ring measure, count and text as before any night was listened", ringText(with).equals(plainText), null);
+        check("#380 phase 2: the detail line shows for a listener", FactorEffect.shown(alc, FactorEffect.SNORE) && !FactorEffect.shown(plain.get(0), FactorEffect.SNORE), null);
+        check("#380 phase 2: reading changes no row", (soundRows(db) + stored(db)).equals(rows), null);
+        check("#380 phase 2: well under a second", ms < 1000, ms);
+        // a night that is still running does not count; once closed it does (and the stamp works it out again)
+        // the night before yesterday's morning was not listened (every other night); one still running there
+        double st = today.minusDays(2).atTime(23, 0).atZone(z).toEpochSecond();
+        app.openring.data.Sounds.addNight(db, st, st + 3 * 3600, -60.0, 0, null);
+        List<FactorEffect.Result> running = read(db, today, z, false);
+        check("#380 phase 2: a running night changes no count", find(running, LifeTags.ALCOHOL).m[FactorEffect.SNORE].nWith + find(running, LifeTags.ALCOHOL).m[FactorEffect.SNORE].nWithout
+                == s.nWith + s.nWithout, null);
+    }
+
+    /** Every row of the three sound tables as one text. */
+    static String soundRows(Db db) {
+        return db.count("SELECT COUNT(*) FROM sound_nights") + "," + db.count("SELECT COUNT(*) FROM sound_clips") + "," + db.count("SELECT COUNT(*) FROM sound_gaps")
+                + "," + db.count("SELECT COALESCE(SUM(stop), 0) FROM sound_clips") + "," + db.count("SELECT COUNT(*) FROM sound_clips WHERE gone = 1") + ";";
+    }
+
+    /** What every row shows of the four ring measures (status, headline, details, counts), to compare. */
+    static String ringText(List<FactorEffect.Result> l) {
+        StringBuilder b = new StringBuilder();
+        for (FactorEffect.Result x : l) {
+            b.append(x.factor.key).append(x.state).append(x.nWith).append('/').append(x.nWithout).append('|').append(FactorEffect.status(x, Locale.US)).append('|')
+                    .append(FactorEffect.headline(x, Locale.US));
+            for (int k = 0; k < FactorEffect.RING; k++) {
+                b.append('|').append(FactorEffect.detail(x, k, Locale.US)).append(Double.doubleToLongBits(x.m[k].diff)).append(',').append(Double.doubleToLongBits(x.m[k].lo));
+            }
+            b.append('\n');
+        }
+        return b.toString();
     }
 }

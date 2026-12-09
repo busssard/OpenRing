@@ -72,6 +72,7 @@ public class TrendsTest {
         lifeCounts();
         lifeTexts();
         measuresShown();
+        sounds();
         plain();
         System.out.println("trends: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -835,6 +836,88 @@ public class TrendsTest {
         eq("the Life group's measure", Trends.measures(Trends.G_LIFE, false)[0], Trends.LIFE);
         check("daily measures only below COUNT", Trends.daily(Trends.SCREEN) && !Trends.daily(Trends.CYCLE) && !Trends.daily(Trends.LIFE));
         eq("every measure named", Trends.NAMES.length, Trends.MEASURES);
+    }
+
+    /**
+     * Sleep sounds, phase 2 (issue #380): Sounds and Snoring per night listened. A day without listening is a gap, never 0; a
+     * quiet night listened is 0; the readout names the time listened; the chips only with a night; the measure numbers before
+     * them unchanged; the axis from 0; this month against the last and a step in their own words.
+     */
+    static void sounds() {
+        eq("phase 2: the measure numbers before stay (screens.sh's extras 13 and 14)", Trends.CYCLE * 100 + Trends.PERIOD_DAYS * 10 + Trends.LIFE - 1300 - 140, 15);
+        check("phase 2: after them, daily, from 0", Trends.SOUNDS == 16 && Trends.SNORE == 17 && Trends.MEASURES == 18 && Trends.daily(Trends.SOUNDS)
+                && Trends.daily(Trends.SNORE) && Trends.sound(Trends.SNORE) && !Trends.sound(Trends.LIFE) && Trends.fromZero(Trends.SNORE) && Trends.fromZero(Trends.LIFE)
+                && !Trends.fromZero(Trends.ASLEEP) && Trends.night(Trends.SNORE) && Trends.night(Trends.SOUNDS));
+        eq("phase 2: the chips", Trends.NAMES[Trends.SOUNDS] + ", " + Trends.NAMES[Trends.SNORE], "Sounds, Snoring");
+        // March: listened every other night (odd days), snoring 0 on the 1st (quiet), else the day number; nothing in April; 4 nights in May
+        List<Trends.Day> d = new ArrayList<Trends.Day>();
+        LocalDate today = LocalDate.parse("2026-05-20");
+        for (LocalDate x = LocalDate.parse("2026-03-01"); !x.isAfter(today); x = x.plusDays(1)) {
+            Trends.Day y = new Trends.Day(x);
+            y.set(Trends.ASLEEP, 420, Trends.RING);
+            boolean march = x.getMonthValue() == 3 && x.getDayOfMonth() % 2 == 1, may = x.getMonthValue() == 5 && x.getDayOfMonth() <= 4;
+            if (march || may) {
+                y.set(Trends.SNORE, x.getDayOfMonth() == 1 ? 0 : x.getDayOfMonth(), Trends.PHONE);
+                y.set(Trends.SOUNDS, x.getDayOfMonth() == 1 ? 0 : 3, Trends.PHONE);
+                y.listened = x.getDayOfMonth() == 1 ? 60 : 420;
+            }
+            d.add(y);
+        }
+        check("phase 2: a night listened counts (listened)", Trends.listened(d) && !Trends.listened(new ArrayList<Trends.Day>()));
+        eq("phase 2: Sleep with sounds gets Sounds and Snoring after its six", Arrays.toString(Trends.measures(Trends.G_SLEEP, false, true)),
+                Arrays.toString(new int[] {Trends.ASLEEP, Trends.BEDTIME, Trends.WAKE, Trends.REGULARITY, Trends.WAKE_UPS, Trends.SLEEP_SCORE, Trends.SOUNDS, Trends.SNORE}));
+        eq("phase 2: Sleep without a night listened unchanged", Arrays.toString(Trends.measures(Trends.G_SLEEP, false, false)),
+                Arrays.toString(Trends.measures(Trends.G_SLEEP, false)));
+        eq("phase 2: other groups never get them", Arrays.toString(Trends.measures(Trends.G_BODY, true, true)), Arrays.toString(Trends.measures(Trends.G_BODY, true)));
+        Trends.View v = Trends.of(d, Trends.SNORE, Trends.MONTHS, today);
+        eq("phase 2: March, April (a gap) and May", v.buckets.size(), 3);
+        Trends.Bucket mar = v.buckets.get(0), apr = v.buckets.get(1), may = v.buckets.get(2);
+        // March: 16 nights (1, 3, ..., 31), snoring 0 + 3 + 5 + ... + 31 = 255 minutes
+        check("phase 2: only the nights listened count, a quiet one as 0", mar.n == 16 && Math.abs(mar.value - 255.0 / 16) < 1e-9);
+        check("phase 2: a month without listening is a gap, never 0", apr.n == 0 && Double.isNaN(apr.value));
+        check("phase 2: May's 4 nights hollow (under 7)", may.n == 4 && may.hollow);
+        eq("phase 2: the readout names the time listened", t(Trends.readout(v, 0, L)),
+                "March 2026: snoring 16 min a night on average, middle half 9 min to 24 min, 16 nights, listened 6h 38m a night on average");
+        eq("phase 2: a gap's readout", t(Trends.readout(v, 1, L)), "April 2026: no nights");
+        eq("phase 2: Sounds' readout", t(Trends.readout(Trends.of(d, Trends.SOUNDS, Trends.MONTHS, today), 2, L)),
+                "May 2026: 2.3 sounds a night on average, middle half 2.3 to 3.0, only 4 nights, listened 5h 30m a night on average");
+        check("phase 2: the axis starts at 0 (display only, the values stay)", v.range()[0] == 0 && mar.value > 0);
+        int small = 0;
+        for (double x : v.dayValues) small++;
+        eq("phase 2: a small dot for each night listened, none for the others", small, 20);
+        eq("phase 2: values with their units", Trends.value(Trends.SNORE, 12.4, L) + " / " + Trends.value(Trends.SNORE, 75, L) + " / "
+                + Trends.value(Trends.SOUNDS, 4.2, L), "12 min / 1h 15m / 4.2");
+        eq("phase 2: a night's dot reads the minutes", t(Trends.tip(v, 0, L)), "March 2026\n16 min");
+        // this month against the last, and a step, in their own words
+        eq("phase 2: the snoring sentence, on one side", t(Trends.sentence(Trends.SNORE, 6, 2, 10, "October", L)),
+                "This month you snore 6 min more on average than in October (2 min to 10 min more).");
+        eq("phase 2: the snoring sentence, across zero", t(Trends.sentence(Trends.SNORE, -3, -9, 3, "October", L)),
+                "This month you snore 3 min less on average than in October (could be 9 min less to 3 min more), so about the same.");
+        eq("phase 2: the sounds sentence", t(Trends.sentence(Trends.SOUNDS, 1.2, -0.4, 2.8, "October", L)),
+                "This month you have 1.2 sounds a night more on average than in October (could be 0.4 sounds a night fewer to 2.8 sounds a night more), so about the same.");
+        // compared on made up months: listened every night but Sundays, 10 more minutes in the second
+        List<Trends.Day> two = new ArrayList<Trends.Day>();
+        Random r = new Random(380);
+        LocalDate cmpToday = LocalDate.parse("2026-11-29");
+        for (LocalDate x = LocalDate.parse("2026-10-01"); x.isBefore(cmpToday); x = x.plusDays(1)) {
+            Trends.Day y = new Trends.Day(x);
+            if (x.getDayOfWeek() != java.time.DayOfWeek.SUNDAY) {
+                y.set(Trends.SNORE, Math.max(0, 15 + (x.getMonthValue() == 11 ? 10 : 0) + r.nextGaussian() * 3), Trends.PHONE);
+                y.listened = 420;
+            }
+            two.add(y);
+        }
+        Trends.Compare c = Trends.compare(two, Trends.SNORE, cmpToday, L);
+        check("phase 2: this month against the last finds 10 more minutes: " + t(c.text), c.enough && c.diff > 8 && c.diff < 12 && c.lo > 0
+                && c.text.startsWith("This month you snore 1") && c.text.contains(" min more on average than in October ("));
+        check("phase 2: Sundays (not listened) are not zero: the mean of 15 minutes holds", Math.abs(Trends.of(two, Trends.SNORE, Trends.MONTHS, cmpToday).buckets.get(0).value - 15) < 1.5);
+        TEXTS.add(Trends.explain(Trends.SOUNDS, 0));
+        TEXTS.add(Trends.explain(Trends.SNORE, 0));
+        check("phase 2: the lines say a night without listening is no zero", Trends.explain(Trends.SOUNDS, 0).contains("left out, not zero")
+                && Trends.explain(Trends.SNORE, 0).contains("left out, not zero") && Trends.explain(Trends.SNORE, 0).endsWith("Not a test for sleep apnea."));
+        TEXTS.add(Trends.note(Trends.SNORE, Trends.MONTHS));
+        eq("phase 2: the note under the chart counts nights", Trends.note(Trends.SNORE, Trends.MONTHS),
+                "Dot: the average of each month. Band: the middle half of its nights. Small dots: each night. Hollow: fewer than 7 nights. Touch to read.");
     }
 
     /** Every text: plain, no dashes as punctuation. */

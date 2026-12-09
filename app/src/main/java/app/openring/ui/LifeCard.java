@@ -996,7 +996,8 @@ final class LifeCard {
         body.addView(Ui.text(c, app.openring.core.analysis.FactorEffect.CHART_NOTE, 12, Ui.TEXT_3, Ui.REGULAR));
         body.addView(Ui.gap(c, 8));
         for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) {
-            if (i == r.headline) continue;
+            // snoring (issue #380, phase 2) only for people with a night listened in the 12 months
+            if (i == r.headline || !app.openring.core.analysis.FactorEffect.shown(r, i)) continue;
             body.addView(Ui.text(c, app.openring.core.analysis.FactorEffect.detail(r, i, l), 13, Ui.TEXT_2, Ui.REGULAR));
         }
         String overlap = app.openring.core.analysis.FactorEffect.overlapLine(r);

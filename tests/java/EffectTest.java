@@ -676,7 +676,191 @@ public class EffectTest {
         unreadableOnce();
         demoYear();
         time();
+        snoring();
         System.out.println("EffectTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    // ------------------------------------------------------------------ sleep sounds, phase 2 (issue #380)
+
+    /** {@code nights} with a snoring value on the mornings in {@code listened}: about 12 minutes, {@code effect} more after a day in {@code tagged}. */
+    static List<FactorEffect.Night> withSnoring(List<FactorEffect.Night> nights, Set<LocalDate> listened, Set<LocalDate> tagged, double effect, long seed) {
+        Random r = new Random(seed);
+        List<FactorEffect.Night> out = new ArrayList<FactorEffect.Night>();
+        for (FactorEffect.Night n : nights) {
+            double snore = Math.max(0, 12 + r.nextGaussian() * 4 + (tagged.contains(n.day.minusDays(1)) ? effect : 0));
+            out.add(new FactorEffect.Night(n.day, n.v[0], n.v[1], n.v[2], n.v[3], listened.contains(n.day) ? snore : Double.NaN, n.leftOut));
+        }
+        return out;
+    }
+
+    /** Everything a row shows of the four ring measures, as text, to compare with and without snoring values. */
+    static String ringPart(List<FactorEffect.Result> l) {
+        StringBuilder b = new StringBuilder();
+        for (FactorEffect.Result r : l) {
+            b.append(r.factor.key).append(' ').append(r.state).append(' ').append(r.nWith).append(' ').append(r.nWithout).append(' ').append(r.weeksWith)
+                    .append(' ').append(r.headline).append(' ').append(r.points.size()).append('|').append(FactorEffect.status(r, L)).append('|')
+                    .append(FactorEffect.headline(r, L)).append('|').append(FactorEffect.overlapLine(r));
+            for (int k = 0; k < FactorEffect.RING; k++) {
+                FactorEffect.Measure m = r.m[k];
+                b.append('|').append(m.nWith).append(',').append(m.nWithout).append(',').append(Double.doubleToLongBits(m.diff)).append(',')
+                        .append(Double.doubleToLongBits(m.lo)).append(',').append(Double.doubleToLongBits(m.hi)).append(',').append(FactorEffect.detail(r, k, L));
+            }
+            b.append('\n');
+        }
+        return b.toString();
+    }
+
+    /**
+     * Phase 2 of #380: snoring minutes of the listened nights as a fifth, detail only measure. Found clear with a made up effect,
+     * not without; the minimums counted in listened nights only; nights not listened neither with nor without; the usual from
+     * listened nights only; the four ring measures, the rows, their order and the lines beside readiness exactly as without it;
+     * its texts; 3 years still fast.
+     */
+    static void snoring() {
+        Set<LocalDate> t = random(455, 0.25, 380);
+        List<FactorEffect.Night> base = history(455, t, -0.15, 381);
+        // listened about every other night
+        Set<LocalDate> listened = new HashSet<LocalDate>();
+        Random r = new Random(382);
+        for (FactorEffect.Night n : base) if (r.nextDouble() < 0.5) listened.add(n.day);
+        List<FactorEffect.Night> loud = withSnoring(base, listened, t, 8, 383);
+        FactorEffect.Result a = one(loud, tag("alcohol", t, START));
+        FactorEffect.Measure s = a.m[FactorEffect.SNORE];
+        check("snoring: clear, about 8 minutes more after the factor", s.clear() && s.diff > 5 && s.diff < 11, s.diff + " " + s.lo + " " + s.hi);
+        check("snoring: never the headline (HRV stays it)", a.headline == FactorEffect.HRV, a.headline);
+        check("snoring: only listened nights counted, the others neither with nor without", s.nWith + s.nWithout < a.nWith + a.nWithout
+                && s.nWith + s.nWithout > (a.nWith + a.nWithout) / 3, s.nWith + s.nWithout + " of " + (a.nWith + a.nWithout));
+        String d = FactorEffect.detail(a, FactorEffect.SNORE, L);
+        check("snoring: the clear detail line", d.startsWith("Snoring: ") && d.contains(" min more, between ") && d.endsWith(" more. Clear."), d);
+        FactorEffect.Result none = one(withSnoring(base, listened, t, 0, 384), tag("alcohol", t, START));
+        check("snoring: no effect made up, not clear", !none.m[FactorEffect.SNORE].clear() && none.m[FactorEffect.SNORE].enough(), none.m[FactorEffect.SNORE].diff);
+        String nd = FactorEffect.detail(none, FactorEffect.SNORE, L);
+        check("snoring: the not clear detail line", nd.startsWith("Snoring: ") && nd.endsWith(". Not clear yet."), nd);
+        // the ring measures, the rows and their order exactly as without snoring values (ten factors, one with an effect)
+        List<FactorEffect.Factor> fs = new ArrayList<FactorEffect.Factor>();
+        fs.add(tag("alcohol", t, START));
+        for (int k = 0; k < 9; k++) fs.add(tag("f" + k, random(455, 0.05 + 0.04 * k, 3800 + k), START));
+        List<FactorEffect.Result> plain = FactorEffect.of(base, fs, TODAY), with = FactorEffect.of(loud, fs, TODAY);
+        check("snoring: every ring measure, count, headline, text and the order bit for bit as without it", ringPart(plain).equals(ringPart(with)) && plain.size() == 10,
+                plain.size());
+        List<String> keys = Arrays.asList("alcohol", "f1");
+        LocalDate y = TODAY.minusDays(1);
+        check("snoring: the lines beside readiness the same", FactorEffect.beside(plain, keys, y, true, L).equals(FactorEffect.beside(with, keys, y, true, L)), null);
+        // a night with only a snoring value (no ring measure) adds no night to a row
+        List<FactorEffect.Night> noRing = new ArrayList<FactorEffect.Night>(loud);
+        noRing.add(new FactorEffect.Night(TODAY.plusDays(0).minusDays(500), Double.NaN, Double.NaN, Double.NaN, Double.NaN, 30, false));
+        for (int i = 0; i < noRing.size(); i++) {
+            FactorEffect.Night n = noRing.get(i);
+            if (n.day.equals(TODAY.minusDays(3))) noRing.set(i, new FactorEffect.Night(n.day, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 25, false));
+        }
+        List<FactorEffect.Night> noRingPlain = new ArrayList<FactorEffect.Night>(base);
+        for (int i = 0; i < noRingPlain.size(); i++) {
+            FactorEffect.Night n = noRingPlain.get(i);
+            if (n.day.equals(TODAY.minusDays(3))) noRingPlain.set(i, new FactorEffect.Night(n.day, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false));
+        }
+        check("snoring: a night with snoring but no ring value is no night of the row", one(noRing, fs.get(0)).nWith + one(noRing, fs.get(0)).nWithout
+                == one(noRingPlain, fs.get(0)).nWith + one(noRingPlain, fs.get(0)).nWithout, null);
+        // the minimums in listened nights only: the 90 days before the 365 listened (for the usual), then exactly n with and m without
+        check("snoring: 10 with and 30 without listened, a number", minimum(10, 30).enough(), minimum(10, 30).nWith + " " + minimum(10, 30).nWithout);
+        check("snoring: 9 with, no number", !minimum(9, 30).enough() && minimum(9, 30).nWith == 9, minimum(9, 30).nWith);
+        check("snoring: 29 without, no number", !minimum(10, 29).enough() && minimum(10, 29).nWithout == 29, minimum(10, 29).nWithout);
+        FactorEffect.Result few = minimumResult(9, 30);
+        check("snoring: the row itself still has its number (the ring's nights)", few.state == FactorEffect.NUMBER, few.state);
+        check("snoring: the too few line", FactorEffect.detail(few, FactorEffect.SNORE, L).equals(
+                "Snoring: too few nights listened yet, 9 after it and 30 without with a usual (a number needs 10 and 30)."), FactorEffect.detail(few, FactorEffect.SNORE, L));
+        check("snoring: shown with listened nights, the ring's always", FactorEffect.shown(few, FactorEffect.SNORE) && FactorEffect.shown(few, FactorEffect.HRV), null);
+        FactorEffect.Result never = one(base, tag("alcohol", t, START));
+        check("snoring: no line for someone who never listened", !FactorEffect.shown(never, FactorEffect.SNORE) && FactorEffect.shown(never, FactorEffect.SCORE), null);
+        // one night listened (no usual yet): the line shows, with its counts at 0
+        Set<LocalDate> once = new HashSet<LocalDate>(Arrays.asList(TODAY.minusDays(1)));
+        FactorEffect.Result first = one(withSnoring(base, once, t, 0, 385), tag("alcohol", t, START));
+        check("snoring: one night listened, the line shows (0 and 0 with a usual)", FactorEffect.shown(first, FactorEffect.SNORE)
+                && FactorEffect.detail(first, FactorEffect.SNORE, L).startsWith("Snoring: too few nights listened yet, 0 after it and 0 without with a usual"),
+                FactorEffect.detail(first, FactorEffect.SNORE, L));
+        // the usual: listened nights of the 90 days before, at least 3, never the ring nights without listening
+        List<FactorEffect.Night> u = new ArrayList<FactorEffect.Night>();
+        for (int i = 60; i >= 0; i--) {
+            LocalDate day = TODAY.minusDays(i);
+            double snore = i == 50 ? 10 : i == 40 ? 20 : i == 30 ? 40 : i == 0 ? 25 : i == 20 ? 5 : Double.NaN;
+            u.add(new FactorEffect.Night(day, 50, 52, 35.8, 80, snore, false));
+        }
+        List<FactorEffect.Point> pts = FactorEffect.points(u, TODAY);
+        FactorEffect.Point last = pts.get(pts.size() - 1), at30 = null, at20 = null;
+        for (FactorEffect.Point p : pts) {
+            if (p.tagDay.equals(TODAY.minusDays(31))) at30 = p;
+            if (p.tagDay.equals(TODAY.minusDays(21))) at20 = p;
+        }
+        check("snoring: with 2 listened nights before, no usual yet", at30 != null && Double.isNaN(at30.usual[FactorEffect.SNORE]) && Double.isNaN(at30.diff[FactorEffect.SNORE]), null);
+        check("snoring: with 3, the middle of them (20)", at20 != null && at20.usual[FactorEffect.SNORE] == 20 && at20.diff[FactorEffect.SNORE] == -15,
+                at20 == null ? null : at20.usual[FactorEffect.SNORE]);
+        check("snoring: the usual of the listened nights only (10, 20, 40, 5: 15), though the last 30 ring nights hold only 2", last.usual[FactorEffect.SNORE] == 15
+                && last.diff[FactorEffect.SNORE] == 10 && last.usual[FactorEffect.HRV] == 50, last.usual[FactorEffect.SNORE]);
+        // texts
+        check("snoring: units", FactorEffect.amount(FactorEffect.SNORE, -6.4, L).equals("6 min") && FactorEffect.usual(FactorEffect.SNORE, 8.2, L).equals("8 min")
+                && FactorEffect.value(FactorEffect.SNORE, 14.4, L).equals("14 min") && FactorEffect.axis(FactorEffect.SNORE, 6, L).equals("+6 min")
+                && FactorEffect.axis(FactorEffect.SNORE, -6, L).equals("\u22126 min"), FactorEffect.axis(FactorEffect.SNORE, -6, L));
+        int pi = -1;
+        for (int i = a.points.size() - 1; i >= 0 && pi < 0; i--) if (a.with.get(i) && !Double.isNaN(a.points.get(i).diff[FactorEffect.SNORE])) pi = i;
+        String pt = FactorEffect.pointText(a, pi, FactorEffect.SNORE, TODAY, L);
+        check("snoring: the touch readout", pt.contains(", after a day with Alcohol\nSnoring ") && pt.contains(" min, your usual ") && (pt.endsWith(" min over)")
+                || pt.endsWith(" min under)") || pt.endsWith("(as usual)")), pt);
+        FactorEffect.Factor period = new FactorEffect.Factor(FactorEffect.KEY_PERIOD, FactorEffect.PERIOD_NAME, FactorEffect.PERIOD, t, START, null);
+        String pd = FactorEffect.detail(minimumResult(9, 30, period), FactorEffect.SNORE, L);
+        check("snoring: the cycle factors' wording", pd.startsWith("Snoring: too few nights listened yet, 9 on period days and 30 without with a usual"), pd);
+        boolean dashes = false;
+        for (String x : new String[] {d, nd, pt, pd, app.openring.ui.Explain.EFFECT_SNORING, app.openring.ui.Explain.EFFECT_UNITS, app.openring.ui.Explain.EFFECT_CHANCE}) {
+            dashes |= x.contains(" - ") || x.contains("\u2014") || x.contains("\u2013") || x.contains("--");
+        }
+        check("snoring: no dashes as punctuation", !dashes, null);
+        check("snoring: How it works names it and the no diagnosis line", Arrays.asList(app.openring.ui.Explain.effectTexts()).contains(app.openring.ui.Explain.EFFECT_SNORING)
+                && app.openring.ui.Explain.EFFECT_SNORING.endsWith("Snoring minutes are not a test for sleep apnea."), null);
+        // three years, every night listened, 15 factors
+        int days = 3 * 365;
+        Set<LocalDate> all = new HashSet<LocalDate>();
+        for (int i = 0; i < days; i++) all.add(TODAY.minusDays(i));
+        List<FactorEffect.Night> big = withSnoring(history(days, new HashSet<LocalDate>(), 0, 91), all, new HashSet<LocalDate>(), 0, 92);
+        List<FactorEffect.Factor> many = new ArrayList<FactorEffect.Factor>();
+        for (int k = 0; k < 15; k++) many.add(tag("t" + k, random(days, 0.05 + 0.04 * k, 900 + k), TODAY.minusDays(days)));
+        FactorEffect.of(big, many, TODAY);
+        long t0 = System.nanoTime();
+        List<FactorEffect.Result> res = FactorEffect.of(big, many, TODAY);
+        double ms = (System.nanoTime() - t0) / 1e6;
+        System.out.println("  3 years, 15 factors, snoring every night: " + Math.round(ms) + " ms");
+        check("snoring: 3 years, 15 factors with snoring under 500 ms", ms < 500 && res.size() == 15, ms);
+    }
+
+    static FactorEffect.Measure minimum(int with, int without) {
+        return minimumResult(with, without).m[FactorEffect.SNORE];
+    }
+
+    static FactorEffect.Result minimumResult(int with, int without) {
+        Set<LocalDate> t = random(455, 0.3, 3810);
+        return minimumResult(with, without, tag("alcohol", t, START));
+    }
+
+    /**
+     * A history whose 90 days before the 365 are all listened (so every night has a usual), then from the start of the 365 days
+     * exactly {@code with} nights after a day with {@code f} and {@code without} nights without it listened, nothing after.
+     */
+    static FactorEffect.Result minimumResult(int with, int without, FactorEffect.Factor f) {
+        List<FactorEffect.Night> base = history(455, f.days, 0, 3811);
+        Set<LocalDate> listened = new HashSet<LocalDate>();
+        LocalDate first = TODAY.minusDays(FactorEffect.DAYS - 1);
+        int w = 0, o = 0;
+        for (FactorEffect.Night n : base) {
+            if (n.day.isBefore(first)) {
+                listened.add(n.day);
+            } else if (f.days.contains(n.day.minusDays(1))) {
+                if (w < with) {
+                    listened.add(n.day);
+                    w++;
+                }
+            } else if (o < without) {
+                listened.add(n.day);
+                o++;
+            }
+        }
+        return one(withSnoring(base, listened, f.days, 0, 3812), f);
     }
 }

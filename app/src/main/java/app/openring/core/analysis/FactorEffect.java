@@ -37,11 +37,17 @@ import java.util.TreeMap;
  * gives the same text; the spread of the draws gets the small sample correction k / (k - 1) and Student's t for k - 1, k the
  * weeks of the side with fewer of them (with the factor or without it), as {@code Trends.compare} does. Clear when the whole range is on one side of zero.</li>
  * </ul>
+ * Sleep sounds, phase 2 (issue #380): {@link #SNORE}, the snoring minutes of the nights the phone listened (only those; a night
+ * not listened is neither with nor without), against the usual of the listened nights before it. A detail measure only: it is
+ * never the headline and adds no night to a row's counts, so the four ring measures, the rows and the lines beside readiness
+ * stay exactly as they are.
  */
 public final class FactorEffect {
     private FactorEffect() {}
 
-    public static final int HRV = 0, RHR = 1, TEMP = 2, SCORE = 3, MEASURES = 4;
+    public static final int HRV = 0, RHR = 1, TEMP = 2, SCORE = 3, SNORE = 4, MEASURES = 5;
+    /** The ring's measures (the first four): the headline, a row's counts and the usual of the last 30 nights come from them. */
+    public static final int RING = 4;
     /** Nights with the factor and without it a number needs. */
     public static final int MIN_WITH = 10, MIN_WITHOUT = 30;
     /**
@@ -69,15 +75,22 @@ public final class FactorEffect {
 
     // ------------------------------------------------------------------ input
 
-    /** One main night by its morning ({@code day}), its four values (NaN for none), and whether it touches a left out time. */
+    /**
+     * One main night by its morning ({@code day}), its values (NaN for none: the four of the ring, then the snoring minutes of a
+     * night listened, {@code data/Sounds.perDay}), and whether it touches a left out time.
+     */
     public static final class Night {
         public final LocalDate day;
         public final double[] v;
         public final boolean leftOut;
 
         public Night(LocalDate day, double hrv, double rhr, double temp, double score, boolean leftOut) {
+            this(day, hrv, rhr, temp, score, Double.NaN, leftOut);
+        }
+
+        public Night(LocalDate day, double hrv, double rhr, double temp, double score, double snore, boolean leftOut) {
             this.day = day;
-            this.v = new double[] {hrv, rhr, temp, score};
+            this.v = new double[] {hrv, rhr, temp, score, snore};
             this.leftOut = leftOut;
         }
     }
@@ -213,11 +226,22 @@ public final class FactorEffect {
             for (int k = 0; k < MEASURES; k++) {
                 double[] before = new double[end - lo];
                 for (int j = lo; j < end; j++) before[j - lo] = sorted.get(j).v[k];
-                usual[k] = Baselines.usual(before, USUAL_MIN);
+                // snoring: the listened nights of the window only (the last 30 ring nights would hold few of them)
+                usual[k] = Baselines.usual(k == SNORE ? finite(before) : before, USUAL_MIN);
                 diff[k] = difference(k, value[k], usual[k]);
             }
             out.add(new Point(n.day.minusDays(1), value, usual, diff));
         }
+        return out;
+    }
+
+    /** The finite values of {@code v}, in their order. */
+    static double[] finite(double[] v) {
+        int n = 0;
+        for (double x : v) if (!Double.isNaN(x) && !Double.isInfinite(x)) n++;
+        double[] out = new double[n];
+        int k = 0;
+        for (double x : v) if (!Double.isNaN(x) && !Double.isInfinite(x)) out[k++] = x;
         return out;
     }
 
@@ -276,8 +300,9 @@ public final class FactorEffect {
         }
         Measure[] m = new Measure[MEASURES];
         for (int k = 0; k < MEASURES; k++) m[k] = measure(mine, with, k, f.key);
+        // the headline is one of the ring's measures (snoring is a detail measure of the listened nights only)
         int headline = -1;
-        for (int k = 0; k < MEASURES && headline < 0; k++) if (m[k].enough()) headline = k;
+        for (int k = 0; k < RING && headline < 0; k++) if (m[k].enough()) headline = k;
         int state;
         if (nWith < MIN_WITH) state = FEW_WITH;
         else if (nWithout < MIN_WITHOUT) state = FEW_WITHOUT;
@@ -287,8 +312,9 @@ public final class FactorEffect {
         return new Result(f, state, nWith, nWithout, weeks.size(), m, headline, overlap(f, mine, with, all), mine, with);
     }
 
+    /** A night that counts for a row: one of the ring's measures has a value against its usual (snoring alone adds none). */
     static boolean anyValue(Point p) {
-        for (double x : p.diff) if (!Double.isNaN(x)) return true;
+        for (int k = 0; k < RING; k++) if (!Double.isNaN(p.diff[k])) return true;
         return false;
     }
 
@@ -490,16 +516,18 @@ public final class FactorEffect {
     public static final String CHART_NOTE = "Each dot is one night against your usual. Filled: after a day with the factor. Grey: without it. Touch a dot to read it.";
     public static final String BAR_NOTE = "The dot is the difference, the band its range, the line zero.";
     /** The chips over the evidence chart, by measure. */
-    public static final String[] CHIP = {"HRV", "Lowest heart rate", "Temperature", "Sleep score"};
-    static final String[] SUBJECT = {"your HRV", "your lowest heart rate", "your temperature", "your sleep score"};
-    static final String[] LABEL = {"HRV", "Lowest heart rate", "Temperature", "Sleep score"};
+    public static final String[] CHIP = {"HRV", "Lowest heart rate", "Temperature", "Sleep score", "Snoring"};
+    static final String[] SUBJECT = {"your HRV", "your lowest heart rate", "your temperature", "your sleep score", "your snoring"};
+    static final String[] LABEL = {"HRV", "Lowest heart rate", "Temperature", "Sleep score", "Snoring"};
 
-    /** "12 %", "2.1 bpm", "0.05 °C", "3 points" of the size of {@code x}. */
+    /** "12 %", "2.1 bpm", "0.05 °C", "3 points", "6 min" of the size of {@code x}. */
     public static String amount(int measure, double x, Locale l) {
         double a = Math.abs(x);
         switch (measure) {
             case HRV:
                 return Math.round(a) + " %";
+            case SNORE:
+                return Math.round(a) + " min";
             case RHR:
                 return String.format(l, "%.1f", a) + " bpm";
             case TEMP:
@@ -528,9 +556,10 @@ public final class FactorEffect {
         return Double.parseDouble(number(measure, x, Locale.ROOT)) == 0;
     }
 
-    /** "higher" or "lower" ("warmer" or "cooler" for the temperature). */
+    /** "higher" or "lower" ("warmer" or "cooler" for the temperature, "more" or "less" for snoring minutes). */
     static String word(int measure, double x) {
         if (measure == TEMP) return x > 0 ? "warmer" : "cooler";
+        if (measure == SNORE) return x > 0 ? "more" : "less";
         return x > 0 ? "higher" : "lower";
     }
 
@@ -614,9 +643,18 @@ public final class FactorEffect {
                 + (m.clear() ? "clear" : "not clear yet") + " (" + m.nWith + " nights)";
     }
 
-    /** A detail line of measure {@code k}: "Lowest heart rate: 2.1 bpm higher, between 0.8 and 3.4 higher. Clear." */
+    /**
+     * A detail line of measure {@code k}: "Lowest heart rate: 2.1 bpm higher, between 0.8 and 3.4 higher. Clear.", "Snoring: 6 min
+     * more, between 2 and 10 more. Clear.", or for snoring without a number "Snoring: too few nights listened yet, 4 after it and
+     * 12 without with a usual (a number needs 10 and 30)." (the counts are the nights that have a usual, as the minimums count them:
+     * the first listened nights have none yet).
+     */
     public static String detail(Result r, int k, Locale l) {
         Measure m = r.m[k];
+        if (!m.enough() && k == SNORE) {
+            return LABEL[k] + ": too few nights listened yet, " + m.nWith + " " + (r.factor.kind == TAG ? "after it" : r.factor.kind == PERIOD ? "on period days"
+                    : "after ovulation") + " and " + m.nWithout + " without with a usual (a number needs " + MIN_WITH + " and " + MIN_WITHOUT + ").";
+        }
         if (!m.enough()) return LABEL[k] + ": too few nights with a value.";
         StringBuilder b = new StringBuilder(LABEL[k]).append(": ").append(none(k, m.diff) ? "about the same" : amount(k, m.diff, l) + " " + word(k, m.diff));
         if (m.clear()) {
@@ -646,7 +684,17 @@ public final class FactorEffect {
         return ", could be " + rangeEnd(k, lo, l) + " to " + rangeEnd(k, hi, l) + ". Not clear yet.";
     }
 
-    /** The measure's name inside a sentence: "HRV", "lowest heart rate", "temperature", "sleep score". */
+    /**
+     * Whether the open row shows measure {@code k}'s detail line: the ring's always, snoring only when a night of the row's 12
+     * months was listened (people who never listen do not get a line about it).
+     */
+    public static boolean shown(Result r, int k) {
+        if (k < RING) return true;
+        for (Point p : r.points) if (!Double.isNaN(p.value[k])) return true;
+        return false;
+    }
+
+    /** The measure's name inside a sentence: "HRV", "lowest heart rate", "temperature", "sleep score", "snoring". */
     static String measureName(int k) {
         return k == HRV ? LABEL[k] : LABEL[k].toLowerCase(Locale.ROOT);
     }
@@ -674,7 +722,7 @@ public final class FactorEffect {
     }
 
     /**
-     * The usual with its unit (issue #474): "53 ms", "52.4 bpm", "35.80 °C", "78". The heart rate keeps its decimal (not
+     * The usual with its unit (issue #474): "53 ms", "52.4 bpm", "35.80 °C", "78", "8 min". The heart rate keeps its decimal (not
      * {@link #value}, which rounds it), so the difference in brackets still fits it.
      */
     public static String usual(int k, double v, Locale l) {
@@ -683,6 +731,8 @@ public final class FactorEffect {
         switch (k) {
             case HRV:
                 return n + " ms";
+            case SNORE:
+                return n + " min";
             case RHR:
                 return n + " bpm";
             case TEMP:
@@ -692,11 +742,13 @@ public final class FactorEffect {
         }
     }
 
-    /** A night's own value: "42 ms", "52 bpm", "35.92 °C", "78". */
+    /** A night's own value: "42 ms", "52 bpm", "35.92 °C", "78", "14 min". */
     public static String value(int k, double v, Locale l) {
         switch (k) {
             case HRV:
                 return Math.round(v) + " ms";
+            case SNORE:
+                return Math.round(v) + " min";
             case RHR:
                 return Math.round(v) + " bpm";
             case TEMP:

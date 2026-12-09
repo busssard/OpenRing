@@ -447,6 +447,16 @@ whose phase 2 result in `DayData.lifeEffects` is clear and does not show as 0 (`
 only when that night's point has a value and a usual). Not clear tags, cycle factors and days without a ring get no line. Display only:
 nothing stored, readiness and every score unchanged (option B, a factor moving the number, is still open). Tested in `EffectTest` (its `beside` checks) and `EffectPipelineTest`.
 
+**Snoring against the factors (issue #380, phase 2).** `FactorEffect.SNORE` is a fifth measure: the snoring minutes of the morning's
+night listened that counts (`LifeEffects.nights` takes them from `Sounds.perDay`, see Sleep sounds phase 2), NaN on every other night,
+so a night not listened is neither with nor without. Its usual is the middle value of up to 30 listened nights of the 90 days before
+(`FactorEffect.finite`, at least 3), not of the last 30 ring nights (which would hold few listened ones). Minimums, range and texts as
+the other measures ("Snoring: 6 min more, between 2 and 10 more. Clear."; without a number "Snoring: too few nights listened yet, 4
+after it and 12 without with a usual (a number needs 10 and 30)."). It is a detail measure only: never the headline, and a night counts
+for a row only by a ring measure (`FactorEffect.RING`, `anyValue`), so every ring measure, count, row text, the order and the lines
+beside readiness stay bit for bit as without it (`EffectTest`). The open row shows its chip when it has a number and its line only for
+people with a night listened in the row's 12 months (`FactorEffect.shown`). How it works adds `Explain.EFFECT_SNORING`.
+
 **Sleep sounds (issue #380), phase 1a.** Only the storage and the detector; there is no microphone permission, service or screen
 yet (1b brings the listening and the Sleep card, 1c the marks on the night's timeline). `core/analysis/SoundDetector` (pure Java,
 fed 16 kHz mono samples in any piece size, worked through in frames of 512 samples, 32 ms; times are unix seconds from the night's
@@ -535,6 +545,23 @@ before), and `Charts.Strip` (Movement, 48 dp, its note right under it) is a `Scr
 of motion per ring report": each motion event reports seconds of motion, how often the ring sends them is not known, so no rate is
 named; the bars are 5 minute averages), its bar width from the series' own step
 (`core/NightStrip`). Nights by hand have no stage chart, so no strip; the marks are not drawn on the heart rate charts.
+
+**Sleep sounds, phase 2: counts over time.** Reading only: no schema, setting or row changes. `data/Sounds.perDay(db, phone, from)`
+reads the three tables in three queries (no read per night) and `core/SoundNights` (pure Java, `SoundTest`) adds the nights up per day:
+marks and gaps belong to a night by the screens' rule (`SoundNights.assign`: from its start to a minute after its stop, 13 hours when
+unknown, never into the next night), a night **counts** only when it has stopped (`ended` set; a running night, or one the phone ended
+that the next start has not closed yet, waits) and listened for an hour or more (`SoundNights.MIN_LISTEN_S`, start to stop without its
+gaps, as a day counts as worn from an hour), its day is its start plus 12 hours in the zone noted at its start (`Db.zoneIn`, else the
+phone's), two nights of a day add up. Per day: every mark (a snoring stretch once, a mark whose sound is gone too, as the card counts
+them), the snoring minutes (each stretch's exact length) and the minutes listened. **A day without a counting night has no value, never
+0**; a counting night without a sound is 0. Trends (`TrendDays.read`) gets **Sounds** and **Snoring** (`Trends.SOUNDS` 16 and
+`Trends.SNORE` 17, after Life, so the measure numbers before stay; daily, from `Trends.PHONE`, `Day.listened` the minutes listened)
+in the Sleep group once a night counts (`Trends.measures(group, cycles, sounds)`, `Trends.listened`); the readout adds "listened 7h 10m
+a night on average" (`Bucket.listened`), the axis starts at 0 (`Trends.fromZero`, display only), this month against the last and Did
+something change work as for every nightly measure ("you snore 6 min more"), and of the events their charts get a week without values
+("No nights"), trips and Mark days with, not the stage detail, phone use as awake, periods, workouts or left out times (someone else wore
+the ring, the phone still listened). `TrendDays.first` starts with the first night listened; `TrendDays.stamp` and the life factors'
+kept result add `Sounds.stamp` (a night, a closed night, a mark, a gap). Sleep position is not measured, so it is not compared.
 
 **Nights by hand (issue #427).** A night slept without the ring and the watch, entered on one screen (`ui/HandNightActivity`): a bar
 from 18:00 the evening before to 14:00 on the day, in the day's zone (19 or 21 hours on a clock change night), with In bed and Up
@@ -805,6 +832,9 @@ first day) is hollow. Its comparison is plain shares ("on 3 of 27 days so far (1
 tag is final once logged, unlike phase 1's values), from 7 days of the month as phase 1, no range, no change test. **Mark days with** under every other chart (None when the page opens, kept only while it is open)
 adds the picked factor's days as `TrendChange.LIFE` events: one dot per period that has it (`TrendChange.drawn`), counted in the
 touch readout ("Alcohol on 6 days"), never in `around`, the chart note or a test. Display only, nothing stored.
+
+**Sleep sounds (issue #380, phase 2):** Sounds and Snoring in the Sleep group, one value per night listened that counts; see
+Sleep sounds, phase 2.
 
 ### Today's Your day line (owner's wish of 16 November)
 

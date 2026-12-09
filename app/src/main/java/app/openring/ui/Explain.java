@@ -717,14 +717,18 @@ public final class Explain {
     public static final String EFFECT_MIN = "A number shows from 10 nights with the factor and 30 without it. Below that the row counts how "
             + "many there are so far.";
     /** Many checks. */
-    public static final String EFFECT_CHANCE = "With many factors and four measures, about 1 check in 100 can look clear by chance alone, so "
+    public static final String EFFECT_CHANCE = "With many factors and several measures, about 1 check in 100 can look clear by chance alone, so "
             + "a clear result is worth watching, not a proof.";
     /** Days not logged. */
     public static final String EFFECT_NOT_LOGGED = "Days you did not log count as without the factor; the app cannot tell them from days you "
             + "forgot.";
     /** The units. */
     public static final String EFFECT_UNITS = "HRV in % of your usual: 10 % lower means 45 ms where your usual is 50 ms. Lowest heart rate in "
-            + "bpm, temperature in \u00b0C, sleep score in points, each against your usual.";
+            + "bpm, temperature in \u00b0C, sleep score in points, snoring in minutes, each against your usual.";
+    /** Snoring against the factors (issue #380, phase 2): only nights listened. */
+    public static final String EFFECT_SNORING = "Snoring counts only nights the phone listened for sleep sounds for an hour or more and the "
+            + "ring has a night. Its usual is the middle value of up to 30 listened nights from the 90 days before (it needs 3). A night "
+            + "without listening is left out, not counted as quiet. Snoring minutes are not a test for sleep apnea.";
     /** The period tracker's two factors. */
     public static final String EFFECT_CYCLE = "Period days and After ovulation come from your period tracker, not from the chips. After "
             + "ovulation is the measured rise when there is one, else the estimate; a running cycle without a measured rise is left out.";
@@ -735,7 +739,7 @@ public final class Explain {
     /** Every text of the card Life factors and your nights, in How it works order. */
     public static String[] effectTexts() {
         return new String[] {EFFECT_USUAL, EFFECT_PAIRS, EFFECT_COMPARE, EFFECT_UNITS, EFFECT_RANGE, EFFECT_MIN, EFFECT_CHANCE, EFFECT_NOT_LOGGED,
-            EFFECT_CYCLE, EFFECT_NOTHING_CHANGES};
+            EFFECT_CYCLE, EFFECT_SNORING, EFFECT_NOTHING_CHANGES};
     }
 
     /** Every life factor text, for the tests (plain, no dashes). */

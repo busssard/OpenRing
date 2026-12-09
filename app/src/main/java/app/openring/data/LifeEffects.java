@@ -18,10 +18,11 @@ import app.openring.core.analysis.LeftOut;
  * Life factors phase 2 (issue #292): what {@code core/analysis/FactorEffect} needs, read once: the day summaries of the 365
  * days up to today and the 90 before them (their main night's HRV, lowest heart rate, temperature and sleep score, top level
  * fields only), the left out times, and the factors from the logged days (tags read as one factor per name, removed own tags
- * not listed) and, with the period tracker, its two factors. Reads only; nothing is stored. Blocks: call it in the background.
+ * not listed) and, with the period tracker, its two factors; and the snoring minutes of the nights listened for sleep sounds
+ * that count (issue #380, phase 2, {@link Sounds#perDay}). Reads only; nothing is stored. Blocks: call it in the background.
  * <p>
  * The result is kept in memory while nothing it reads changed (the file, the last analysis, the stored days, the left out times,
- * every factor's days, today), so moving between days on the main screen does not work it out again.
+ * every factor's days, today, the nights listened), so moving between days on the main screen does not work it out again.
  */
 public final class LifeEffects {
     private LifeEffects() {}
@@ -51,7 +52,8 @@ public final class LifeEffects {
 
     static String stamp(Db db, LocalDate today, LeftOut left, List<FactorEffect.Factor> factors) {
         StringBuilder b = new StringBuilder(db.fileName).append('|').append(today).append('|').append(db.kv("last_analysis", "")).append('|')
-                .append(db.kv("analyzed_until", "")).append('|').append(db.count("SELECT COUNT(*) FROM days")).append('|').append(left.key());
+                .append(db.kv("analyzed_until", "")).append('|').append(db.count("SELECT COUNT(*) FROM days")).append('|').append(left.key())
+                .append('|').append(Sounds.stamp(db));
         for (FactorEffect.Factor f : factors) {
             b.append('|').append(f.key).append('=').append(f.name).append(',').append(f.from).append(',').append(days(f.days)).append(',')
                     .append(days(f.unknown));
@@ -79,11 +81,14 @@ public final class LifeEffects {
      * The main nights by their morning from 455 days before {@code today} (the 365 compared and the 90 before for the usual),
      * from the day summaries: a day with a main night has its {@code asleep_min}, {@code rhr}, {@code hrv} or {@code temp}. A
      * night whose 18:00 the evening before to 12:00 that morning touches a left out time is marked, as for the period tracker
-     * ({@code Periods.ringNights}).
+     * ({@code Periods.ringNights}). A night whose morning has a night listened that counts (issue #380, phase 2) gets its snoring
+     * minutes; every other has none (not listened is not quiet).
      */
     static List<FactorEffect.Night> nights(Db db, LocalDate today, ZoneId zone, LeftOut left) {
         LocalDate from = today.minusDays(FactorEffect.DAYS + FactorEffect.USUAL_DAYS);
         List<FactorEffect.Night> out = new ArrayList<FactorEffect.Night>();
+        // the nights listened from two days before the first morning on (a night belongs to the morning after its start)
+        Map<LocalDate, app.openring.core.SoundNights.Total> sounds = Sounds.perDay(db, zone, from.minusDays(2).atStartOfDay(zone).toEpochSecond());
         for (String[] r : db.daysJson(from.toString(), today.toString())) {
             Map<String, String> o = TrendDays.fields(r[1]);
             if (o == null) continue;
@@ -92,8 +97,9 @@ public final class LifeEffects {
             if (day == null || day.equals(LocalDate.MAX)) continue; // a damaged date (only a damaged row) is not read
             boolean out1 = !left.isEmpty() && left.overlaps(day.minusDays(1).atTime(18, 0).atZone(zone).toEpochSecond(),
                     day.atTime(12, 0).atZone(zone).toEpochSecond());
+            app.openring.core.SoundNights.Total t = sounds.get(day);
             out.add(new FactorEffect.Night(day, TrendDays.num(o.get("hrv")), TrendDays.num(o.get("rhr")), TrendDays.num(o.get("temp")),
-                    TrendDays.num(o.get("sleep_score")), out1));
+                    TrendDays.num(o.get("sleep_score")), t == null ? Double.NaN : t.snoreMin, out1));
         }
         return out;
     }
