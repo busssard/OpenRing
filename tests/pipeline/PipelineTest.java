@@ -843,6 +843,7 @@ public class PipelineTest {
         longHistory196();
         recentWindow();
         aohrHistory();
+        aohrLeftOut524();
         rightNowAohr();
         greenIbiNight();
         heartOnlyDay();
@@ -4231,6 +4232,66 @@ public class PipelineTest {
             double q = pointAt(line, noon + 450);
             check("a day with only " + names[k] + ": its line reads 72 at noon", Math.abs(q - 72) < 0.5, q);
         }
+    }
+
+    /**
+     * Issue #524 (review of #254): an always on heart rate burst holds values 1.92 s apart and is kept as a whole, so
+     * each of its values inside a left out time must be dropped on its own ({@code Analyzer.addBeats}). The synthetic
+     * three days with always on bursts in night 1, plus two bursts that run into a left out time:
+     * <ul>
+     * <li>day 4 (nothing else that day) from 12:14:30, 60 values: 0 to 15 read 60 (before 12:15), 16 to 46 read 150
+     * (12:15:00.7 to 12:15:58.8, left out 12:15 to 12:16), 47 to 59 read 70 (after). The quarter hours read exactly 60
+     * and 70, and the day's highest is 70;</li>
+     * <li>night 1, left out from 5 hours and 100 s after its start for 2 hours, so the night ends there: a burst of 200
+     * values from 20 s before, 60 before the left out time and 150 inside. The night's last 5 minute value reaches past
+     * its end into the left out time, so a 150 kept would raise it; no value of the night reaches 100.</li>
+     * </ul>
+     */
+    static void aohrLeftOut524() throws Exception {
+        LocalDate day0 = java.time.Instant.ofEpochSecond(T0).atZone(ZONE).toLocalDate();
+        java.util.Set<Integer> none = java.util.Collections.<Integer>emptySet();
+        List<RingEvent> base = history(3, none, none, java.util.Collections.singleton(1));
+        Db first = analysed("openring-aohr-left-out-524-control", base);
+        JSONObject was = mainNight(first, day0.plusDays(1));
+        check("#524 the night with always on bursts is found before anything is left out", was != null, null);
+        if (was == null) return;
+        double nightStart = Json.d(was, "start"), cut = nightStart + 60 * 300 + 100;
+        check("#524 the night is longer than 7 hours, so it keeps the piece before the left out time", Json.d(was, "end") - nightStart > 7 * 3600,
+                Json.d(was, "end") - nightStart);
+        double noon = T0 + 4 * 86400.0 + 12 * 3600, dayBurst = noon + 14 * 60 + 30;
+        int[] dv = new int[60];
+        for (int i = 0; i < dv.length; i++) dv[i] = i < 16 ? 60 : i < 47 ? 150 : 70;
+        int[] nv = new int[200];
+        for (int i = 0; i < nv.length; i++) nv[i] = i * EventCodec.AOHR_INTERVAL_S < 20 ? 60 : 150;
+        Db db = analysed("openring-aohr-left-out-524", base, new RingEvent(EventCodec.AOHR_EVENT, ds(dayBurst), aohrBody(dv)),
+                new RingEvent(EventCodec.AOHR_EVENT, ds(cut - 20), aohrBody(nv)));
+        Context c = analysedCtx;
+        Analyzer.leaveOut(c, noon + 15 * 60, noon + 16 * 60, null);
+        Analyzer.leaveOut(c, cut, cut + 2 * 3600, null);
+        check("#524 both left out times are stored", db.excluded().size() == 2, db.excluded().size());
+        // the day: the values before and after the left out minute stay, none inside it
+        String d4 = day0.plusDays(4).toString();
+        app.openring.core.analysis.TS line = dayLine(db, d4);
+        double q1 = pointAt(line, noon + 450), q2 = pointAt(line, noon + 1350);
+        check("#524 always on heart rate in the day's line: the values before the left out time stay (60 from 12:00)", Math.abs(q1 - 60) < 1e-9, q1);
+        check("#524 always on heart rate in the day's line: after it only the values after it (70 from 12:15), none of the 150 inside",
+                Math.abs(q2 - 70) < 1e-9, q2);
+        double high = 0;
+        for (int i = 0; i < line.size(); i++) high = Math.max(high, line.v(i));
+        check("#524 always on heart rate: no value of the day reaches the 150 inside the left out time", line.size() > 0 && high <= 70, high);
+        // the night: it ends at the left out time, its last 5 minute value reaches into it and holds none of its values
+        JSONObject n = mainNight(db, day0.plusDays(1));
+        check("#524 the night ends where the left out time starts and begins as before", n != null && Json.d(n, "end") <= cut
+                && Math.abs(Json.d(n, "start") - nightStart) < 60,
+                n == null ? null : (Json.d(n, "end") - cut) + " s, start moved " + (Json.d(n, "start") - nightStart) + " s");
+        if (n == null) return;
+        double binEnd = Json.d(n, "start") + Math.ceil((Json.d(n, "end") - Json.d(n, "start")) / 300) * 300;
+        check("#524 the case is real: the night's last 5 minute value reaches into the left out time", binEnd > cut + 60, binEnd - cut);
+        app.openring.core.analysis.TS hr = Json.series(n.optJSONArray("hr_series"));
+        double nightHigh = 0;
+        for (int i = 0; i < hr.size(); i++) nightHigh = Math.max(nightHigh, hr.v(i));
+        check("#524 always on heart rate in the night: its values stay, none of the 150 inside the left out time", hr.size() > 50 && nightHigh < 100,
+                hr.size() + " values, highest " + nightHigh);
     }
 
     /**

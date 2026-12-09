@@ -302,7 +302,8 @@ public final class WatchSync {
             if (mode == SETUP) {
                 // a ScanWatch keeps its own display screens (issue #469): only a Steel HR, or a watch with no name, gets the Steel HR's
                 boolean steelScreens = app.openring.core.withings.WatchUuid.sendSteelScreens(prefs.watchName());
-                if (!steelScreens) ring.log("watch: setup leaves the display screens as they are (" + prefs.watchName() + ")");
+                // the log names kinds, never the watch's name: an advertised name can hold part of a serial (issue #521)
+                if (!steelScreens) ring.log("watch: setup leaves the display screens as they are (not a Steel HR)");
                 plan.steps = WatchSetup.setup(plan, who, alarm, movementSince, steelScreens);
                 plan.limitMs = 180000;
             } else if (mode == ALARM) {
