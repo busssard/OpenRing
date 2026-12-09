@@ -492,6 +492,71 @@ public final class Sounds {
         return Double.isNaN(start) ? null : night(db, start);
     }
 
+    // ------------------------------------------------------------------------------------- phase 2: the nights counted per day
+
+    /**
+     * Phase 2 (issue #380): every night listened that started from {@code from} (unix seconds, -infinity for the whole history)
+     * with its marks and gaps, in three queries (no read per night), and what the nights that count add up to per day
+     * ({@code core/SoundNights}: stopped, listened for an hour; the day by the zone noted at the night's start, else
+     * {@code phone}). Reads only. Marks whose sound was deleted count, as their marks stay for this.
+     */
+    public static java.util.TreeMap<java.time.LocalDate, app.openring.core.SoundNights.Total> perDay(Db db, java.time.ZoneId phone, double from) {
+        return app.openring.core.SoundNights.perDay(nights(db, phone, from));
+    }
+
+    /** The nights listened from {@code from} on, oldest first, with their marks and gaps and the zone noted at their start. */
+    static List<app.openring.core.SoundNights.Night> nights(Db db, java.time.ZoneId phone, double from) {
+        List<app.openring.core.SoundNights.Night> out = new ArrayList<app.openring.core.SoundNights.Night>();
+        String f = String.valueOf(Double.isInfinite(from) ? -1e18 : from);
+        List<Object[]> zones = db.zones();
+        Cursor c = db.getReadableDatabase().rawQuery("SELECT start, stop, ended FROM sound_nights WHERE start >= ? ORDER BY start", new String[] {f});
+        try {
+            while (c.moveToNext()) {
+                double start = c.getDouble(0);
+                java.time.ZoneId noted = app.openring.core.analysis.ClockChange.zone(Db.zoneIn(zones, start));
+                out.add(new app.openring.core.SoundNights.Night(start, c.isNull(1) ? Double.NaN : c.getDouble(1), c.isNull(2) ? null : c.getString(2),
+                        noted == null ? phone : noted));
+            }
+        } finally {
+            c.close();
+        }
+        if (out.isEmpty()) return out;
+        List<SleepSounds.Mark> marks = new ArrayList<SleepSounds.Mark>();
+        c = db.getReadableDatabase().rawQuery("SELECT start, stop, kind, gone FROM sound_clips WHERE start >= ? ORDER BY start", new String[] {f});
+        try {
+            while (c.moveToNext()) marks.add(new SleepSounds.Mark(c.getDouble(0), c.getDouble(1), c.getString(2), c.getLong(3) == 0, false));
+        } finally {
+            c.close();
+        }
+        List<app.openring.core.SoundMarks.Gap> gaps = new ArrayList<app.openring.core.SoundMarks.Gap>();
+        c = db.getReadableDatabase().rawQuery("SELECT start, stop, why FROM sound_gaps WHERE start >= ? ORDER BY start", new String[] {f});
+        try {
+            while (c.moveToNext()) gaps.add(new app.openring.core.SoundMarks.Gap(c.getDouble(0), c.getDouble(1), c.isNull(2) ? null : c.getString(2)));
+        } finally {
+            c.close();
+        }
+        app.openring.core.SoundNights.assign(out, marks, gaps);
+        return out;
+    }
+
+    /**
+     * Changes whenever a night listened, a mark or a gap is added, changed or removed (a closed night, a stretch that grew):
+     * Trends and the life factors' effect read again only when it differs. A table that cannot be counted gives "?".
+     */
+    public static String stamp(Db db) {
+        StringBuilder b = new StringBuilder();
+        String[] q = {"SELECT COUNT(*) + COUNT(ended) * 1000003 + COALESCE(SUM(stop), 0) FROM sound_nights",
+            "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_clips", "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_gaps"};
+        for (String x : q) {
+            try {
+                b.append(db.count(x)).append(',');
+            } catch (RuntimeException e) {
+                b.append("?,");
+            }
+        }
+        return b.toString();
+    }
+
     /** Whether any night was listened (the demo is built again when it has none). */
     static boolean any(Db db) {
         return db.count("SELECT COUNT(*) FROM sound_nights") > 0;

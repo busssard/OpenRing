@@ -37,6 +37,9 @@ import app.openring.core.analysis.Trends;
  * active calories on worn days, the lowest heart rate of the watch's nights.</li>
  * <li>Screen time per day as the Screen tab counts it ({@link ScreenDays#perDay}), each day in the zone the Screen tab
  * uses: its ring night's, else the zone noted then, else the phone's.</li>
+ * <li>Sleep sounds (issue #380, phase 2): the sounds and snoring minutes of the nights listened that count
+ * ({@link Sounds#perDay}: stopped, listened for an hour), from {@link Trends#PHONE}, with the minutes listened. A day without
+ * such a night has none (a gap, never 0).</li>
  * </ul>
  */
 public final class TrendDays {
@@ -177,6 +180,15 @@ public final class TrendDays {
             });
             for (int i = 0; i < min.length && i < out.size(); i++) out.get(i).set(Trends.SCREEN, min[i], Trends.PHONE);
         }
+        // the sleep sounds of the nights listened that count (issue #380, phase 2), whatever the main device: the phone listened
+        for (Map.Entry<LocalDate, app.openring.core.SoundNights.Total> e : Sounds.perDay(db, phone, Double.NEGATIVE_INFINITY).entrySet()) {
+            Trends.Day x = by.get(e.getKey());
+            if (x == null) continue;
+            app.openring.core.SoundNights.Total t = e.getValue();
+            x.set(Trends.SOUNDS, t.sounds, Trends.PHONE);
+            x.set(Trends.SNORE, t.snoreMin, Trends.PHONE);
+            x.listened = t.listenedMin;
+        }
         return out;
     }
 
@@ -308,7 +320,8 @@ public final class TrendDays {
                 b.append("|?");
             }
         }
-        return b.toString();
+        // the sleep sounds (issue #380, phase 2): a night listened, closed, a mark or a gap
+        return b.append('|').append(Sounds.stamp(db)).toString();
     }
 
     /** The ring's day summary (its top level fields): its values, steps and active calories only on a worn day. */
@@ -498,7 +511,8 @@ public final class TrendDays {
 
     /**
      * The first day with any data: the first day summary, the first record of the watch (when its rows are read) or of the
-     * phone (without a ring), the first night by hand (not with only the phone), the first read of the usage log; {@code today} without any. No limit: Trends covers the whole
+     * phone (without a ring), the first night by hand (not with only the phone), the first read of the usage log, the first night
+     * listened for sleep sounds; {@code today} without any. No limit: Trends covers the whole
      * history.
      */
     static LocalDate first(Db db, LocalDate today, ShownNights.Devices dev, ZoneId phone) {
@@ -520,6 +534,9 @@ public final class TrendDays {
         if (!reads.isEmpty() && reads.get(0)[0] > 0) {
             f = BadgeDays.min(f, java.time.Instant.ofEpochSecond((long) Math.floor(reads.get(0)[0])).atZone(phone).toLocalDate());
         }
+        // the first night listened for sleep sounds (issue #380, phase 2), the day whose Sleep tab shows it
+        long s = db.count("SELECT COALESCE(MIN(start), -1) FROM sound_nights");
+        if (s > 0) f = BadgeDays.min(f, app.openring.core.SleepSounds.nightDay(s, phone));
         return f;
     }
 }

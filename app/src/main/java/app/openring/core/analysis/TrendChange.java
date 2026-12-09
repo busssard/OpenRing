@@ -553,6 +553,9 @@ public final class TrendChange {
                 return measure != Trends.LIFE;
             case WORKOUT:
                 return measure == Trends.STEPS || measure == Trends.KCAL || measure == Trends.READINESS || measure == Trends.RHR || measure == Trends.HRV;
+            case LEFT_OUT:
+                // someone else wore the ring then; the phone still listened to you (issue #380, phase 2)
+                return !Trends.sound(measure);
             default:
                 return true;
         }
