@@ -1,1 +1,2 @@
-* The line at the top of Today now changes when a sync brings new data (for example after you sync your watch by hand): the topic it showed before steps aside if another one fits, and it is never the same sentence again. Between syncs it stays as it is.
+* The line at the top of Today now changes when a sync brings new numbers (for example after you sync your watch by hand): the topic it showed before steps aside if another one fits, and no sentence shown earlier that day comes again. Between syncs it stays as it is.
+* With a ring, which syncs when you open the app and every few hours in the background, this means a new line after most syncs, so several in a day. Earlier days keep the line they showed.

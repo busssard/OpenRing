@@ -129,7 +129,7 @@ public final class DayLine {
         public String evidence;
         public final List<Check> checks = new ArrayList<Check>();
         /**
-         * The branch to leave out, -1 for none (owner, 8 December): when a sync brought new data after today's line was
+         * The branches to leave out, empty for none (owner, 8 December): when a sync brought new data after today's line was
          * chosen, the line moves on to the next branch that fits instead of saying the same thing again. Set by {@link #of}.
          */
         final java.util.Set<Integer> skip = new java.util.HashSet<Integer>();
@@ -167,18 +167,21 @@ public final class DayLine {
     /**
      * As above, with {@code stamp}: what the device's data was when the line was chosen (see {@link #stamp}). Today's line stays
      * the same while the stamp does; once a sync brought new data (owner, 8 December: a watch synced by hand should give a
-     * new line), the branch shown before steps aside if another fits, and the line is never the one shown before.
+     * new line), the branch shown before steps aside if another fits, and the line is never one shown before that day. Only
+     * for today: an earlier day keeps the line it showed, whatever was synced for it later.
      */
     public static Result of(Facts f, Memory memory, boolean note, Locale loc, String stamp) {
+        if (!f.isToday) stamp = null;
         Memory.Entry before = memory.on(f.date);
         boolean fresh = stamp != null && before != null && before.stamp != null && !before.stamp.equals(stamp);
         Decision d = new Decision();
         if (fresh) d.skip.add(before.branch);
         decide(d, f, loc);
         if (!fresh && stamp != null && before != null && stamp.equals(before.stamp) && d.branch != before.branch) {
-            // a line that took over after new data stays until the next new data: the branches that fit above it step aside
+            // today's line stays until the next new data: the branches that fit above it step aside (after a line took over
+            // from new data, Why this line says so; otherwise the branch that starts to fit waits for the next sync)
             Decision again = new Decision();
-            again.skipWhy = "stepped aside earlier today after new data";
+            again.skipWhy = before.renewed ? "stepped aside earlier today after new data" : "waits for the next sync";
             again.skip.add(d.branch);
             // only when the earlier branch still fits now (it may have stopped fitting, then the tree decides as usual)
             if (stillFits(f, loc, before.branch)) {
@@ -196,7 +199,7 @@ public final class DayLine {
                 }
             }
         }
-        String id = fresh ? pickOther(d.branch, f.date, memory, note, before.id, stamp) : pick(d.branch, f.date, memory, note, stamp);
+        String id = fresh ? pickOther(d.branch, f.date, memory, note, stamp) : pick(d.branch, f.date, memory, note, stamp);
         return new Result(d, line(id), id);
     }
 
@@ -564,18 +567,18 @@ public final class DayLine {
     static String pick(int branch, LocalDate date, Memory m, boolean note, String stamp) {
         Memory.Entry today = m.on(date);
         if (today != null && today.branch == branch && line(today.id) != null) {
-            if (note && stamp != null && today.stamp == null) m.put(date, branch, today.id, stamp);
+            if (note && stamp != null && today.stamp == null) m.put(date, branch, today.id, stamp, false);
             return today.id;
         }
-        return choose(branch, date, m, note, stamp, null);
+        return choose(branch, date, m, note, stamp, false);
     }
 
-    /** After new data: a line of {@code branch} other than {@code not} (the one shown before), noted with the new stamp. */
-    static String pickOther(int branch, LocalDate date, Memory m, boolean note, String not, String stamp) {
-        return choose(branch, date, m, note, stamp, not);
+    /** After new data: a line of {@code branch} not shown before on that day, noted with the new stamp. */
+    static String pickOther(int branch, LocalDate date, Memory m, boolean note, String stamp) {
+        return choose(branch, date, m, note, stamp, true);
     }
 
-    private static String choose(int branch, LocalDate date, Memory m, boolean note, String stamp, String not) {
+    private static String choose(int branch, LocalDate date, Memory m, boolean note, String stamp, boolean renewed) {
         List<String> order = new ArrayList<String>();
         long seed = date.toEpochDay() * 1000003L + branch * 7919L;
         List<String> own = ids(branch), any = ids(ANY);
@@ -585,7 +588,12 @@ public final class DayLine {
         order.addAll(any);
         String best = null;
         long bestGap = -1;
-        if (not != null && order.size() > 1) order.remove(not);
+        // with a stamp (today, real data) every line shown earlier that day stays in the memory; none of them comes again
+        if (stamp != null) {
+            List<String> left = new ArrayList<String>(order);
+            left.removeAll(m.idsOn(date));
+            if (!left.isEmpty()) order = left;
+        }
         for (String id : order) {
             long gap = m.gap(id, date);
             if (gap >= NO_REPEAT_DAYS) {
@@ -597,7 +605,7 @@ public final class DayLine {
                 best = id;
             }
         }
-        if (note) m.put(date, branch, best, stamp);
+        if (note) m.put(date, branch, best, stamp, renewed);
         return best;
     }
 
@@ -612,12 +620,15 @@ public final class DayLine {
             final String id;
             /** The data's stamp when the line was chosen (only today's matters); null in entries from before 8 December. */
             final String stamp;
+            /** The line took over because a sync brought new data (stored as a "+" after the stamp). */
+            final boolean renewed;
 
-            Entry(LocalDate date, int branch, String id, String stamp) {
+            Entry(LocalDate date, int branch, String id, String stamp, boolean renewed) {
                 this.date = date;
                 this.branch = branch;
                 this.id = id;
                 this.stamp = stamp;
+                this.renewed = renewed && stamp != null;
             }
         }
 
@@ -633,7 +644,10 @@ public final class DayLine {
                 try {
                     int b = java.util.Arrays.asList(KEYS).indexOf(p[1]);
                     if (b < 0) continue;
-                    m.entries.add(new Entry(LocalDate.parse(p[0]), b, p[2], p.length == 4 ? p[3] : null));
+                    String stamp = p.length == 4 ? p[3] : null;
+                    boolean renewed = stamp != null && stamp.endsWith("+");
+                    if (renewed) stamp = stamp.substring(0, stamp.length() - 1);
+                    m.entries.add(new Entry(LocalDate.parse(p[0]), b, p[2], stamp == null || stamp.isEmpty() ? null : stamp, renewed));
                 } catch (RuntimeException ignored) {
                     // a broken entry is left out
                 }
@@ -646,14 +660,23 @@ public final class DayLine {
             StringBuilder sb = new StringBuilder();
             for (Entry e : entries) {
                 sb.append(sb.length() == 0 ? "" : ";").append(e.date).append(' ').append(KEYS[e.branch]).append(' ').append(e.id);
-                if (e.stamp != null) sb.append(' ').append(e.stamp);
+                if (e.stamp != null) sb.append(' ').append(e.stamp).append(e.renewed ? "+" : "");
             }
             return sb.toString();
         }
 
+        /** The line of date {@code d}: the newest entry of that day (with a stamp, earlier lines of the day stay too). */
         Entry on(LocalDate d) {
-            for (Entry e : entries) if (e.date.equals(d)) return e;
-            return null;
+            Entry last = null;
+            for (Entry e : entries) if (e.date.equals(d)) last = e;
+            return last;
+        }
+
+        /** Every line noted on date {@code d}. */
+        List<String> idsOn(LocalDate d) {
+            List<String> out = new ArrayList<String>();
+            for (Entry e : entries) if (e.date.equals(d)) out.add(e.id);
+            return out;
         }
 
         /** Days between {@code d} and the nearest other date {@code id} was shown on (either side); a large number when never. */
@@ -668,15 +691,20 @@ public final class DayLine {
 
         /** Notes the line of date {@code d} (replacing that date's), dropping entries more than twice the window before it. */
         void put(LocalDate d, int branch, String id) {
-            put(d, branch, id, null);
+            put(d, branch, id, null, false);
         }
 
-        void put(LocalDate d, int branch, String id, String stamp) {
+        /**
+         * As above, with the data's stamp. With a stamp the earlier lines of that day stay noted (only the same line is
+         * replaced), so a line that stepped aside after new data does not come back within the window either.
+         */
+        void put(LocalDate d, int branch, String id, String stamp, boolean renewed) {
             for (int i = entries.size() - 1; i >= 0; i--) {
                 Entry e = entries.get(i);
-                if (e.date.equals(d) || e.date.isBefore(d.minusDays(2L * NO_REPEAT_DAYS))) entries.remove(i);
+                boolean sameDay = e.date.equals(d) && (stamp == null || e.id.equals(id));
+                if (sameDay || e.date.isBefore(d.minusDays(2L * NO_REPEAT_DAYS))) entries.remove(i);
             }
-            entries.add(new Entry(d, branch, id, stamp));
+            entries.add(new Entry(d, branch, id, stamp, renewed));
         }
 
         public int size() {

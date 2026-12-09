@@ -818,6 +818,12 @@ after 15:00 under half; never after hard training, with readiness under 50 or on
 come from the stored day summaries (`data/DayLines`, ring) or `DeviceHistory` (watch, phone); nothing is stored but the
 display memory of the lines shown (`Prefs.dayLineSeen`, not in backups). The card shows the sentence with the facts, then
 one line of `core/DayLineBank`, picked by date and branch; the memory keeps a line from coming back within 30 days.
+Today's line stays while the device's numbers stay the same (`DayLine.stamp`, a short hash of steps, sleep, scores, debt,
+temperature, heart rate, HRV, goal and badge, stored with today's memory entry; owner, 8 December). A sync that changes them
+gives a new line: the branch shown before steps aside when another fits, and no line shown earlier that day comes again
+(they all stay in the memory, the newest entry of a date is the one shown). Between syncs a branch that starts to fit waits
+for the next new data. With a ring this means a new line after most syncs (on opening the app and in the background); the
+phone alone has no stamp, earlier days and demo mode pass none, so their line stays as before.
 
 ## Threading
 

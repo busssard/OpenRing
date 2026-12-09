@@ -363,7 +363,7 @@ final class TodayPage {
         app.openring.core.DayLine.Memory m = app.openring.core.DayLine.Memory.parse(stored);
         // a sync that brought new data gives a new line (owner, 8 December: the watch synced by hand)
         app.openring.core.DayLine.Result r = app.openring.core.DayLine.of(f, m, isToday, Locale.getDefault(),
-                p.demo() ? null : app.openring.core.DayLine.stamp(f));
+                p.demo() || !isToday ? null : app.openring.core.DayLine.stamp(f));
         if (isToday && !m.toString().equals(stored)) p.setDayLineSeen(m.toString());
         return r;
     }
