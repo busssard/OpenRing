@@ -227,20 +227,14 @@ public final class DeviceHistory {
      * the need from the nights before it), on the watch's nights: {debt in minutes, 1 when valid (5 nights) else 0, need in hours}.
      */
     public double[] debt(LocalDate day) {
-        int[] actual = new int[14], need = new int[14];
-        for (int i = 0; i < 14; i++) {
-            LocalDate di = day.minusDays(i);
-            NightRow r = night(di);
-            actual[i] = r == null ? 0 : r.night.asleepMin() * 60;
-            double[] prior = new double[90];
-            for (int k = 0; k < 90; k++) {
-                NightRow p = night(di.minusDays(k + 1));
-                prior[k] = p == null ? Double.NaN : p.night.asleepMin() * 60.0;
-            }
-            need[i] = Wellness.sleepNeedS(prior);
+        double[] asleepBack = new double[Wellness.BALANCE_BACK];
+        for (int j = 0; j < asleepBack.length; j++) {
+            NightRow r = night(day.minusDays(j));
+            asleepBack[j] = r == null ? Double.NaN : r.night.asleepMin() * 60.0;
         }
-        double[] d = Wellness.sleepDebt(actual, need);
-        return new double[] {d[0] / 60, d[1], need[0] / 3600.0};
+        Wellness.Balance b = Wellness.balance(asleepBack);
+        double[] d = Wellness.sleepDebt(b.actual, b.need);
+        return new double[] {d[0] / 60, d[1], b.need[0] / 3600.0};
     }
 
     /** Cardio capacity from the age and the watch's lowest reading of the night ending on {@code day} (the ring's Uth method), NaN for none. */
