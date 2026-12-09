@@ -823,7 +823,10 @@ temperature, heart rate, HRV, goal and badge, stored with today's memory entry; 
 gives a new line: the branch shown before steps aside when another fits, and no line shown earlier that day comes again
 (they all stay in the memory, the newest entry of a date is the one shown). Between syncs a branch that starts to fit waits
 for the next new data. With a ring this means a new line after most syncs (on opening the app and in the background); the
-phone alone has no stamp, earlier days and demo mode pass none, so their line stays as before.
+phone alone has no stamp, earlier days and demo mode pass none, so their line stays as before. The 30 day promise
+only holds with one line a day: each branch has about 10 lines of its own and 26 for any day, so with 3 new lines a day
+lines come back within a week (a simulation over 90 ordinary days: 234 of 270 lines repeated within 30 days). Today's
+entries with a stamp are not capped; at 5 a day the stored memory grows to about 12 KB.
 
 ## Threading
 
