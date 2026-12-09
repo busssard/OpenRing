@@ -388,13 +388,20 @@ public class EffectPipelineTest {
         check("#380 phase 2: the detail line shows for a listener", FactorEffect.shown(alc, FactorEffect.SNORE) && !FactorEffect.shown(plain.get(0), FactorEffect.SNORE), null);
         check("#380 phase 2: reading changes no row", (soundRows(db) + stored(db)).equals(rows), null);
         check("#380 phase 2: well under a second", ms < 1000, ms);
+        // a listened night whose morning has no ring night (the ring charged overnight, worn only in the daytime) gives no snoring
+        LocalDate dayOnly = today.minusDays(10); // listened (every other night from today)
+        db.putDay(dayOnly.toString(), "{\"date\":\"" + dayOnly + "\",\"steps\":5000,\"asleep_min\":null,\"rhr\":null,\"hrv\":null,\"temp\":null}");
+        LifeEffects.forget();
+        FactorEffect.Measure s2 = find(read(db, today, z, false), LifeTags.ALCOHOL).m[FactorEffect.SNORE];
+        check("#380 phase 2: a listened night without a ring night that morning is not counted for snoring", s2.nWith + s2.nWithout == s.nWith + s.nWithout - 1,
+                s2.nWith + s2.nWithout + " " + (s.nWith + s.nWithout));
         // a night that is still running does not count; once closed it does (and the stamp works it out again)
         // the night before yesterday's morning was not listened (every other night); one still running there
         double st = today.minusDays(2).atTime(23, 0).atZone(z).toEpochSecond();
         app.openring.data.Sounds.addNight(db, st, st + 3 * 3600, -60.0, 0, null);
         List<FactorEffect.Result> running = read(db, today, z, false);
         check("#380 phase 2: a running night changes no count", find(running, LifeTags.ALCOHOL).m[FactorEffect.SNORE].nWith + find(running, LifeTags.ALCOHOL).m[FactorEffect.SNORE].nWithout
-                == s.nWith + s.nWithout, null);
+                == s2.nWith + s2.nWithout, null);
     }
 
     /** Every row of the three sound tables as one text. */

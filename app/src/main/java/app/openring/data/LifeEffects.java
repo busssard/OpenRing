@@ -98,8 +98,11 @@ public final class LifeEffects {
             boolean out1 = !left.isEmpty() && left.overlaps(day.minusDays(1).atTime(18, 0).atZone(zone).toEpochSecond(),
                     day.atTime(12, 0).atZone(zone).toEpochSecond());
             app.openring.core.SoundNights.Total t = sounds.get(day);
-            out.add(new FactorEffect.Night(day, TrendDays.num(o.get("hrv")), TrendDays.num(o.get("rhr")), TrendDays.num(o.get("temp")),
-                    TrendDays.num(o.get("sleep_score")), t == null ? Double.NaN : t.snoreMin, out1));
+            double hrv = TrendDays.num(o.get("hrv")), rhr = TrendDays.num(o.get("rhr")), temp = TrendDays.num(o.get("temp"));
+            // snoring only with a ring night that morning (a key without a value, a day worn only in the daytime, has none), so
+            // such a night is not in the snoring usual either (a row's counts already leave it out, FactorEffect.anyValue)
+            boolean ringNight = !Double.isNaN(TrendDays.num(o.get("asleep_min"))) || !Double.isNaN(hrv) || !Double.isNaN(rhr) || !Double.isNaN(temp);
+            out.add(new FactorEffect.Night(day, hrv, rhr, temp, TrendDays.num(o.get("sleep_score")), t == null || !ringNight ? Double.NaN : t.snoreMin, out1));
         }
         return out;
     }
