@@ -1090,7 +1090,8 @@ public final class Trends {
      * days (19 %)." Plain shares, no range: a count of days logged by hand is the evidence itself. A month without any logged
      * factor says so. The days so far count today, as the chart's dot and touch text do (a tag counts once it is logged, unlike
      * phase 1's values, which are final only once the day is over); as phase 1's {@link #compare}, under {@link #MIN_DAYS} days
-     * of this month (also of a history that started in it) {@link #TOO_FEW_NOW}.
+     * of this month (also of a history that started in it) {@link #TOO_FEW_NOW}, and under {@link #MIN_DAYS} days of last
+     * month (a history that started late in it) "Too few days in March to compare." (issue #523).
      */
     public static String lifeCompare(Map<LocalDate, List<String>> days, String key, String name, LocalDate today, LocalDate first) {
         if (today.getDayOfMonth() < MIN_DAYS) return TOO_FEW_NOW;
@@ -1099,6 +1100,8 @@ public final class Trends {
         // from the 7th on, the newest period is this month; none (no history yet) or too few of its days: too few to compare
         if (now == null || now.of < MIN_DAYS) return TOO_FEW_NOW;
         Bucket last = v.buckets.size() < 2 ? null : v.buckets.get(v.buckets.size() - 2);
+        // as phase 1: a last month the history only reaches with a few days is too short to compare (issue #523)
+        if (last != null && last.of < MIN_DAYS) return "Too few days in " + monthName(today.withDayOfMonth(1).minusMonths(1)) + " to compare.";
         boolean n = now != null && now.logged, b = last != null && last.logged;
         if (!n && !b) return "Nothing logged this month or last month.";
         StringBuilder s = new StringBuilder("This month: ");
