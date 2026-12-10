@@ -142,7 +142,7 @@ So the Swiss shop offers three price classes: premium (Oura, Samsung, Ultrahuman
 
 Circular, Luna (Noise), boAt, Femometer, Muse, Happy Ring, Velia, TESLA Ring, Da Rings (Moyoung), the KSIX Ring app, Ultrahuman Ring Pro and Rare, RingConn Gen 1, Dreame, and rings built on the Yucheng YCBT SDK: I found no public protocol description. Movano (Evie) announced a merger with Corvex, an AI infrastructure firm, after exploring strategic options ([RTTNews](https://www.rttnews.com/3540154/movano-explores-strategic-options-pauses-form-10-q-filing.aspx), [Goodwin](https://www.goodwinlaw.com/en/news-and-events/news/2025/11/announcements-practices-cm-corvex-to-go-public-in-all-stock-merger)); the Evie was a US product, so it is not worth a driver.
 
-Partial version for these: Open Ring already has a "Watch check" (#251) that records how an unknown device talks without pairing it. A "Ring check" built the same way (GATT table, names, a short notify capture, exportable without health data) would let an owner of any unknown ring send us the facts we need. That is how Circular or Luna could become possible without us buying every ring.
+Partial version for these: the Device check (Settings, Watch, *Check a ring or watch*, nightly only; #251, #430) records how an unknown ring or watch talks without pairing it (GATT table, names, a short notify capture, no health data). Its report gives us the facts we need, so Circular or Luna could become possible without us buying every ring.
 
 ## 4. Ranking
 
@@ -158,7 +158,7 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 
 * Amazfit Helio Ring: key issued by Zepp's servers; our app cannot fetch it (no INTERNET permission, on purpose). Only possible if the person brings the key from an outside tool, and the Zepp OS protocol is large.
 * Movano Evie: US only, and the company's future as a ring maker is unclear after the Corvex merger.
-* Everything in 3.8: not blocked, but unknown; needs a capture from an owner (Ring check idea) before any estimate.
+* Everything in 3.8: not blocked, but unknown; needs a Device check report from an owner before any estimate.
 
 ## 5. Sources
 
@@ -184,13 +184,13 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
   workouts, ECG; ScanWatch 2 marked experimental; temperature, HRV, respiratory rate and cycle tracking not supported there.
 * **withouthings** decodes temperature, breath rate, steps, heart rate, battery and ECG on a ScanWatch 2.
 * **Connecting:** the watch may refuse switching notifications on until the link is encrypted, a moment after connecting
-  (public notes on the original ScanWatch: wait about 2 s, retry); Open Ring retries 3 times, 2 s apart (#471).
+  (public notes on the original ScanWatch: wait about 2 s, retry); Open Ring tries up to 3 times, 2 s apart (#471).
 * **Display screens:** the Steel HR's 7 screen ids are not sent to a ScanWatch (#471).
 * **Sensors by model:** Horizon (2022, first generation) has no temperature and no HRV; ScanWatch 2, Nova and Nova
   Brilliant have 24/7 temperature, overnight HRV, SpO2 and ECG.
 * **Open questions:** HRV and REM records (nobody decodes them yet); whether ECG works without the Withings app.
-* **Status in Open Ring:** being worked on, [#469](https://github.com/busssard/OpenRing/issues/469) and
-  [#471](https://github.com/busssard/OpenRing/pull/471). Effort: small for Steel HR parity, medium for temperature.
+* **Status in Open Ring:** [#471](https://github.com/busssard/OpenRing/pull/471) (merged, in the nightly) and
+  [#469](https://github.com/busssard/OpenRing/issues/469) (open). Effort: small for Steel HR parity, medium for temperature.
 
 ### 6.2 WHOOP 4.0, 5.0 and MG
 
