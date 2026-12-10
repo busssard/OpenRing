@@ -8,6 +8,8 @@ completely, then read the two guides it points to before changing anything:
 * [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): layout, build, tests, making a change, releases
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): ring protocol, storage, analysis, threading, ring facts
 * [ROADMAP.md](ROADMAP.md): where the app is going (goal, now, next, not doing); check plans against it
+* [docs/PROTOCOLS.md](docs/PROTOCOLS.md): what is known about every tracker's protocol (sources, licenses, effort);
+  read it before any device work and add new findings to it (the goal: one ring to track them all)
 
 ## Who it is for
 * The owner is GitHub `busssard`. The main tester wears a **Ring 4 (ORE_07, fw 2.6.7)** on an
