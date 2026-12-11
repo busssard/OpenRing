@@ -204,6 +204,8 @@ public final class GattLink implements RingClient.Link {
         notifyChar = svc.getCharacteristic(Protocol.NOTIFY);
         if (writeChar == null || notifyChar == null) throw new IOException("ring characteristics missing");
         if (!subscribe()) {
+            // the descriptor's answer, so a lost bond (#232) can be told apart from distance in the Data check
+            log.log("subscription refused (" + subscribeResult + (connected ? ")" : ", link gone)"));
             // refused because the link is gone: bonding and a second try cannot help (issue #231)
             if (!connected) throw new IOException(LinkWait.SETUP_DROPPED);
             log.log("ring wants an encrypted link; bonding");
@@ -261,15 +263,22 @@ public final class GattLink implements RingClient.Link {
         return LinkWait.poll(q, ms, up, LinkWait.SETUP_DROPPED);
     }
 
+    /** What the last {@link #subscribe()} got back, only for the log line when it was refused. */
+    private String subscribeResult = "";
+
     private boolean subscribe() throws IOException, InterruptedException {
         gatt.setCharacteristicNotification(notifyChar, true);
         BluetoothGattDescriptor cccd = notifyChar.getDescriptor(Protocol.CCCD);
         if (cccd == null) return true;
         descAcks.clear();
         boolean started = Gatt.startDescriptorWrite(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-        if (!started) return false;
+        if (!started) {
+            subscribeResult = "write not started";
+            return false;
+        }
         // the system pairing consent can appear here, so give the user time to accept it
         Integer st = await(descAcks, TimeUnit.SECONDS.toMillis(45));
+        subscribeResult = st == null ? "no answer" : "status " + st;
         return st != null && st == BluetoothGatt.GATT_SUCCESS;
     }
 

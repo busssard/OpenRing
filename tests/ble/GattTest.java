@@ -171,8 +171,8 @@ public final class GattTest {
         String gl = read(root + "ble/GattLink.java"), wl = read(root + "ble/WatchLink.java"), ws = read(root + "ble/WatchSync.java");
         check("GattLink other channels: acks cleared, then the write, then 5 s only for a started write",
                 has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[^;]*;[\\s\\S]{0,700}?Integer st = started \\? await\\(descAcks, TimeUnit\\.SECONDS\\.toMillis\\(5\\)\\) : null;"), "");
-        check("GattLink subscribe: acks cleared, a refused start returns false, then up to 45 s for the pairing consent",
-                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[\\s\\S]{0,700}?if \\(!started\\) return false;\\s*//[^\\n]*\\n\\s*Integer st = await\\(descAcks, TimeUnit\\.SECONDS\\.toMillis\\(45\\)\\);"), "");
+        check("GattLink subscribe: acks cleared, a refused start returns false, then up to 45 s for the pairing consent, the answer kept for the log",
+                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[\\s\\S]{0,700}?if \\(!started\\) \\{\\s*subscribeResult = \"write not started\";\\s*return false;\\s*\\}\\s*//[^\\n]*\\n\\s*Integer st = await\\(descAcks, TimeUnit\\.SECONDS\\.toMillis\\(45\\)\\);\\s*subscribeResult = st == null \\? \"no answer\" : \"status \" \\+ st;"), "");
         check("GattLink write: up to 5 tries 60 ms apart, then 6 s for the answer, ended by a drop (#231)",
                 has(gl, "for \\(int attempt = 0; attempt < 5 && !started; attempt\\+\\+\\) \\{[\\s\\S]{0,500}?if \\(!started\\) SystemClock\\.sleep\\(60\\);\\s*\\}")
                         && gl.contains("Integer st = LinkWait.poll(writeAcks, TimeUnit.SECONDS.toMillis(6), up, LinkWait.DROPPED);"), "");
@@ -184,9 +184,9 @@ public final class GattTest {
                         && has(gl, "public boolean up\\(\\) \\{\\s*return connected;\\s*\\}"), "");
         check("GattLink: no answer queue is polled with a timeout outside LinkWait",
                 !has(gl, "(mtuAcks|discovered|descAcks|writeAcks)\\.poll\\("), "");
-        check("GattLink: a too small MTU or a refused subscription on a dropped link ends with the setup text, before the MTU error and bonding",
+        check("GattLink: a too small MTU or a refused subscription on a dropped link ends with the setup text, before the MTU error and bonding; a refusal is logged with the descriptor's answer first (#232)",
                 has(gl, "if \\(mtu < 100 && !connected\\) throw new IOException\\(LinkWait\\.SETUP_DROPPED\\);\\s*if \\(mtu < 100\\) throw")
-                        && has(gl, "if \\(!subscribe\\(\\)\\) \\{\\s*//[^\\n]*\\n\\s*if \\(!connected\\) throw new IOException\\(LinkWait\\.SETUP_DROPPED\\);\\s*log\\.log\\(\"ring wants an encrypted link; bonding\"\\);\\s*ensureBond\\(\\);"), "");
+                        && has(gl, "if \\(!subscribe\\(\\)\\) \\{\\s*//[^\\n]*\\n\\s*log\\.log\\(\"subscription refused \\(\" \\+ subscribeResult[^;]*;\\s*//[^\\n]*\\n\\s*if \\(!connected\\) throw new IOException\\(LinkWait\\.SETUP_DROPPED\\);\\s*log\\.log\\(\"ring wants an encrypted link; bonding\"\\);\\s*ensureBond\\(\\);"), "");
         check("GattLink: the connection callback is unchanged (connected, connState, the inbox's wake up)",
                 gl.contains("connected = newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS;\n            connState.offer(connected ? 1 : -Math.max(1, status));\n            if (!connected) inbox.offer(new byte[0]);"), "");
         check("WatchLink: acks cleared, then the write, then at most 3 s and never past the check's end",
