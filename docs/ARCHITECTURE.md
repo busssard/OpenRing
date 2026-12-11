@@ -174,8 +174,10 @@ so that it is the only index they can use (a unary `+` on `start` and `day`, `Db
 so they read the nights ending after the boundary instead of every night since install, on any SQLite version and without
 `INDEXED BY`; the rows are those of the queries before. The open also drops `ev_epoch_ds ON events(epoch, ds)` (issue
 #257), which no query used and which took about 12 % of the file and of every backup; nothing makes it any more. Neither
-touches a row and `VERSION` stays, so a backup of this version still restores in the version before. The freed pages stay
-inside the live file for new events (no `VACUUM`); a backup copy (`VACUUM INTO`) is written fresh and is smaller at once.
+touches a row and `VERSION` stays, so a backup of this version still restores in the version before. Android builds SQLite
+with auto vacuum on (`SQLITE_DEFAULT_AUTOVACUUM=1` in AOSP's external/sqlite, Android 8 onwards), so the freed pages leave the
+live file when the drop commits (no `VACUUM` needed) and every backup is smaller, the plain file copy of Android 8 to 10 as
+well as `VACUUM INTO`; `PipelineTest.indexAutoVacuum257` checks it with auto vacuum FULL.
 
 A failed shrink is noted for the Data check (issue #299): one kv row `DataCheck.SHRINK_ERROR` written after the delete
 committed, with the step, the time and the error's class and place (never its message), gone with the next delete and

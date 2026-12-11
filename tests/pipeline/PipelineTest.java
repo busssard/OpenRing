@@ -1002,6 +1002,7 @@ public class PipelineTest {
         indexUpgrade257();
         indexRestore257();
         indexLarge257();
+        indexAutoVacuum257();
 
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -18973,6 +18974,44 @@ public class PipelineTest {
         check("#257 a year: every event the same after the open, the live file not larger", digest254(events58(db)).equals(ev) && file.length() <= live0, file.length());
         app.openring.data.Exporter.release(snap);
         oldCopy.delete();
+        clean254();
+    }
+
+    /**
+     * Issue #257, the live file on the phone: Android builds SQLite with {@code SQLITE_DEFAULT_AUTOVACUUM=1} (external/sqlite,
+     * Android 8 and every version since), so the app's history file has auto vacuum FULL and the pages the dropped index
+     * freed leave the file when the open commits. The desktop SQLite of these tests has it off, so the file is switched first
+     * ({@code PRAGMA auto_vacuum = FULL} and {@code VACUUM}, as a file made on a phone). Then the live file itself is smaller,
+     * which is also what a backup on Android 8 to 10 copies (no {@code VACUUM INTO} there), and every event stays.
+     */
+    static void indexAutoVacuum257() throws Exception {
+        Context c = freshDb("openring257-autovacuum");
+        MADE_254.add(c);
+        Db db = Db.get(c);
+        long t0 = LocalDate.parse("2025-09-01").atStartOfDay(Z58).toEpochSecond();
+        add58(db, 1, t0, 120, 0);
+        long events = db.eventCount();
+        String ev = digest254(events58(db));
+        java.io.File file = c.getDatabasePath(Db.REAL);
+        version380(c, CUR, "CREATE INDEX ev_epoch_ds ON events(epoch, ds)");
+        long mode;
+        try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file.getPath()); java.sql.Statement st = cn.createStatement()) {
+            st.execute("PRAGMA auto_vacuum = FULL");
+            st.execute("VACUUM");
+            try (java.sql.ResultSet r = st.executeQuery("PRAGMA auto_vacuum")) {
+                r.next();
+                mode = r.getLong(1);
+            }
+        }
+        long live0 = file.length();
+        db = Db.get(c);
+        db.getReadableDatabase();
+        long live1 = file.length();
+        System.out.println("  #257 auto vacuum FULL (as on Android), " + events + " events: live file " + live0 / 1024 + " KB with the index, "
+                + live1 / 1024 + " KB after the open that drops it (" + (100 - 100 * live1 / live0) + " % less)");
+        check("#257 auto vacuum FULL (as on Android): the live file is at least 8 % smaller after the open, every event the same",
+                mode == 1 && live1 < live0 * 0.92 && digest254(events58(db)).equals(ev) && db.eventCount() == events
+                        && fileIndex257(file, "ev_epoch_ds") == 0, "mode " + mode + ", " + live0 + " / " + live1);
         clean254();
     }
 

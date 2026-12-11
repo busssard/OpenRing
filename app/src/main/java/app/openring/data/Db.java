@@ -371,8 +371,9 @@ public final class Db extends SQLiteOpenHelper {
      * Issue #257: {@code ev_epoch_ds ON events(epoch, ds)}, made by {@link #onCreate} up to this change, was never used by a
      * query (the dating reads by {@code seg} and id) and took about 12 % of the file and of every backup. Only the index goes,
      * never a row; {@code IF EXISTS}: safe to run twice, a no op (no write) once it is gone, and a restored older backup loses
-     * it at its open. The freed pages stay in the file for new events (no {@code VACUUM}, which would rewrite the whole file);
-     * a backup copy is written fresh (Exporter.snapshot) and is smaller at once.
+     * it at its open. Android builds SQLite with auto vacuum on ({@code SQLITE_DEFAULT_AUTOVACUUM=1}), so the freed pages
+     * leave the live file when the drop commits and every backup is smaller, the file copy of Android 8 to 10 too (no
+     * {@code VACUUM}, which would rewrite the whole file; checked in PipelineTest with auto vacuum FULL).
      */
     static void dropUnusedIndexes(SQLiteDatabase db) {
         db.execSQL("DROP INDEX IF EXISTS ev_epoch_ds");
@@ -926,7 +927,7 @@ public final class Db extends SQLiteOpenHelper {
      * The reads after every sync that look at the nights ending at or after a boundary (issue #271). Each is bounded only by
      * stop, so the index nights_stop (createReadIndexes) is the one that fits; the unary + on start and day keeps SQLite from
      * the key on start and from nights_day, which it would otherwise walk from the first night ever stored. Without statistics
-     * and on every SQLite version (Android 8 has 3.18) the plan is then nights_stop, and no INDEXED BY is needed, which would
+     * and on the SQLite versions tested the plan is then nights_stop, and no INDEXED BY is needed, which would
      * fail where the index is missing (a file opened read only). +start and +day are the same values: the rows are those of
      * the queries before. The app binds text (as Android does): where +start, which has no affinity, is compared with a bound,
      * CAST keeps the comparison numeric; a bound that is no number (NaN, Infinity) matches no stop >= ?, as before.
