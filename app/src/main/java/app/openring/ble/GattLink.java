@@ -210,7 +210,7 @@ public final class GattLink implements RingClient.Link {
             if (!connected) throw new IOException(LinkWait.SETUP_DROPPED);
             log.log("ring wants an encrypted link; bonding");
             ensureBond();
-            if (!subscribe()) throw new IOException("could not subscribe to ring notifications even after bonding");
+            if (!subscribe()) throw new IOException("could not subscribe to ring notifications even after bonding (" + subscribeResult + ")");
         }
         log.log("subscribed");
         subscribeOthers(svc);

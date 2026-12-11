@@ -73,7 +73,8 @@ public class LinkWaitTest {
     }
 
     public static void main(String[] args) throws Exception {
-        // upper time limits leave about 1 s for a busy CI machine; the lower limits stay strict (no wait got shorter)
+        // upper time limits leave about 1 s for a busy CI machine, the lower limits stay strict (no wait got shorter); the
+        // "at once" checks stay below one slice, so a first look that waited a slice would still fail
         final long slice = LinkWait.SLICE_MS;
         check("a drop is seen within a quarter second", slice == 250, slice);
 
@@ -114,7 +115,7 @@ public class LinkWaitTest {
         Flag f3 = new Flag();
         f3.on.set(false);
         Out o3 = run(new LinkedBlockingQueue<Integer>(), 20000, f3, LinkWait.DROPPED);
-        check("a link already gone ends at once with the text given", LinkWait.DROPPED.equals(o3.error) && o3.took < 1000, o3.error + " " + o3.took);
+        check("a link already gone ends at once with the text given", LinkWait.DROPPED.equals(o3.error) && o3.took < slice, o3.error + " " + o3.took);
 
         // an answer that came before the drop still wins (a reply just before the link went is used)
         LinkedBlockingQueue<Integer> q4 = new LinkedBlockingQueue<Integer>();
@@ -125,7 +126,7 @@ public class LinkWaitTest {
         check("an answer queued before the drop wins over the drop", o4.answer != null && o4.answer == 5 && o4.error == null, o4.answer + " " + o4.error);
         // and the next wait on the same gone link fails at once
         Out o4b = run(q4, 6000, f4, LinkWait.SETUP_DROPPED);
-        check("the next wait on the gone link fails at once", LinkWait.SETUP_DROPPED.equals(o4b.error) && o4b.took < 1000, o4b.took);
+        check("the next wait on the gone link fails at once", LinkWait.SETUP_DROPPED.equals(o4b.error) && o4b.took < slice, o4b.took);
 
         // an answer and the drop in the same moment: the answer offered first is used
         final LinkedBlockingQueue<Integer> q4c = new LinkedBlockingQueue<Integer>();
@@ -181,7 +182,7 @@ public class LinkWaitTest {
         // zero and negative timeouts: what is there, else null at once
         LinkedBlockingQueue<Integer> q7 = new LinkedBlockingQueue<Integer>();
         Out o7 = run(q7, 0, new Flag(), LinkWait.SETUP_DROPPED);
-        check("a zero timeout with nothing there gives null at once", o7.answer == null && o7.error == null && o7.took < 1000, o7.took);
+        check("a zero timeout with nothing there gives null at once", o7.answer == null && o7.error == null && o7.took < slice, o7.took);
         q7.offer(3);
         Out o7b = run(q7, -5, new Flag(), LinkWait.SETUP_DROPPED);
         check("a negative timeout still gives what is there", o7b.answer != null && o7b.answer == 3, o7b.answer);
