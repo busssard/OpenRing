@@ -86,8 +86,208 @@ public class DayLineTest {
         bank();
         tree();
         variety();
+        afterSync();
         System.out.println("DayLineTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    // ---------------------------------------------------------------------------------- a new line after a sync (owner, 8 December)
+
+    static void afterSync() {
+        DayLine.Facts f = day();
+        f.device = DayLine.WATCH;
+        f.bedScreenMin = 60; // late phone use: the screen line fits
+        DayLine.Memory m = DayLine.Memory.parse(null);
+        String s1 = DayLine.stamp(f);
+        DayLine.Result a = DayLine.of(f, m, true, Locale.ENGLISH, s1);
+        eq("after sync: the morning's line is the screen one", a.decision.branch, DayLine.SCREEN);
+        DayLine.Result again = DayLine.of(f, m, true, Locale.ENGLISH, DayLine.stamp(f));
+        eq("after sync: no new data, the same line all day", again.lineId, a.lineId);
+        // the watch syncs: more steps, a new night score
+        f.steps = 9800;
+        f.sleepScore = 82;
+        String s2 = DayLine.stamp(f);
+        check("after sync: new data changes the stamp", !s2.equals(s1));
+        DayLine.Result b = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        check("after sync: a new line", !b.lineId.equals(a.lineId), b.lineId);
+        check("after sync: the screen line steps aside for the next branch that fits", b.decision.branch != DayLine.SCREEN, b.decision.branch);
+        boolean said = false;
+        for (DayLine.Check c : b.decision.checks) if (c.branch == DayLine.SCREEN && c.facts.contains("new data since")) said = true;
+        check("after sync: Why this line says the earlier one stepped aside", said);
+        DayLine.Result still = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        eq("after sync: then the new line stays until the next new data", still.lineId, b.lineId);
+        // a fact outside the stamp changes later the same day (more phone use in the night): the line still stays
+        f.nightScreenMin = 40;
+        eq("after sync: a fact outside the stamp keeps it", DayLine.stamp(f), s2);
+        DayLine.Result later = DayLine.of(f, m, true, Locale.ENGLISH, s2);
+        eq("after sync: other facts changing between syncs keep the line", later.lineId, b.lineId);
+        boolean renewedWhy = false;
+        for (DayLine.Check c : later.decision.checks) if (c.branch == DayLine.SCREEN && c.facts.contains("stepped aside earlier today after new data")) renewedWhy = true;
+        check("after sync: Why this line says the screen line stepped aside after new data", renewedWhy);
+        // the next sync: a third line, never one shown earlier today, and every line of the day stays in the memory
+        f.steps = 11200;
+        DayLine.Result c3 = DayLine.of(f, m, true, Locale.ENGLISH, DayLine.stamp(f));
+        check("after sync: a third line is none of the day's earlier ones", !c3.lineId.equals(a.lineId) && !c3.lineId.equals(b.lineId),
+                a.lineId + " " + b.lineId + " " + c3.lineId);
+        String all = m.toString();
+        check("after sync: the lines that stepped aside stay in the memory", all.contains(" " + a.lineId + " ") && all.contains(" " + b.lineId + " "), all);
+        DayLine.Result tomorrow = DayLine.of(nextDay(f), m, true, Locale.ENGLISH, null);
+        check("after sync: none of today's lines comes again tomorrow", !tomorrow.lineId.equals(a.lineId) && !tomorrow.lineId.equals(b.lineId)
+                && !tomorrow.lineId.equals(c3.lineId), tomorrow.lineId);
+        // only one branch fits (a plain weekday): still a new line, never the same one
+        DayLine.Facts plain = day();
+        plain.device = DayLine.WATCH;
+        plain.bedScreenMin = 0;
+        plain.nightScreenMin = 0;
+        DayLine.Memory pm = DayLine.Memory.parse(null);
+        DayLine.Result p1 = DayLine.of(plain, pm, true, Locale.ENGLISH, DayLine.stamp(plain));
+        plain.steps = 6000;
+        DayLine.Result p2 = DayLine.of(plain, pm, true, Locale.ENGLISH, DayLine.stamp(plain));
+        eq("after sync: the same branch when nothing else fits", p2.decision.branch, p1.decision.branch);
+        check("after sync: but another line of it", !p2.lineId.equals(p1.lineId), p1.lineId + " " + p2.lineId);
+        // the phone alone has no stamp (its steps change all the time): the line stays for the day
+        DayLine.Facts phone = day();
+        phone.device = DayLine.PHONE;
+        check("after sync: the phone alone has no stamp", DayLine.stamp(phone) == null);
+        // the memory keeps the stamp and still reads lines stored before (three fields)
+        DayLine.Memory old = DayLine.Memory.parse("2026-12-07 screen screen.2");
+        eq("after sync: an entry from before reads", old.size(), 1);
+        String stored = m.toString();
+        check("after sync: the stamp is stored with today's line", stored.contains(" " + s2), stored);
+        eq("after sync: and read back", DayLine.Memory.parse(stored).toString(), stored);
+        // an entry without a stamp (from an older version) is not treated as new data, it only gets the stamp
+        DayLine.Memory upgrade = DayLine.Memory.parse(WED + " screen " + a.lineId);
+        DayLine.Facts g = day();
+        g.device = DayLine.WATCH;
+        g.bedScreenMin = 60;
+        DayLine.Result u = DayLine.of(g, upgrade, true, Locale.ENGLISH, DayLine.stamp(g));
+        eq("after sync: an older entry keeps its line", u.lineId, a.lineId);
+        check("after sync: and now has a stamp", upgrade.toString().split(" ").length == 4, upgrade.toString());
+        // a branch that starts to fit between syncs without a line change from new data: it waits, and Why this line says so
+        DayLine.Facts h = day();
+        h.device = DayLine.WATCH;
+        h.bedScreenMin = 0;
+        h.nightScreenMin = 0;
+        DayLine.Memory hm = DayLine.Memory.parse(null);
+        String hs = DayLine.stamp(h);
+        DayLine.Result h1 = DayLine.of(h, hm, true, Locale.ENGLISH, hs);
+        h.nightScreenMin = 40; // late phone use, no sync
+        DayLine.Result h2 = DayLine.of(h, hm, true, Locale.ENGLISH, hs);
+        eq("after sync: a branch that starts to fit without new data waits", h2.lineId, h1.lineId);
+        boolean waits = false, wrong = false;
+        for (DayLine.Check c : h2.decision.checks) {
+            if (c.branch == DayLine.SCREEN && c.facts.contains("waits for the next sync")) waits = true;
+            if (c.facts.contains("new data")) wrong = true;
+        }
+        check("after sync: Why this line says it waits for the next sync", waits);
+        check("after sync: and does not speak of new data when none came", !wrong);
+        // the stale warning is about the data itself: with an unchanged stamp it still shows
+        h.sinceSyncH = 30;
+        DayLine.Result st = DayLine.of(h, hm, true, Locale.ENGLISH, hs);
+        eq("after sync: the stale warning shows with an unchanged stamp", st.decision.branch, DayLine.STALE);
+        // an earlier day keeps the line it showed, whatever was synced for it later (yesterday's last steps after midnight)
+        DayLine.Facts past = day();
+        past.device = DayLine.WATCH;
+        past.bedScreenMin = 60;
+        DayLine.Memory pastMem = DayLine.Memory.parse(null);
+        DayLine.Result shown = DayLine.of(past, pastMem, true, Locale.ENGLISH, DayLine.stamp(past));
+        past.isToday = false;
+        past.hourNow = Double.NaN;
+        past.steps = 12345;
+        DayLine.Result later2 = DayLine.of(past, pastMem, false, Locale.ENGLISH, DayLine.stamp(past));
+        eq("after sync: a past day keeps its line after later data", later2.lineId, shown.lineId);
+        eq("after sync: and its branch", later2.decision.branch, shown.decision.branch);
+        boolean pastSays = false;
+        for (DayLine.Check c : later2.decision.checks) if (c.facts.contains("new data") || c.facts.contains("next sync")) pastSays = true;
+        check("after sync: a past day's Why this line speaks of no sync", !pastSays);
+        // (a) the morning showed the screen line, a sync gave another: the next day shows the last one, not the morning's
+        DayLine.Facts pa = day();
+        pa.device = DayLine.WATCH;
+        pa.bedScreenMin = 60;
+        DayLine.Memory pam = DayLine.Memory.parse(null);
+        DayLine.Result morning = DayLine.of(pa, pam, true, Locale.ENGLISH, DayLine.stamp(pa));
+        pa.steps = 9800;
+        pa.sleepScore = 82;
+        DayLine.Result synced = DayLine.of(pa, pam, true, Locale.ENGLISH, DayLine.stamp(pa));
+        check("past day (a): the sync gave another line", !synced.lineId.equals(morning.lineId), morning.lineId + " " + synced.lineId);
+        String pamBefore = pam.toString();
+        pa.isToday = false;
+        pa.hourNow = Double.NaN;
+        DayLine.Result pastA = DayLine.of(pa, pam, false, Locale.ENGLISH, null);
+        eq("past day (a): the next day it shows the day's last line", pastA.lineId, synced.lineId);
+        eq("past day (a): and its branch", pastA.decision.branch, synced.decision.branch);
+        boolean aSays = false;
+        for (DayLine.Check c : pastA.decision.checks) if (c.facts.contains("new data") || c.facts.contains("next sync")) aSays = true;
+        check("past day (a): Why this line speaks of no sync", !aSays);
+        eq("past day (a): looking back writes nothing to the memory", pam.toString(), pamBefore);
+        // (b) the plain line held all day while late phone use started to fit without a sync: the next day it is still the plain line
+        DayLine.Facts pb = day();
+        pb.device = DayLine.WATCH;
+        pb.bedScreenMin = 0;
+        pb.nightScreenMin = 0;
+        DayLine.Memory pbm = DayLine.Memory.parse(null);
+        String pbs = DayLine.stamp(pb);
+        DayLine.Result held = DayLine.of(pb, pbm, true, Locale.ENGLISH, pbs);
+        pb.nightScreenMin = 40;
+        DayLine.Result held2 = DayLine.of(pb, pbm, true, Locale.ENGLISH, pbs);
+        eq("past day (b): the plain line held all day", held2.lineId, held.lineId);
+        pb.isToday = false;
+        pb.hourNow = Double.NaN;
+        DayLine.Result pastB = DayLine.of(pb, pbm, false, Locale.ENGLISH, null);
+        eq("past day (b): the next day it is the line the day showed", pastB.lineId, held.lineId);
+        eq("past day (b): not the screen line it never showed", pastB.decision.branch, held.decision.branch);
+        boolean bKept = false, bSays = false;
+        for (DayLine.Check c : pastB.decision.checks) {
+            if (c.branch == DayLine.SCREEN && c.facts.contains("kept the line this day showed")) bKept = true;
+            if (c.facts.contains("new data") || c.facts.contains("next sync")) bSays = true;
+        }
+        check("past day (b): Why this line says the day's line was kept", bKept);
+        check("past day (b): and speaks of no sync", !bSays);
+        // the day's newest line no longer fits the final facts (time to move, no steps known now): the line before it, if it fits
+        DayLine.Facts pc = day();
+        pc.device = DayLine.WATCH;
+        pc.isToday = false;
+        DayLine.Memory pcm = DayLine.Memory.parse(WED + " ordinary ordinary.4 aaaa;" + WED + " move move.3 bbbb+");
+        DayLine.Result pastC = DayLine.of(pc, pcm, false, Locale.ENGLISH, null);
+        eq("past day: a line that no longer fits gives way to the day's earlier one", pastC.lineId, "ordinary.4");
+        // a past day only showed the stale warning (meaningless once the day is over): the tree decides on the day's facts
+        DayLine.Facts pd = day();
+        pd.device = DayLine.WATCH;
+        pd.isToday = false;
+        DayLine.Memory pdm = DayLine.Memory.parse(WED + " stale stale.1 cccc");
+        DayLine.Result pastD = DayLine.of(pd, pdm, false, Locale.ENGLISH, null);
+        eq("past day: the stale warning is not kept", pastD.decision.branch, DayLine.ORDINARY);
+        // never opened that day: the tree decides, as before
+        DayLine.Result pastE = DayLine.of(pd, DayLine.Memory.parse(null), false, Locale.ENGLISH, null);
+        eq("past day: no line noted, the tree decides", pastE.decision.branch, DayLine.ORDINARY);
+        // the stamp is the same number in every version (it is stored): pinned for one set of facts
+        DayLine.Facts pin = day();
+        pin.device = DayLine.RING;
+        pin.steps = 8000;
+        pin.asleepMin = 420;
+        pin.readiness = 80;
+        pin.sleepScore = 78;
+        pin.debtMin = 60;
+        pin.tempDev = 0.1;
+        pin.rhr = 52;
+        pin.hrv = 45;
+        pin.goalToday = Boolean.FALSE;
+        pin.badge = null;
+        eq("after sync: the stamp of fixed facts stays the same across versions", DayLine.stamp(pin), PINNED_STAMP);
+        // the renewed mark is stored and read back
+        DayLine.Memory r = DayLine.Memory.parse(WED + " move move.1 abc+");
+        eq("after sync: the renewed mark reads back", r.toString(), WED + " move move.1 abc+");
+    }
+
+    static final String PINNED_STAMP = "bed157a6";
+
+    static DayLine.Facts nextDay(DayLine.Facts f) {
+        DayLine.Facts n = day();
+        n.date = f.date.plusDays(1);
+        n.device = f.device;
+        n.bedScreenMin = f.bedScreenMin;
+        n.nightScreenMin = f.nightScreenMin;
+        return n;
     }
 
     // ---------------------------------------------------------------------------------- the bank
