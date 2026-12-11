@@ -144,7 +144,7 @@ public final class Db extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE events (id INTEGER PRIMARY KEY, epoch INTEGER NOT NULL, tag INTEGER NOT NULL, ds INTEGER NOT NULL,"
                 + " body BLOB NOT NULL, captured INTEGER NOT NULL, unix REAL, UNIQUE(tag, ds, body) ON CONFLICT IGNORE)");
         db.execSQL("CREATE INDEX ev_tag_unix ON events(tag, unix)");
-        db.execSQL("CREATE INDEX ev_epoch_ds ON events(epoch, ds)");
+        // no index on (epoch, ds) any more: nothing read by it (issue #257), onOpen drops it from older files
         db.execSQL("CREATE TABLE anchors (epoch INTEGER NOT NULL, ds INTEGER NOT NULL, unix INTEGER NOT NULL, source TEXT NOT NULL,"
                 + " PRIMARY KEY(epoch, ds, source))");
         db.execSQL("CREATE TABLE nights (start REAL PRIMARY KEY, stop REAL NOT NULL, day TEXT NOT NULL, main INTEGER NOT NULL,"
@@ -332,11 +332,13 @@ public final class Db extends SQLiteOpenHelper {
 
     /**
      * Every open: the indexes that keep reading phone use bounded by the time asked for, not by the history since install
-     * (issue #223), see {@link #screen} and {@link #appRows}. Only adds indexes ({@code IF NOT EXISTS}), no table and no row
-     * changes: safe to run twice, a no op once they exist. Being here and not in an upgrade step, a file of any version gets them
-     * at its next open, also a restored backup and a file made by an older version. SQLite keeps them up to date with every
-     * write, whichever code path writes, so nothing about them can go stale. If they cannot be made (a file opened read only
-     * because the disk is full) the reads stay exactly right, only slower; the next open tries again.
+     * (issue #223), see {@link #screen} and {@link #appRows}, and stored nights by their end (issue #271). Only adds indexes
+     * ({@code IF NOT EXISTS}), no table and no row changes: safe to run twice, a no op once they exist. Being here and not in an
+     * upgrade step, a file of any version gets them at its next open, also a restored backup and a file made by an older
+     * version, and {@link #VERSION} stays, so a backup of this version still restores in the one before. SQLite keeps them up
+     * to date with every write, whichever code path writes, so nothing about them can go stale. If they cannot be made (a file
+     * opened read only because the disk is full) the reads stay exactly right, only slower; the next open tries again.
+     * Then the unused index goes ({@link #dropUnusedIndexes}, issue #257), on its own: a failure there never keeps the others.
      */
     @Override
     public void onOpen(SQLiteDatabase db) {
@@ -345,6 +347,11 @@ public final class Db extends SQLiteOpenHelper {
             createReadIndexes(db);
         } catch (RuntimeException e) {
             // read only: the queries below do not need the indexes to be right (no INDEXED BY), only to be fast
+        }
+        try {
+            dropUnusedIndexes(db);
+        } catch (RuntimeException e) {
+            // read only: the index only takes space, the next open tries again
         }
     }
 
@@ -355,6 +362,21 @@ public final class Db extends SQLiteOpenHelper {
         // app ranges by start: the first part of each read, and MIN(start) in appsStart without reading every row
         db.execSQL("CREATE INDEX IF NOT EXISTS apps_start ON apps(start, pkg)");
         db.execSQL("CREATE INDEX IF NOT EXISTS apps_long ON apps(start, pkg, stop) WHERE " + LONG);
+        // stored nights by their end: the reads after every sync (nightAcross, nightDaysFrom, nightSpans, firstNightDay and the
+        // delete of replaceNights) take the nights ending after the boundary, not every night since install (issue #271)
+        db.execSQL("CREATE INDEX IF NOT EXISTS nights_stop ON nights(stop)");
+    }
+
+    /**
+     * Issue #257: {@code ev_epoch_ds ON events(epoch, ds)}, made by {@link #onCreate} up to this change, was never used by a
+     * query (the dating reads by {@code seg} and id) and took about 12 % of the file and of every backup. Only the index goes,
+     * never a row; {@code IF EXISTS}: safe to run twice, a no op (no write) once it is gone, and a restored older backup loses
+     * it at its open. Android builds SQLite with auto vacuum on ({@code SQLITE_DEFAULT_AUTOVACUUM=1}), so the freed pages
+     * leave the live file when the drop commits and every backup is smaller, the file copy of Android 8 to 10 too (no
+     * {@code VACUUM}, which would rewrite the whole file; checked in PipelineTest with auto vacuum FULL).
+     */
+    static void dropUnusedIndexes(SQLiteDatabase db) {
+        db.execSQL("DROP INDEX IF EXISTS ev_epoch_ds");
     }
 
     // ------------------------------------------------------------------------------- kv
@@ -901,6 +923,22 @@ public final class Db extends SQLiteOpenHelper {
 
     // ---------------------------------------------------------------------- nights, days
 
+    /*
+     * The reads after every sync that look at the nights ending at or after a boundary (issue #271). Each is bounded only by
+     * stop, so the index nights_stop (createReadIndexes) is the one that fits; the unary + on start and day keeps SQLite from
+     * the key on start and from nights_day, which it would otherwise walk from the first night ever stored. Without statistics
+     * and on the SQLite versions tested the plan is then nights_stop, and no INDEXED BY is needed, which would
+     * fail where the index is missing (a file opened read only). +start and +day are the same values: the rows are those of
+     * the queries before. The app binds text (as Android does): where +start, which has no affinity, is compared with a bound,
+     * CAST keeps the comparison numeric; a bound that is no number (NaN, Infinity) matches no stop >= ?, as before.
+     */
+    static final String NIGHT_ACROSS = "SELECT MIN(+start) FROM nights WHERE stop >= ? AND +start < CAST(? AS REAL)";
+    static final String NIGHT_DAYS_FROM = "SELECT DISTINCT +day FROM nights WHERE stop >= ? ORDER BY 1";
+    static final String NIGHT_SPANS = "SELECT start, stop FROM nights WHERE stop >= ? AND stop < ? ORDER BY +start";
+    static final String FIRST_NIGHT_DAY = "SELECT MIN(+day) FROM nights WHERE stop >= ?";
+    /** Bound as numbers ({@code Object[]} of doubles), so {@code +start} compares numerically without a CAST. */
+    static final String NIGHTS_DELETE = "DELETE FROM nights WHERE stop >= ? AND +start < ?";
+
     /** Deletes the stored nights that end at or after {@code from} and start before {@code to}, then stores {@code rows}. */
     public void replaceNights(double from, double to, List<Object[]> rows) {
         replaceNights(from, to, rows, null);
@@ -929,7 +967,7 @@ public final class Db extends SQLiteOpenHelper {
                     db.execSQL("UPDATE nights SET main = ?, json = ? WHERE start = ?", new Object[] {e.getValue() ? 1 : 0, o.toString(), e.getKey()});
                 }
             }
-            db.execSQL("DELETE FROM nights WHERE stop >= ? AND start < ?", new Object[] {from, to});
+            db.execSQL(NIGHTS_DELETE, new Object[] {from, to});
             for (Object[] r : rows) {
                 ContentValues cv = new ContentValues();
                 cv.put("start", (Double) r[0]);
@@ -952,7 +990,7 @@ public final class Db extends SQLiteOpenHelper {
      */
     public double nightAcross(double unix) {
         String u = String.valueOf(unix);
-        Cursor c = getReadableDatabase().rawQuery("SELECT MIN(start) FROM nights WHERE start < ? AND stop >= ?", new String[] {u, u});
+        Cursor c = getReadableDatabase().rawQuery(NIGHT_ACROSS, new String[] {u, u});
         try {
             return c.moveToFirst() && !c.isNull(0) ? c.getDouble(0) : Double.NaN;
         } finally {
@@ -976,10 +1014,10 @@ public final class Db extends SQLiteOpenHelper {
         return out;
     }
 
-    /** The days of stored nights ending at or after {@code unix} (issue #132). */
+    /** The days of stored nights ending at or after {@code unix}, in order (issue #132). */
     public List<String> nightDaysFrom(double unix) {
         List<String> out = new ArrayList<String>();
-        Cursor c = getReadableDatabase().rawQuery("SELECT DISTINCT day FROM nights WHERE stop >= ?", new String[] {String.valueOf(unix)});
+        Cursor c = getReadableDatabase().rawQuery(NIGHT_DAYS_FROM, new String[] {String.valueOf(unix)});
         try {
             while (c.moveToNext()) out.add(c.getString(0));
         } finally {
@@ -991,8 +1029,7 @@ public final class Db extends SQLiteOpenHelper {
     /** {start, stop} of stored nights ending in [from, to), by start (issue #132). */
     public List<double[]> nightSpans(double from, double to) {
         List<double[]> out = new ArrayList<double[]>();
-        Cursor c = getReadableDatabase().rawQuery("SELECT start, stop FROM nights WHERE stop >= ? AND stop < ? ORDER BY start",
-                new String[] {String.valueOf(from), String.valueOf(to)});
+        Cursor c = getReadableDatabase().rawQuery(NIGHT_SPANS, new String[] {String.valueOf(from), String.valueOf(to)});
         try {
             while (c.moveToNext()) out.add(new double[] {c.getDouble(0), c.getDouble(1)});
         } finally {
@@ -1003,7 +1040,7 @@ public final class Db extends SQLiteOpenHelper {
 
     /** The earliest day of a stored night ending at or after {@code unix}, null when there is none. */
     public String firstNightDay(double unix) {
-        Cursor c = getReadableDatabase().rawQuery("SELECT MIN(day) FROM nights WHERE stop >= ?", new String[] {String.valueOf(unix)});
+        Cursor c = getReadableDatabase().rawQuery(FIRST_NIGHT_DAY, new String[] {String.valueOf(unix)});
         try {
             return c.moveToFirst() ? c.getString(0) : null;
         } finally {

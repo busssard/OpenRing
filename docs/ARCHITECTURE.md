@@ -168,6 +168,17 @@ share a row and together are exactly the rows of `stop > from AND start < to`. `
 file gets them at its next open, also a restored or older one; SQLite keeps them up to date with every write, so nothing can
 go stale, and without them (a file opened read only) the reads are the same, only slower.
 
+The same open makes `nights_stop ON nights(stop)` (issue #271): the five night queries after every sync (`nightAcross`,
+`nightDaysFrom`, `nightSpans`, `firstNightDay` and the delete of `replaceNights`) are bounded by `stop` only, and are written
+so that it is the only index they can use (a unary `+` on `start` and `day`, `Db.NIGHT_ACROSS` and the constants beside it),
+so they read the nights ending after the boundary instead of every night since install, on any SQLite version and without
+`INDEXED BY`; the rows are those of the queries before. The open also drops `ev_epoch_ds ON events(epoch, ds)` (issue
+#257), which no query used and which took about 12 % of the file and of every backup; nothing makes it any more. Neither
+touches a row and `VERSION` stays, so a backup of this version still restores in the version before. Android builds SQLite
+with auto vacuum on (`SQLITE_DEFAULT_AUTOVACUUM=1` in AOSP's external/sqlite, Android 8 onwards), so the freed pages leave the
+live file when the drop commits (no `VACUUM` needed) and every backup is smaller, the plain file copy of Android 8 to 10 as
+well as `VACUUM INTO`; `PipelineTest.indexAutoVacuum257` checks it with auto vacuum FULL.
+
 A failed shrink is noted for the Data check (issue #299): one kv row `DataCheck.SHRINK_ERROR` written after the delete
 committed, with the step, the time and the error's class and place (never its message), gone with the next delete and
 removed from a restored file in `Db.replaceWith` (the restored file is compact). The Data check never names the period tables,
