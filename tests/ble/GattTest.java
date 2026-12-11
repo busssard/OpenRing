@@ -170,12 +170,25 @@ public final class GattTest {
         // what stays with each link, unchanged: its queue cleared before the write starts, its wait, its timeout
         String gl = read(root + "ble/GattLink.java"), wl = read(root + "ble/WatchLink.java"), ws = read(root + "ble/WatchSync.java");
         check("GattLink other channels: acks cleared, then the write, then 5 s only for a started write",
-                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[^;]*;[\\s\\S]{0,700}?Integer st = started \\? descAcks\\.poll\\(5, TimeUnit\\.SECONDS\\) : null;"), "");
-        check("GattLink subscribe: acks cleared, a refused start returns false, then up to 45 s for the pairing consent",
-                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[\\s\\S]{0,700}?if \\(!started\\) return false;\\s*//[^\\n]*\\n\\s*Integer st = descAcks\\.poll\\(45, TimeUnit\\.SECONDS\\);"), "");
-        check("GattLink write: up to 5 tries 60 ms apart, then 6 s for the answer",
+                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[^;]*;[\\s\\S]{0,700}?Integer st = started \\? await\\(descAcks, TimeUnit\\.SECONDS\\.toMillis\\(5\\)\\) : null;"), "");
+        check("GattLink subscribe: acks cleared, a refused start returns false, then up to 45 s for the pairing consent, the answer kept for the log",
+                has(gl, "descAcks\\.clear\\(\\);\\s*boolean started[\\s\\S]{0,700}?if \\(!started\\) \\{\\s*subscribeResult = \"write not started\";\\s*return false;\\s*\\}\\s*//[^\\n]*\\n\\s*Integer st = await\\(descAcks, TimeUnit\\.SECONDS\\.toMillis\\(45\\)\\);\\s*subscribeResult = st == null \\? \"no answer\" : \"status \" \\+ st;"), "");
+        check("GattLink write: up to 5 tries 60 ms apart, then 6 s for the answer, ended by a drop (#231)",
                 has(gl, "for \\(int attempt = 0; attempt < 5 && !started; attempt\\+\\+\\) \\{[\\s\\S]{0,500}?if \\(!started\\) SystemClock\\.sleep\\(60\\);\\s*\\}")
-                        && gl.contains("writeAcks.poll(6, TimeUnit.SECONDS)"), "");
+                        && gl.contains("Integer st = LinkWait.poll(writeAcks, TimeUnit.SECONDS.toMillis(6), up, LinkWait.DROPPED);"), "");
+        // issue #231: the setup waits keep their timeouts and end when the link drops; nothing waits on a queue by itself
+        check("GattLink MTU: two tries of 6 s each, ended by a drop", has(gl, "for \\(int attempt = 0; attempt < 2 && mtu < 100; attempt\\+\\+\\) \\{\\s*if \\(gatt\\.requestMtu\\(247\\)\\) \\{\\s*Integer m = await\\(mtuAcks, TimeUnit\\.SECONDS\\.toMillis\\(6\\)\\);"), "");
+        check("GattLink discovery: 20 s, ended by a drop", gl.contains("Integer d = await(discovered, TimeUnit.SECONDS.toMillis(20));"), "");
+        check("GattLink: every setup wait goes through LinkWait with the link's connected and the setup text",
+                has(gl, "private <T> T await\\(LinkedBlockingQueue<T> q, long ms\\) throws IOException, InterruptedException \\{\\s*return LinkWait\\.poll\\(q, ms, up, LinkWait\\.SETUP_DROPPED\\);\\s*\\}")
+                        && has(gl, "public boolean up\\(\\) \\{\\s*return connected;\\s*\\}"), "");
+        check("GattLink: no answer queue is polled with a timeout outside LinkWait",
+                !has(gl, "(mtuAcks|discovered|descAcks|writeAcks)\\.poll\\("), "");
+        check("GattLink: a too small MTU or a refused subscription on a dropped link ends with the setup text, before the MTU error and bonding; a refusal is logged with the descriptor's answer first (#232)",
+                has(gl, "if \\(mtu < 100 && !connected\\) throw new IOException\\(LinkWait\\.SETUP_DROPPED\\);\\s*if \\(mtu < 100\\) throw")
+                        && has(gl, "if \\(!subscribe\\(\\)\\) \\{\\s*//[^\\n]*\\n\\s*log\\.log\\(\"subscription refused \\(\" \\+ subscribeResult[^;]*;\\s*//[^\\n]*\\n\\s*if \\(!connected\\) throw new IOException\\(LinkWait\\.SETUP_DROPPED\\);\\s*log\\.log\\(\"ring wants an encrypted link; bonding\"\\);\\s*ensureBond\\(\\);"), "");
+        check("GattLink: the connection callback is unchanged (connected, connState, the inbox's wake up)",
+                gl.contains("connected = newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS;\n            connState.offer(connected ? 1 : -Math.max(1, status));\n            if (!connected) inbox.offer(new byte[0]);"), "");
         check("WatchLink: acks cleared, then the write, then at most 3 s and never past the check's end",
                 has(wl, "descAcks\\.clear\\(\\);\\s*boolean started[\\s\\S]{0,700}?Integer st = started \\? descAcks\\.poll\\(Math\\.min\\(3000, left\\(end\\)\\), TimeUnit\\.MILLISECONDS\\) : null;"), "");
         check("WatchSync open: acks cleared, then the write, then one step's wait only for a started write",

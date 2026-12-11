@@ -41,6 +41,12 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
 * GATT service `98ed0001-a541-11e4-b6a0-0002a5d5c51b`; requests are written to `98ed0002`, replies
   arrive on `98ed0003`. Ring 4 also offers notify channels `98ed0004` to `98ed0006` (subscribed and
   logged, purpose unknown). MTU must be at least 100.
+* Every wait of `GattLink` for an answer (MTU 6 s twice, discovery 20 s, the subscription 45 s, each other channel 5 s,
+  each write 6 s) goes through `core/LinkWait`: it looks at the link every 250 ms and ends as soon as it dropped (Android
+  does not bring back a link opened without autoConnect), with "connection failed (the link dropped during setup)" (not
+  reached) or "ring disconnected" for a write (broke off); an answer that came before the drop still counts, and with a
+  link that stays up the timeouts are the same (issue #231). Only the bonding wait (90 s) goes on, bonding can finish
+  without the link.
 * Framing: `tag | length | payload`, little endian. Extended operations sit under tag `0x2f`.
 * Authentication: the app asks for a nonce (`2f 01 2b`), the ring replies with 15 bytes, and the app
   answers with the nonce padded to 16 bytes and encrypted with the 16 byte key (AES/ECB, `2f 11 2d`). Pairing a reset ring writes a new key (`24 10 <key>`).
