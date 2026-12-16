@@ -76,6 +76,8 @@ public class BackupCryptTest {
         swaps();
         twoFiles();
         rounds();
+        zip();
+        normalisedCopy();
         streaming();
         failures();
         large();
@@ -340,6 +342,47 @@ public class BackupCryptTest {
             check("text " + r, t.endsWith(".") && !t.contains(" - ") && !t.contains("–") && !t.contains("—"));
         }
         eq("text of a refusal", new Refused(BackupCrypt.WRONG_PASSWORD).getMessage(), "Wrong password for this backup.");
+    }
+
+    /** The wiring of phase 1b: a zip written through the writer, in the order its javadoc gives, and the wrong order. */
+    static void zip() throws IOException {
+        for (int size : new int[] {0, 100, BackupCrypt.CHUNK + 5000}) {
+            byte[] want = plain(size, 506);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            BackupCrypt.Writer w = BackupCrypt.encrypt(out, KEY, SEALED, RND);
+            java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(w);
+            z.putNextEntry(new java.util.zip.ZipEntry("openring.db"));
+            z.write(want);
+            z.closeEntry();
+            z.finish();
+            w.finish();
+            z.close();
+            java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(dec(out.toByteArray(), PW)));
+            java.util.zip.ZipEntry e = in.getNextEntry();
+            ByteArrayOutputStream got = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) got.write(buf, 0, n);
+            check("a zip of " + size + " bytes through the writer reads back", e != null && "openring.db".equals(e.getName()) && Arrays.equals(got.toByteArray(), want)
+                    && in.getNextEntry() == null);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(BackupCrypt.encrypt(out, KEY, SEALED, RND))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("openring.db"));
+            z.write(plain(100, 1));
+            z.closeEntry();
+        }
+        eq("a zip only closed, the writer never finished: refused as damaged", refusal(out.toByteArray()), BackupCrypt.DAMAGED);
+    }
+
+    /** The caller's password array is never wiped or changed, whether it needed a normalised copy or not. */
+    static void normalisedCopy() {
+        for (String p : new String[] {"plain words", "caf\u00e9 words", "cafe\u0301 words"}) {
+            char[] typed = p.toCharArray();
+            BackupCrypt.pbkdf2(typed, new byte[16], 2, 32);
+            check("the caller's password stays as typed (" + p.length() + " characters)", new String(typed).equals(p));
+        }
+        check("one accent typed two ways gives one key", Arrays.equals(BackupCrypt.pbkdf2("caf\u00e9".toCharArray(), new byte[16], 2, 32),
+                BackupCrypt.pbkdf2("cafe\u0301".toCharArray(), new byte[16], 2, 32)));
     }
 
     interface Call {

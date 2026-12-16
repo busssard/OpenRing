@@ -607,11 +607,11 @@ written out over HmacSHA256), tested byte by byte in `tests/java/BackupCryptTest
 
 * **Keys.** A random 256 bit backup key (`newBackupKey`). `seal(password, key)` wraps it once per password into a 97 byte
   `Sealed` record: version, PBKDF2 rounds (600 000 by default, stored so it can change; 1 000 to 5 000 000 accepted, so a made up file cannot keep a slow
-  phone busy for minutes),
+  phone busy for minutes; writing more than that needs a new format version, or today's app calls the file damaged instead of asking for an update),
   16 byte salt, 12 byte nonce, the key under AES-256-GCM with the password's PBKDF2 key (authenticated data
   "OPENRING-KEY", version, rounds, salt), and a 16 byte key check (`HMAC SHA 256(key, "OPENRING-CHECK")`, first 16
   bytes). The password is NFC normalised and read as UTF-8 (PKCS #5), so the same password typed on another keyboard
-  gives the same key; PBKDF2 runs in `BackupCrypt` itself over those bytes (`Mac`, not `SecretKeyFactory`, whose
+  gives the same key (a password beyond ASCII passes through a `String` for that, which cannot be wiped); PBKDF2 runs in `BackupCrypt` itself over those bytes (`Mac`, not `SecretKeyFactory`, whose
   encoding of a password's characters differs between Android providers). The record is meant to be stored (Prefs) and is copied into every file, so a background job that
   holds the backup key (never the password) can write files; only the password opens them. Each file has a random
   16 byte file id and its own key `HMAC SHA 256(backup key, file id)`.
@@ -630,7 +630,7 @@ written out over HmacSHA256), tested byte by byte in `tests/java/BackupCryptTest
   the file is refused as damaged; after a failed write the writer refuses everything. `decrypt(in, password)` checks
   the header and the password before it returns a stream; `decrypt(in, key)` does the same with the backup key (for the
   background read back). The reader releases a chunk only after its tag checked and refuses every read after a refused chunk; the whole file is proven only at the
-  end of the stream, so a caller copies into a temp file and uses it only then. At most about 2 MB in memory either way.
+  end of the stream, so a caller copies into a temp file and uses it only then. A `ZipOutputStream z` around the writer `w` needs `z.finish(); w.finish(); z.close();`: closing only the zip closes `w` without its last chunk. At most about 2 MB in memory either way.
 * **Refusals** (`Refused.reason`, each with a plain sentence in `text`): not an encrypted backup (no magic, also a plain
   zip), unsupported (a newer format version), wrong password, wrong key (another backup key), damaged or incomplete
   (a changed byte or a cut off file; in the last chunk the two cannot be told apart).

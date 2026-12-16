@@ -82,7 +82,8 @@ public final class BackupCrypt {
     public static final int DEFAULT_ROUNDS = 600_000;
     /**
      * The rounds a record may have: fewer are refused when sealing and reading; more are refused too, so a made up file
-     * cannot keep a slow phone busy for minutes (5 000 000 is about 8 times the default).
+     * cannot keep a slow phone busy for minutes (5 000 000 is about 8 times the default). More rounds read as damaged, so an app
+     * that ever writes more than this maximum must raise {@link #VERSION} too: today's app then says to update instead.
      */
     public static final int MIN_ROUNDS = 1_000, MAX_ROUNDS = 5_000_000;
     /** Plain bytes per chunk. */
@@ -116,7 +117,7 @@ public final class BackupCrypt {
             case NOT_ENCRYPTED: return "This file is not an encrypted Open Ring backup.";
             case UNSUPPORTED: return "This backup was made by a newer version of Open Ring. Update the app to open it.";
             case WRONG_PASSWORD: return "Wrong password for this backup.";
-            case WRONG_KEY: return "This backup was made with another password.";
+            case WRONG_KEY: return "This backup belongs to an earlier password lock or to another phone. Open it with the password used then.";
             case DAMAGED: return "This backup is damaged or incomplete and cannot be opened.";
             default: return "This backup cannot be opened.";
         }
@@ -234,7 +235,9 @@ public final class BackupCrypt {
      */
     public static byte[] pbkdf2(char[] password, byte[] salt, int rounds, int bytes) {
         if (rounds < 1 || bytes < 1) throw new IllegalArgumentException("rounds and length must be positive");
-        byte[] pw = utf8(normalised(password));
+        char[] typed = normalised(password);
+        byte[] pw = utf8(typed);
+        if (typed != password) Arrays.fill(typed, (char) 0); // our own copy; the caller wipes its array
         byte[] u = null, t = null;
         try {
             Mac m = Mac.getInstance("HmacSHA256");
@@ -269,7 +272,7 @@ public final class BackupCrypt {
         }
     }
 
-    /** The characters as UTF-8 bytes, without a String (the buffer the encoder used is wiped). */
+    /** The characters as UTF-8 bytes (no String here, and the buffer the encoder used is wiped). */
     static byte[] utf8(char[] chars) {
         ByteBuffer bb = StandardCharsets.UTF_8.encode(CharBuffer.wrap(chars));
         byte[] b = new byte[bb.remaining()];
@@ -280,7 +283,9 @@ public final class BackupCrypt {
 
     /**
      * The same password typed on two keyboards can come as different code points (an "e" with a separate accent or
-     * one "é"); NFC makes them one. Plain ASCII passwords are used as they are.
+     * one "é"); NFC makes them one. Plain ASCII passwords are used as they are (the same array, no copy). Any other
+     * password passes through a String, because Java's {@code Normalizer} takes and gives only those: that String cannot
+     * be wiped and stays in memory until the garbage collector takes it. The array returned is a copy the caller wipes.
      */
     static char[] normalised(char[] password) {
         for (char ch : password) {
@@ -340,7 +345,9 @@ public final class BackupCrypt {
 
     /**
      * An encrypting stream: writes the header at once, the chunks as they fill, the last chunk only on
-     * {@link Writer#finish} (call it when everything was written, then close).
+     * {@link Writer#finish} (call it when everything was written, then close). Around it a {@code ZipOutputStream z} on the
+     * writer {@code w} needs this order: {@code z.finish(); w.finish(); z.close();}. Closing only the zip (also by try with
+     * resources) closes the writer without its last chunk, and the backup reads as damaged.
      */
     public static Writer encrypt(OutputStream out, byte[] backupKey, Sealed sealed) throws IOException {
         return encrypt(out, backupKey, sealed, new SecureRandom());
