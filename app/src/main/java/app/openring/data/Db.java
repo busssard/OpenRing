@@ -32,6 +32,15 @@ public final class Db extends SQLiteOpenHelper {
     /** The database file in use: the real history, or the demo history in demo mode. */
     public final String fileName;
 
+    /** How often the real file was replaced since the app started ({@link #replaceWith}: a restore, going back to a copy). Guarded by Db.class. */
+    private static long replaced;
+    /**
+     * Which history this object opened: the same number as long as the real file was not replaced, also after demo mode was
+     * turned on and off (which closes this object and opens a new one on the same file). An Undo compares it, not the object
+     * (review of #526).
+     */
+    public final long history;
+
     public static synchronized Db get(Context c) {
         String name = Prefs.of(c).demo() ? DEMO : REAL;
         if (instance != null && !instance.fileName.equals(name)) {
@@ -136,6 +145,7 @@ public final class Db extends SQLiteOpenHelper {
     private Db(Context c, String name) {
         super(c, name, null, VERSION, KEEP_FILE);
         fileName = name;
+        history = replaced;
         setWriteAheadLoggingEnabled(true);
     }
 
@@ -1912,6 +1922,8 @@ public final class Db extends SQLiteOpenHelper {
             recoverSwap(c);
             throw e;
         }
+        // the restored file is another history (an Undo of a change to the old one refuses); taken back if the swap fails
+        replaced++;
         try {
             // on storage before anything else happens (issue #359): .old is deleted only after this copy is surely written
             FileCopy.copy(src, dst);
@@ -1955,6 +1967,7 @@ public final class Db extends SQLiteOpenHelper {
                 }
                 instance = null;
             }
+            replaced--;
             recoverSwap(c);
             throw new java.io.IOException("the restored history did not open", e);
         }

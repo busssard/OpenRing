@@ -53,6 +53,7 @@ public class RestorePipelineTest {
         restoreKeepsEveryRow();
         interrupted();
         restoredIsTheBackup();
+        historyNumber();
         sources();
         PipelineTest.clean254();
         System.out.println("restore: " + passed + " passed, " + failed + " failed");
@@ -473,6 +474,37 @@ public class RestorePipelineTest {
         f.set(null, step);
     }
 
+    /**
+     * Db.history, which an Undo compares (review of #526): the same after demo mode on and off (a new Db on the same file) and after
+     * a restore that failed and was rolled back, another one after a restore that worked.
+     */
+    static void historyNumber() throws Exception {
+        Context c = PipelineTest.phone254("openring526-history");
+        Db db = Db.get(c);
+        fill(db, 0, 3, 5);
+        byte[] full = PipelineTest.backup252(c);
+        long tapped = db.history;
+        app.openring.data.Prefs.of(c).setDemo(true);
+        Db demo = Db.get(c);
+        app.openring.data.Prefs.of(c).setDemo(false);
+        Db back = Db.get(c);
+        check("#407 demo mode on and off opens the same history in a new Db, so Undo still works", Db.DEMO.equals(demo.fileName) && back != db
+                && Db.REAL.equals(back.fileName) && back.history == tapped, back.history + " and " + tapped);
+        Backup.Result r;
+        failAt("phone");
+        try {
+            r = Backup.read(c, new java.io.ByteArrayInputStream(full));
+        } finally {
+            failAt(null);
+        }
+        check("#407 a restore that failed and went back keeps the number, so Undo still works", !r.ok && Db.get(c).history == tapped, Db.get(c).history + " " + r.message);
+        r = Backup.read(c, new java.io.ByteArrayInputStream(full));
+        long first = Db.get(c).history;
+        check("#407 a restore gives another number, so Undo refuses", r.ok && first != tapped, first + " " + r.message);
+        r = Backup.read(c, new java.io.ByteArrayInputStream(full));
+        check("#407 a second restore another one again", r.ok && Db.get(c).history != first && Db.get(c).history != tapped, Db.get(c).history);
+    }
+
     /** A stop at each step of the merge, for a backup of this version and of schema 11: every old row and event stays, no .old. */
     static void interrupted() throws Exception {
         Context c = PipelineTest.phone254("openring501-stop");
@@ -625,9 +657,9 @@ public class RestorePipelineTest {
         check("#407 a restore in Setup forgets the period card's Undo", setup.indexOf("PeriodCard.forget();") > setup.indexOf("Backup.finish(appCtx, p, replaceHistory"), null);
         int u = card.indexOf("static void undo(Context c");
         String undo = card.substring(u, card.indexOf("// ----", u));
-        check("#407 the period card's Undo writes only into the file it changed (the Db it wrote into, as the life factors')",
-                undo.indexOf("if (db != u.db) return \"Could not undo: the history was replaced.\";") > 0
-                && undo.indexOf("if (db != u.db) return \"Could not undo: the history was replaced.\";") < undo.indexOf("Periods.setFlow(db")
+        check("#407 the period card's Undo writes only into the file it changed (the history it wrote into, as the life factors')",
+                undo.indexOf("if (db.history != u.history) return LifeTags.UNDO_REPLACED;") > 0
+                && undo.indexOf("if (db.history != u.history) return LifeTags.UNDO_REPLACED;") < undo.indexOf("Periods.setFlow(db")
                 && card.contains("static void forget() {\n        undo = null;") && count(card, "return new Undo(db, demo, day, ") == 3, null);
     }
 

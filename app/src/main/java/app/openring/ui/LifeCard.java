@@ -69,11 +69,12 @@ final class LifeCard {
 
     /**
      * What one change wrote, so Undo can put every row back in the same file. It names the database it wrote into: after a
-     * restore or going back to a copy (a new {@code Db}), or Delete all (which clears it, {@link #forget}), Undo writes nothing.
+     * restore or going back to a copy (another {@code Db.history}), or Delete all (which clears it, {@link #forget}), Undo writes nothing.
      */
     static final class Undo {
         final boolean demo;
-        final Db db;
+        /** {@code Db.history} of the file it changed. */
+        final long history;
         final String tag;
         final List<String> days;
         /** Each day's row before, null where there was none. */
@@ -82,7 +83,7 @@ final class LifeCard {
         final long at = System.currentTimeMillis();
 
         Undo(Db db, boolean demo, String tag, List<String> days, List<LifeLog.Row> before, String text) {
-            this.db = db;
+            this.history = db.history;
             this.demo = demo;
             this.tag = tag;
             this.days = days;
@@ -734,7 +735,7 @@ final class LifeCard {
                     final Db db = Db.get(ctx);
                     // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed,
                     // and trying again cannot help
-                    if (db != u.db) return LifeTags.UNDO_REPLACED;
+                    if (db.history != u.history) return LifeTags.UNDO_REPLACED;
                     final double now = System.currentTimeMillis() / 1000.0;
                     db.inTransaction(new Runnable() {
                         @Override

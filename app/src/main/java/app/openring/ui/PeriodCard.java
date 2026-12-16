@@ -20,6 +20,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+import app.openring.core.LifeTags;
 import app.openring.core.analysis.Cycles;
 import app.openring.data.Db;
 import app.openring.data.Periods;
@@ -51,11 +52,12 @@ final class PeriodCard {
     static final int FLOW = 0, END = 1, UNEND = 2;
 
     /**
-     * What one tap changed, so Undo can put it back in the same file. It names the database it wrote into: after a restore or
-     * going back to a copy (a new {@code Db}), or Delete all (which clears it, {@link #forget}), Undo writes nothing (issue #407).
+     * What one tap changed, so Undo can put it back in the same file. It names the history it wrote into ({@code Db.history}): after a
+     * restore or going back to a copy (another number), or Delete all (which clears it, {@link #forget}), Undo writes nothing (issue #407).
      */
     static final class Undo {
-        final Db db;
+        /** {@code Db.history} of the file it changed. */
+        final long history;
         final boolean demo;
         final String day;
         final int kind;
@@ -66,7 +68,7 @@ final class PeriodCard {
         final long at = System.currentTimeMillis();
 
         Undo(Db db, boolean demo, String day, int kind, Integer before, boolean hadEnd, String text) {
-            this.db = db;
+            this.history = db.history;
             this.demo = demo;
             this.day = day;
             this.kind = kind;
@@ -495,18 +497,18 @@ final class PeriodCard {
             @Override
             protected String doInBackground(Void... v) {
                 try {
-                    if (Prefs.of(ctx).demo() != u.demo) return "Could not undo. Please try again.";
+                    if (Prefs.of(ctx).demo() != u.demo) return LifeTags.NOT_UNDONE;
                     Db db = Db.get(ctx);
                     // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed (issue #407),
                     // and trying again cannot help
-                    if (db != u.db) return "Could not undo: the history was replaced.";
+                    if (db.history != u.history) return LifeTags.UNDO_REPLACED;
                     if (u.kind == FLOW) Periods.setFlow(db, u.day, u.before == null ? Periods.REMOVED : u.before);
                     else if (u.kind == END && !u.hadEnd) Periods.clearEnd(db, u.day);
                     else if (u.kind == UNEND && u.hadEnd) Periods.setEnd(db, u.day);
                     return null;
                 } catch (RuntimeException e) {
                     app.openring.ble.RingManager.get(ctx).log("period log not saved: " + e.getClass().getSimpleName());
-                    return "Could not undo. Please try again.";
+                    return LifeTags.NOT_UNDONE;
                 }
             }
 

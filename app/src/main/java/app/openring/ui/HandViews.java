@@ -44,11 +44,12 @@ final class HandViews {
 
     /**
      * What one change wrote, so Undo can put it back in the same file: a save ({@code saved}) or a delete ({@code removed}, the
-     * key). After a restore, going back to a copy or Delete all (a new {@code Db}, or {@link #forget}) Undo writes nothing.
+     * key). After a restore, going back to a copy or Delete all (another {@code Db.history}, or {@link #forget}) Undo writes nothing.
      * {@code day}: the day of the night, the only Sleep page that offers the Undo (code review of #429).
      */
     static final class Undo {
-        final Db db;
+        /** {@code Db.history} of the file it changed. */
+        final long history;
         final boolean demo;
         final LocalDate day;
         final HandNights.Saved saved;
@@ -57,7 +58,7 @@ final class HandViews {
         final long at = System.currentTimeMillis();
 
         Undo(Db db, boolean demo, LocalDate day, HandNights.Saved saved, double removed, String text) {
-            this.db = db;
+            this.history = db.history;
             this.demo = demo;
             this.day = day;
             this.saved = saved;
@@ -288,7 +289,7 @@ final class HandViews {
                     if (Prefs.of(ctx).demo() != u.demo) return false;
                     Db db = Db.get(ctx);
                     // the file was swapped since (a restore, going back to a copy): its rows are not the ones changed
-                    if (db != u.db) return false;
+                    if (db.history != u.history) return false;
                     if (u.saved != null) HandNights.undo(db, u.saved);
                     else HandNights.undoRemove(db, u.removed);
                     return true;
