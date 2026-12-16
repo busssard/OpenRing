@@ -8585,7 +8585,11 @@ public class PipelineTest {
         clean254();
     }
 
-    /** The part of the sync's two rebase checks in RingManager.drainNew that a stored cursor decides: both need it above 0. */
+    /**
+     * The part of the sync's two rebase checks in RingManager.drainNew that a stored cursor decides: both need it above 0. A copy
+     * of that condition, not a run of RingManager (it needs Android's Bluetooth); the source check in this test fails when
+     * RingManager's own conditions change.
+     */
     static boolean rebaseCan448(long cursor) {
         return cursor > 0;
     }

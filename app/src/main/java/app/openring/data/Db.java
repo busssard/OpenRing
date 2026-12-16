@@ -390,8 +390,7 @@ public final class Db extends SQLiteOpenHelper {
      * Starts a new boot epoch and sets the download cursor to 0 in one transaction, epoch first, and returns the new epoch
      * (issue #448). A stop or a failed write anywhere inside leaves both as they were, so there is never a cursor of 0 with
      * the old epoch (the erased or restarted ring's events would join the old history). Used by the factory reset and
-     * both rebases of the sync. A failure in either write rolls both back (the gain over two {@link #put} calls is the
-     * single transaction).
+     * both rebases of the sync.
      */
     public long newEpoch() {
         SQLiteDatabase db = getWritableDatabase();
