@@ -80,7 +80,9 @@ for the coverage script). All three are fixed versions: sqlite-jdbc and JaCoCo a
 org.json is the release tag `JSON_TAG` of stleary/JSON-java with its commit `JSON_COMMIT` (to update,
 change both in `run_pipeline.sh`; an older clone is replaced on the next run). Every folder and file
 the pipeline test creates goes into one run folder under `$TMPDIR` (or `/tmp`) that is removed at the
-end, also after a failure; run with `KEEP_TEST_DIRS=1` to keep it for debugging. It compiles a
+end, also after a failure; run with `KEEP_TEST_DIRS=1` to keep it for debugging. The demo is built for
+yesterday's date, so what lands on which demo day changes daily; `DEMO_DATES=60 ./tests/run_pipeline.sh` runs only the
+date dependent demo checks, once for each of the 60 days up to yesterday (issue #354; the other suites follow as usual). It compiles a
 fixed list of `data/` files; when you add a file there that the pipeline needs, add it to the list.
 
 **On Android:** `emulator.yml` runs for the release pull request into `main`, pushes to `main` and runs by hand (owner, 20 November: pull requests into `dev` skip it, the check passes at once). It installs the APK on an
