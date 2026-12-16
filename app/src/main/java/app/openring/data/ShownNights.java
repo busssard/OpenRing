@@ -239,7 +239,7 @@ public final class ShownNights {
             MainDevice.Day day = MainDevice.of(MainDevice.RING, d, ds, de, zone, ring, WatchStore.window(db, ds - 86400, de));
             if (app.openring.core.BothDevices.bothWorn(day, MainDevice.RING, MainDevice.WATCH)) days++;
             if (main != null && app.openring.core.BothDevices.sleep(Json.d(main, "start"), Json.d(main, "end"), Json.d(main, "asleep_min"),
-                    app.openring.core.BothDevices.watchNight(day)) != null) nights++;
+                    Json.stages(main), app.openring.core.BothDevices.watchNight(day)) != null) nights++;
         }
         return "\n" + app.openring.core.BothDevices.checkLine(days, nights) + " (last " + CHECK_DAYS + " days, counts only)\n";
     }

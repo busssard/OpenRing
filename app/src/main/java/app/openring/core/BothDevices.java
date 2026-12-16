@@ -74,9 +74,13 @@ public final class BothDevices {
         return new Pair(a, aAsleepMin, b, bAsleepMin, head(a, true) + " " + Texts.hm(aAsleepMin) + ", " + head(b, false) + " " + Texts.hm(bAsleepMin));
     }
 
-    /** As above for the ring's night ({@code start}, {@code end}, {@code asleep_min} of its night JSON) and the watch's night. */
-    public static Pair sleep(double ringStart, double ringEnd, double ringAsleepMin, WatchDays.Night watch) {
-        if (watch == null) return null;
+    /**
+     * As above for the ring's night ({@code start}, {@code end}, {@code asleep_min} and {@code stages} of its night JSON) and the
+     * watch's night. Null also when one of them has no time asleep to show by the big line's own rule ({@link SleepHero#asleep}:
+     * no sleep and no stage data), so the line never says "Ring 0h 0m" for a night that was not measured.
+     */
+    public static Pair sleep(double ringStart, double ringEnd, double ringAsleepMin, int[] ringStages, WatchDays.Night watch) {
+        if (watch == null || SleepHero.asleep(ringAsleepMin, ringStages) == null || SleepHero.asleep(watch.asleepMin(), watch.stages) == null) return null;
         return sleep(MainDevice.RING, ringStart, ringEnd, ringAsleepMin, MainDevice.WATCH, watch.start, watch.end, watch.asleepMin());
     }
 
@@ -139,7 +143,7 @@ public final class BothDevices {
         StringBuilder line = new StringBuilder();
         line.append(head(a, true)).append(' ').append(String.format(l, "%,d", Math.round(sa.steps)))
                 .append(", ").append(head(b, false)).append(' ').append(String.format(l, "%,d", Math.round(sb.steps)));
-        String hint = wornHint(a, qa, b, qb, upto, upto < n);
+        String hint = wornHint(a, qa, b, qb, upto, upto < n ? (int) ((now - from) / 3600) : n / 4, upto < n);
         if (hint != null) line.append(" (").append(hint).append(')');
         return new Pair(a, sa.steps, b, sb.steps, line.toString());
     }
@@ -151,11 +155,10 @@ public final class BothDevices {
 
     /**
      * "watch worn 6 of 24 hours" for each device worn less than {@link #WORN_HINT_SHARE} of {@code upto} quarter hours, joined
-     * with a comma; "so far" for a day not over yet. Null when both covered at least that share. The worn hours are rounded
-     * down, so 11 hours 45 minutes of 24 never reads like half the day ("11 of 24 hours"). Public for the tests.
+     * with a comma; "so far" for a day not over yet. Null when both covered at least that share. All hours are rounded
+     * down, {@code hours} too (the whole hours of the day so far, "of 9 hours so far" until 10:00), so 11 hours 45 minutes of 24 never reads like half the day ("11 of 24 hours"). Public for the tests.
      */
-    public static String wornHint(int a, int qa, int b, int qb, int upto, boolean soFar) {
-        long hours = Math.round(upto / 4.0);
+    public static String wornHint(int a, int qa, int b, int qb, int upto, int hours, boolean soFar) {
         String of = " of " + hours + (hours == 1 ? " hour" : " hours") + (soFar ? " so far" : "");
         StringBuilder s = new StringBuilder();
         if (qa < WORN_HINT_SHARE * upto) s.append(head(a, false)).append(" worn ").append(qa / 4).append(of);

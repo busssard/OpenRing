@@ -172,7 +172,7 @@ public class BothDevicesTest {
         check("#505 sleep: no pair without a time asleep", BothDevices.sleep(MainDevice.RING, 0, 8 * h, Double.NaN, MainDevice.WATCH, 0, 8 * h, 451) == null
                 && BothDevices.sleep(MainDevice.RING, 0, 8 * h, -1, MainDevice.WATCH, 0, 8 * h, 451) == null);
         check("#505 sleep: no pair for nights that do not overlap", BothDevices.sleep(MainDevice.RING, 0, 8 * h, 432, MainDevice.WATCH, 20 * h, 28 * h, 451) == null);
-        check("#505 sleep: no watch night, no pair", BothDevices.sleep(0, 8 * h, 432, null) == null);
+        check("#505 sleep: no watch night, no pair", BothDevices.sleep(0, 8 * h, 432, null, null) == null);
         // any two series: the watch first works the same way
         BothDevices.Pair q = BothDevices.sleep(MainDevice.WATCH, 0, 8 * h, 451, MainDevice.RING, 0, 8 * h, 432);
         eq("#505 sleep: any two devices, the first named first", q == null ? null : q.line, "Watch 7h 31m, ring 7h 12m");
@@ -180,8 +180,13 @@ public class BothDevicesTest {
         double f = from(DAY, Z), t = to(DAY, Z);
         MainDevice.Day d = MainDevice.of(MainDevice.RING, DAY, f, t, Z, nightRing(DAY, -1, 7, Z), nightWatch(DAY, -0.5, 7.5, Z));
         WatchDays.Night wn = BothDevices.watchNight(d);
-        BothDevices.Pair r = BothDevices.sleep(at(DAY, -1, Z), at(DAY, 7, Z), 431, wn);
+        BothDevices.Pair r = BothDevices.sleep(at(DAY, -1, Z), at(DAY, 7, Z), 431, null, wn);
         eq("#505 sleep: the day's two nights", r == null ? null : r.line, "Ring 7h 11m, watch " + app.openring.core.Texts.hm(wn.asleepMin()));
+        // the big line's rule: nothing measured (no sleep, no stage data) shows no number, so no pair; all awake keeps its 0h 0m
+        check("#505 sleep: a ring night without sleep or stages, no big number, no pair", app.openring.core.SleepHero.asleep(0, new int[480]) == null
+                && BothDevices.sleep(at(DAY, -1, Z), at(DAY, 7, Z), 0, new int[480], wn) == null && BothDevices.sleep(at(DAY, -1, Z), at(DAY, 7, Z), 0, null, wn) == null);
+        BothDevices.Pair awake = BothDevices.sleep(at(DAY, -1, Z), at(DAY, 7, Z), 0, new int[] {4, 4, 4}, wn);
+        check("#505 sleep: a ring night all awake keeps its 0h 0m, as the big line", awake != null && awake.line.startsWith("Ring 0h 0m, watch "));
     }
 
     /** Both clock change nights of 2026 in Zurich: real seconds overlap, the watch's night found for the day, its minutes real ones. */
@@ -199,7 +204,7 @@ public class BothDevicesTest {
             MainDevice.Day day = MainDevice.of(MainDevice.RING, d, f, t, Z, r, w);
             WatchDays.Night wn = BothDevices.watchNight(day);
             double real = (re - rs) / 60.0;
-            BothDevices.Pair p = BothDevices.sleep(rs, re, real, wn);
+            BothDevices.Pair p = BothDevices.sleep(rs, re, real, null, wn);
             check("#505 clock change " + d + ": the watch night found and paired", wn != null && p != null);
             check("#505 clock change " + d + ": real minutes on both sides", p != null && Math.abs(p.vb - (we - ws) / 60.0) <= 1
                     && p.line.startsWith("Ring " + (d.getMonthValue() == 3 ? "7h 0m" : "9h 0m")));
@@ -218,13 +223,13 @@ public class BothDevicesTest {
         MainDevice.Day d = MainDevice.of(MainDevice.RING, DAY, f, t, tokyo, r, w);
         WatchDays.Night wn = BothDevices.watchNight(d);
         check("#505 another zone: the watch's night of the same real night", wn != null && wn.start == (long) at(DAY, -1, tokyo));
-        check("#505 another zone: it pairs", BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450, wn) != null);
+        check("#505 another zone: it pairs", BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450, null, wn) != null);
         // in Zurich the Tokyo night ends at 23:45 the day before: the watch gives it no day there, so nothing to pair it with
         MainDevice.Day zurich = MainDevice.of(MainDevice.RING, DAY, from(DAY, Z), to(DAY, Z), Z, r, w);
         WatchDays.Night wz = BothDevices.watchNight(zurich);
         check("#505 another zone: a watch night of another real night never pairs", wz == null
-                || BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450, wz) == null);
-        BothDevices.Pair other = BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450,
+                || BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450, null, wz) == null);
+        BothDevices.Pair other = BothDevices.sleep(at(DAY, -1.5, tokyo), at(DAY, 6.5, tokyo), 450, null,
                 WatchDays.nightFor(next.sleep, DAY.plusDays(1), zones(tokyo)));
         check("#505 another zone: the next night's watch night does not pair with this ring night", other == null);
     }
@@ -251,7 +256,7 @@ public class BothDevicesTest {
         MainDevice.Day e = MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, w);
         WatchDays.Night wn = BothDevices.watchNight(e);
         check("#505 late night: the early sleep is the watch's night of the day, and does not pair", wn != null && wn.start == (long) at(DAY, 3, Z)
-                && BothDevices.sleep(at(DAY, 10, Z), at(DAY, 19, Z), 500, wn) == null);
+                && BothDevices.sleep(at(DAY, 10, Z), at(DAY, 19, Z), 500, null, wn) == null);
     }
 
     // ---------------------------------------------------------------- step totals
@@ -287,11 +292,15 @@ public class BothDevicesTest {
         check("#505 steps: today at noon, worn half the day so far: no hint", noon != null && !noon.line.contains("worn"));
         check("#505 steps: the minimum is a named hour", BothDevices.MIN_WORN_QUARTERS == 4);
         // worn hours rounded down: 47 quarter hours of 96 is 11 hours 45 minutes, never "12 of 24" (reads like half)
-        eq("#505 steps: 47 quarter hours read as 11 of 24", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 47, 96, false), "watch worn 11 of 24 hours");
-        eq("#505 steps: 3 quarter hours read as 0", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 3, 96, false), "watch worn 0 of 24 hours");
-        eq("#505 steps: 4 quarter hours read as 1", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 4, 96, false), "watch worn 1 of 24 hours");
-        eq("#505 steps: so far, rounded down", BothDevices.wornHint(MainDevice.RING, 7, MainDevice.WATCH, 40, 70, true), "ring worn 1 of 18 hours so far");
-        eq("#505 steps: half the day or more: no hint", BothDevices.wornHint(MainDevice.RING, 48, MainDevice.WATCH, 48, 96, false), null);
+        for (int[] hm : new int[][] {{9, 16}, {9, 50}, {9, 59}}) {
+            BothDevices.Pair p916 = BothDevices.steps(part, f, at(DAY, hm[0] + hm[1] / 60.0, Z), Locale.US);
+            check("#505 steps: at 09:" + hm[1] + " the day so far is 9 hours, not 10", p916 != null && p916.line.endsWith(" of 9 hours so far)"));
+        }
+        eq("#505 steps: 47 quarter hours read as 11 of 24", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 47, 96, 24, false), "watch worn 11 of 24 hours");
+        eq("#505 steps: 3 quarter hours read as 0", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 3, 96, 24, false), "watch worn 0 of 24 hours");
+        eq("#505 steps: 4 quarter hours read as 1", BothDevices.wornHint(MainDevice.RING, 96, MainDevice.WATCH, 4, 96, 24, false), "watch worn 1 of 24 hours");
+        eq("#505 steps: so far, rounded down", BothDevices.wornHint(MainDevice.RING, 7, MainDevice.WATCH, 40, 70, 17, true), "ring worn 1 of 17 hours so far");
+        eq("#505 steps: half the day or more: no hint", BothDevices.wornHint(MainDevice.RING, 48, MainDevice.WATCH, 48, 96, 24, false), null);
         MainDevice.Source rs = BothDevices.source(both, MainDevice.RING);
         check("#505 steps: worn 3 quarter hours no pair, 4 a pair", edge(rs, 3) == null && edge(rs, 4) != null);
         // no total on one side: no pair
@@ -422,7 +431,7 @@ public class BothDevicesTest {
 
     static void texts() {
         eq("#505 Data check line", BothDevices.checkLine(5, 4), "Days with ring and watch: 5, nights paired: 4");
-        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number is mainly from your main device (Settings, Main device); "
+        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number follows your main device (Settings, Main device), or the other device for times your main one has no data; "
                 + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.");
         check("#505 texts are plain (no dashes)", plain(app.openring.ui.Explain.BOTH_LINE) && plain(BothDevices.checkLine(1, 0))
                 && plain("Ring 8,410, watch 9,120 (watch worn 6 of 24 hours)"));

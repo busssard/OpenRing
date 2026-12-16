@@ -42,7 +42,7 @@ final class PageParts {
         if (d.merged == null || d.handShown || d.night == null || !d.merged.ringNight) return null;
         JSONObject n = d.night;
         app.openring.core.BothDevices.Pair p = app.openring.core.BothDevices.sleep(Json.d(n, "start"), Json.d(n, "end"), Json.d(n, "asleep_min"),
-                app.openring.core.BothDevices.watchNight(d.merged));
+                Json.stages(n), app.openring.core.BothDevices.watchNight(d.merged));
         return p == null ? null : p.line;
     }
 

@@ -15489,7 +15489,7 @@ public class PipelineTest {
                 app.openring.core.MainDevice.Day day = app.openring.core.MainDevice.of(main2, d, ds, de, z, ring, w);
                 app.openring.core.BothDevices.Pair st = app.openring.core.BothDevices.steps(day, ds, Double.NaN, java.util.Locale.US);
                 app.openring.core.BothDevices.Pair sl = main == null ? null : app.openring.core.BothDevices.sleep(Json.d(main, "start"), Json.d(main, "end"),
-                        Json.d(main, "asleep_min"), app.openring.core.BothDevices.watchNight(day));
+                        Json.d(main, "asleep_min"), Json.stages(main), app.openring.core.BothDevices.watchNight(day));
                 if (main2 == app.openring.core.MainDevice.RING) {
                     if (st != null) both++;
                     if (sl != null) paired++;
