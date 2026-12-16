@@ -1259,6 +1259,12 @@ public class TrendsPipelineTest {
         int days = 0;
         for (Trends.Day x : rd) if (!Double.isNaN(x.v[Trends.SOUNDS])) days++;
         check("#380 phase 2: only those two days have values", days == 2, days);
+        // a mark stored again with the same times but another name (a cough that was a short snore): snoring minutes read again
+        app.openring.data.Sounds.addMark(rdb, n1 + 9000, n1 + 9001, "snore", -28.0);
+        String named = TrendDays.stamp(rdb);
+        app.openring.data.Sounds.addMark(rdb, n1 + 9000, n1 + 9001, "cough", -28.0);
+        check("#380 phase 2: a mark named anew with the same times moves the stamp, named back gives the old one", !named.equals(s0)
+                && TrendDays.stamp(rdb).equals(s0), s0 + " " + named);
         // the stamp moves with a closed night, a mark, a gap, a removed night
         app.openring.data.Sounds.addNight(rdb, n3, n3 + 3 * 3600, -60.0, 0, "hand");
         String s1 = TrendDays.stamp(rdb);

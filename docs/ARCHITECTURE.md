@@ -452,7 +452,7 @@ night listened that counts (`LifeEffects.nights` takes them from `Sounds.perDay`
 so a night not listened is neither with nor without. Its usual is the middle value of up to 30 listened nights of the 90 days before
 (`FactorEffect.finite`, at least 3), not of the last 30 ring nights (which would hold few listened ones). Minimums, range and texts as
 the other measures ("Snoring: 6 min more, between 2 and 10 more. Clear."; without a number "Snoring: too few nights listened yet, 4
-after it and 12 without with a usual (a number needs 10 and 30)."). It is a detail measure only: never the headline, and a night counts
+after it and 12 without it count so far (a number needs 10 and 30)."). It is a detail measure only: never the headline, and a night counts
 for a row only by a ring measure (`FactorEffect.RING`, `anyValue`), so every ring measure, count, row text, the order and the lines
 beside readiness stay bit for bit as without it (`EffectTest`). The open row shows its chip when it has a number and its line only for
 people with a night listened in the row's 12 months (`FactorEffect.shown`). How it works adds `Explain.EFFECT_SNORING`.

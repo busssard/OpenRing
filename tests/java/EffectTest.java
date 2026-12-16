@@ -768,7 +768,7 @@ public class EffectTest {
         FactorEffect.Result few = minimumResult(9, 30);
         check("snoring: the row itself still has its number (the ring's nights)", few.state == FactorEffect.NUMBER, few.state);
         check("snoring: the too few line", FactorEffect.detail(few, FactorEffect.SNORE, L).equals(
-                "Snoring: too few nights listened yet, 9 after it and 30 without with a usual (a number needs 10 and 30)."), FactorEffect.detail(few, FactorEffect.SNORE, L));
+                "Snoring: too few nights listened yet, 9 after it and 30 without it count so far (a number needs 10 and 30)."), FactorEffect.detail(few, FactorEffect.SNORE, L));
         check("snoring: shown with listened nights, the ring's always", FactorEffect.shown(few, FactorEffect.SNORE) && FactorEffect.shown(few, FactorEffect.HRV), null);
         FactorEffect.Result never = one(base, tag("alcohol", t, START));
         check("snoring: no line for someone who never listened", !FactorEffect.shown(never, FactorEffect.SNORE) && FactorEffect.shown(never, FactorEffect.SCORE), null);
@@ -776,7 +776,7 @@ public class EffectTest {
         Set<LocalDate> once = new HashSet<LocalDate>(Arrays.asList(TODAY.minusDays(1)));
         FactorEffect.Result first = one(withSnoring(base, once, t, 0, 385), tag("alcohol", t, START));
         check("snoring: one night listened, the line shows (0 and 0 with a usual)", FactorEffect.shown(first, FactorEffect.SNORE)
-                && FactorEffect.detail(first, FactorEffect.SNORE, L).startsWith("Snoring: too few nights listened yet, 0 after it and 0 without with a usual"),
+                && FactorEffect.detail(first, FactorEffect.SNORE, L).startsWith("Snoring: too few nights listened yet, 0 after it and 0 without it count so far"),
                 FactorEffect.detail(first, FactorEffect.SNORE, L));
         // the usual: listened nights of the 90 days before, at least 3, never the ring nights without listening
         List<FactorEffect.Night> u = new ArrayList<FactorEffect.Night>();
@@ -807,7 +807,7 @@ public class EffectTest {
                 || pt.endsWith(" min under)") || pt.endsWith("(as usual)")), pt);
         FactorEffect.Factor period = new FactorEffect.Factor(FactorEffect.KEY_PERIOD, FactorEffect.PERIOD_NAME, FactorEffect.PERIOD, t, START, null);
         String pd = FactorEffect.detail(minimumResult(9, 30, period), FactorEffect.SNORE, L);
-        check("snoring: the cycle factors' wording", pd.startsWith("Snoring: too few nights listened yet, 9 on period days and 30 without with a usual"), pd);
+        check("snoring: the cycle factors' wording", pd.startsWith("Snoring: too few nights listened yet, 9 on period days and 30 on other days count so far"), pd);
         boolean dashes = false;
         for (String x : new String[] {d, nd, pt, pd, app.openring.ui.Explain.EFFECT_SNORING, app.openring.ui.Explain.EFFECT_UNITS, app.openring.ui.Explain.EFFECT_CHANCE}) {
             dashes |= x.contains(" - ") || x.contains("\u2014") || x.contains("\u2013") || x.contains("--");

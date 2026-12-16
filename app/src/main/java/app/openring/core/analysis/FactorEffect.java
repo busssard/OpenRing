@@ -646,14 +646,14 @@ public final class FactorEffect {
     /**
      * A detail line of measure {@code k}: "Lowest heart rate: 2.1 bpm higher, between 0.8 and 3.4 higher. Clear.", "Snoring: 6 min
      * more, between 2 and 10 more. Clear.", or for snoring without a number "Snoring: too few nights listened yet, 4 after it and
-     * 12 without with a usual (a number needs 10 and 30)." (the counts are the nights that have a usual, as the minimums count them:
+     * 12 without it count so far (a number needs 10 and 30)." (the counts are the nights that have a usual, as the minimums count them:
      * the first listened nights have none yet).
      */
     public static String detail(Result r, int k, Locale l) {
         Measure m = r.m[k];
         if (!m.enough() && k == SNORE) {
             return LABEL[k] + ": too few nights listened yet, " + m.nWith + " " + (r.factor.kind == TAG ? "after it" : r.factor.kind == PERIOD ? "on period days"
-                    : "after ovulation") + " and " + m.nWithout + " without with a usual (a number needs " + MIN_WITH + " and " + MIN_WITHOUT + ").";
+                    : "after ovulation") + " and " + m.nWithout + (r.factor.kind == TAG ? " without it" : " on other days") + " count so far (a number needs " + MIN_WITH + " and " + MIN_WITHOUT + ").";
         }
         if (!m.enough()) return LABEL[k] + ": too few nights with a value.";
         StringBuilder b = new StringBuilder(LABEL[k]).append(": ").append(none(k, m.diff) ? "about the same" : amount(k, m.diff, l) + " " + word(k, m.diff));

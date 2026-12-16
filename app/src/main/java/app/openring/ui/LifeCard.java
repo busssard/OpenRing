@@ -967,7 +967,11 @@ final class LifeCard {
         app.openring.core.analysis.FactorEffect.Measure m = r.m[k];
         body.addView(Ui.gap(c, 10));
         // the chips: which measure the bar and the chart show
-        LinearLayout chips = Ui.hbox(c);
+        int count = 0;
+        for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) if (r.m[i].enough()) count++;
+        // five chips do not fit in one row ("Lowest heart rate" would be cut off): three in a row, as Today's chips
+        boolean rows = count > 4;
+        android.view.ViewGroup chips = rows ? new EqualGrid(c, 3, 4) : Ui.hbox(c);
         for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) {
             if (!r.m[i].enough()) continue;
             final int measure = i;
@@ -981,6 +985,10 @@ final class LifeCard {
                     fillEffect(c, body, r, false);
                 }
             });
+            if (rows) {
+                chips.addView(chip);
+                continue;
+            }
             LinearLayout.LayoutParams cl = Ui.weight(1);
             cl.setMargins(0, 0, Ui.dp(c, 4), 0);
             chips.addView(chip, cl);

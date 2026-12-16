@@ -540,13 +540,16 @@ public final class Sounds {
     }
 
     /**
-     * Changes whenever a night listened, a mark or a gap is added, changed or removed (a closed night, a stretch that grew):
+     * Changes whenever a night listened, a mark or a gap is added, changed or removed (a closed night, a stretch that grew, a mark named anew to or from snoring):
      * Trends and the life factors' effect read again only when it differs. A table that cannot be counted gives "?".
      */
     public static String stamp(Db db) {
         StringBuilder b = new StringBuilder();
         String[] q = {"SELECT COUNT(*) + COUNT(ended) * 1000003 + COALESCE(SUM(stop), 0) FROM sound_nights",
-            "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_clips", "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_gaps"};
+            "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_clips",
+            // the snoring marks alone too: a mark that keeps its times but is named anew (snoring, talking) changes the minutes
+            "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_clips WHERE kind = 'snore'",
+            "SELECT COUNT(*) + COALESCE(SUM(stop - start), 0) * 1000 FROM sound_gaps"};
         for (String x : q) {
             try {
                 b.append(db.count(x)).append(',');
