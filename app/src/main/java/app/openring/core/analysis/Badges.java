@@ -297,8 +297,8 @@ public final class Badges {
     /**
      * For a history read from its first date on (not from the person's first day): the first date from which every badge
      * is exactly what the whole history gives, or null when this read cannot tell. That needs the rules' reach
-     * ({@link #REACH} days), for each chained kind 7 days in a row where it could not come even without the pause (so the
-     * chain before them cannot reach past them), and the 28 worn days "Above your usual" compares with.
+     * ({@link #REACH} days), for each chained kind a day from which the badges before the read no longer matter
+     * ({@link #chainSettled}), and the 28 worn days "Above your usual" compares with.
      */
     public static LocalDate exactFrom(Collection<Day> days, LocalDate today) {
         Day[] at = grid(days, today);
@@ -311,11 +311,7 @@ public final class Badges {
         int settled = REACH;
         Badge[][] free = run(at, false);
         for (int k : CHAINED) {
-            int quiet = 0, s = -1;
-            for (int i = RESTFUL_FROM; i < at.length && s < 0; i++) {
-                quiet = free[i][k] == null ? quiet + 1 : 0;
-                if (quiet == WEEK) s = i + 1;
-            }
+            int s = chainSettled(free, k);
             if (s < 0) return null;
             settled = Math.max(settled, s);
         }
@@ -324,6 +320,29 @@ public final class Badges {
         if (s < 0) return null;
         settled = Math.max(settled, s);
         return first.plusDays(settled);
+    }
+
+    /** Every number of days that may be left of a chained kind's pause, 0 to 6, one bit each ({@link #chainSettled}). */
+    private static final int ANY_PAUSE = (1 << WEEK) - 1;
+
+    /**
+     * The first index from which the badges of the chained kind {@code k} no longer depend on the days before the read, or -1.
+     * All that the days before can change is how many days of the pause are left (0 to 6), so every possible pause is followed
+     * at once: a day without the rule shortens each by one, a day with it gives a badge where no pause is left and starts a
+     * new one there. Once all of them are the same, the start does not matter any more. A quiet week always gets there, but so
+     * do single quiet days in a person's steady weeks; only a rule that holds every single day never does.
+     *
+     * @param free the rules without the pause ({@link #run})
+     */
+    private static int chainSettled(Badge[][] free, int k) {
+        int left = ANY_PAUSE; // bit n: n days of the pause may be left on this day
+        for (int i = RESTFUL_FROM; i < free.length; i++) {
+            int none = left & 1;
+            left >>= 1;
+            left |= free[i][k] == null ? none : none << (WEEK - 1);
+            if (Integer.bitCount(left) == 1) return i + 1;
+        }
+        return -1;
     }
 
     /** First index where a restful week can be judged from the read alone (its 7 days and the 4 weeks before). */
