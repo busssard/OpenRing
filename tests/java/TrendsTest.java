@@ -811,6 +811,14 @@ public class TrendsTest {
         eq("its month in the chart: today's tag counted", t(Trends.readout(jm, 0, L)), "April 2026: alcohol on 1 of 1 day so far");
         check("its dot hollow, at 1", jm.buckets.get(0).hollow && jm.buckets.get(0).value == 1);
         eq("no history at all: too few", Trends.lifeCompare(new TreeMap<LocalDate, List<String>>(), "alcohol", "alcohol", LIFE_TODAY, null), Trends.TOO_FEW_NOW);
+        // issue #523: as phase 1, last month needs MIN_DAYS days of history too, else it says which month has too few
+        TreeMap<LocalDate, List<String>> late = new TreeMap<LocalDate, List<String>>();
+        late.put(LocalDate.parse("2026-03-30"), Arrays.asList("alcohol"));
+        late.put(LocalDate.parse("2026-04-05"), Arrays.asList("alcohol"));
+        eq("a history from 29 March: 3 days of March, too few in March", Trends.lifeCompare(late, "alcohol", "alcohol", LocalDate.parse("2026-04-10"),
+                LocalDate.parse("2026-03-29")), "Too few days in March to compare.");
+        eq("a history from 25 March: exactly 7 days of March, compared", t(Trends.lifeCompare(late, "alcohol", "alcohol", LocalDate.parse("2026-04-10"),
+                LocalDate.parse("2026-03-25"))), "This month: alcohol on 1 of 10 days so far (10 %), last month on 1 of 7 days (14 %).");
         eq("a fixed tag in small letters", Trends.inSentence("caffeine_late", "Caffeine late"), "caffeine late");
         eq("an own tag as typed", Trends.inSentence("own:1", "Late Dinner"), "Late Dinner");
         eq("no name", Trends.inSentence(null, null), "it");
