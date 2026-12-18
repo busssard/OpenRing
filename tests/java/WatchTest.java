@@ -2520,12 +2520,17 @@ public class WatchTest {
 
     /** Every field and line of a day, as one text. */
     static String srcPrint(MainDevice.Day d) {
+        return srcPrint(d, MainDevice.stepsNote(d));
+    }
+
+    /** As above with the Steps tile's note given (issue #370 changed only that note on the days it fixes). */
+    static String srcPrint(MainDevice.Day d, String stepsNote) {
         ZoneId z = MD_ZONE;
         return d.main + "|" + d.steps + "|" + d.metres + "|" + d.fillSteps + "|" + srcRanges(d.stepFill) + "|" + srcTs(d.hr) + "|" + srcRanges(d.hrFill) + "|" + d.whole
                 + "|" + (d.watchNight == null ? "-" : d.watchNight.start + "/" + d.watchNight.end + "/" + d.watchNight.asleepMin()) + "|" + d.ringNight + "|" + d.watchRows
                 + "|" + d.workouts.size() + "|" + d.filled() + "|" + d.any() + "|" + d.nightFromOther() + "|" + d.other()
                 + "|" + MainDevice.stepsLine(d, z, Locale.US) + "|" + MainDevice.heartLine(d, z) + "|" + MainDevice.nightLine(d) + "|" + MainDevice.ringTooLine(d, 80)
-                + "|" + MainDevice.stepsNote(d);
+                + "|" + stepsNote;
     }
 
     static String srcSha(String s) throws Exception {
@@ -2579,15 +2584,25 @@ public class WatchTest {
     static void mainDeviceSources() throws Exception {
         ZoneId z = MD_ZONE;
         List<String> got = new ArrayList<String>();
-        boolean sameAsList = true;
+        boolean sameAsList = true, same370 = true;
+        int fixed370Days = 0;
         for (Object[] c : srcCases()) {
             LocalDate d = (LocalDate) c[1];
             double from = d.atStartOfDay(z).toEpochSecond(), to = d.plusDays(1).atStartOfDay(z).toEpochSecond();
             MainDevice.Ring r = (MainDevice.Ring) c[2];
             MainDevice.Watch w = (MainDevice.Watch) c[3];
+            String ringNote = null;
             for (int main : new int[] {MainDevice.RING, MainDevice.WATCH}) {
                 MainDevice.Day x = MainDevice.of(main, d, from, to, z, r, w);
-                got.add(c[0] + " / " + main + " = " + srcSha(srcPrint(x)) + " steps " + x.steps + " fill " + x.fillSteps);
+                if (main == MainDevice.RING) ringNote = MainDevice.stepsNote(x);
+                // issue #370: watch main on a day without watch rows shows the ring's steps; only the tile's note changed (it named
+                // the watch), so the fingerprint is taken with the old note and the new one must be the ring's own
+                boolean fixed370 = main == MainDevice.WATCH && !x.watchRows && x.base == MainDevice.RING && !Double.isNaN(x.steps);
+                if (fixed370) {
+                    fixed370Days++;
+                    same370 &= x.main == MainDevice.WATCH && (ringNote == null ? MainDevice.stepsNote(x) == null : ringNote.equals(MainDevice.stepsNote(x)));
+                }
+                got.add(c[0] + " / " + main + " = " + srcSha(fixed370 ? srcPrint(x, "Counted by your watch") : srcPrint(x)) + " steps " + x.steps + " fill " + x.fillSteps);
                 // the list in the other order, through numbers() directly: the same numbers (night and workouts are of()'s)
                 MainDevice.Day y = new MainDevice.Day();
                 y.main = MainDevice.valid(main);
@@ -2605,6 +2620,9 @@ public class WatchTest {
             check("#329 sources: the same day as the old ring and watch paths: " + SRC_EXPECTED[i], SRC_EXPECTED[i].equals(got.get(i)), got.get(i));
         }
         check("#329 sources: the list in any order gives the same numbers", sameAsList);
+        // "ring only / 1" is the one case of the list: watch main, no watch rows, the ring's steps
+        check("#370 watch main, no watch rows: the tile's note is the ring's (as with the ring as main device), everything else as before",
+                same370 && fixed370Days == 1, fixed370Days);
 
         // each source on its own
         LocalDate day = MD_DAY;
