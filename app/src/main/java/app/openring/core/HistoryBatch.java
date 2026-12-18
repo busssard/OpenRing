@@ -14,6 +14,8 @@ public final class HistoryBatch {
     public final long bytesLeft;
     public long nextCursor;
     public int rejected;
+    /** The events {@link #validate} dropped as impossible (counted by the log and the Data check only, issues #66, #106). */
+    public final List<RingEvent> rejectedEvents = new ArrayList<RingEvent>();
     public int replayed;
     /** Pauses of more than 27 hours inside one extended bundle (see {@link ExtEnvelopeParser}). */
     public int longPauses;
@@ -77,6 +79,7 @@ public final class HistoryBatch {
     public static HistoryBatch validate(HistoryBatch batch, long batchStart) {
         long max = batchStart;
         List<RingEvent> kept = new ArrayList<RingEvent>();
+        List<RingEvent> dropped = new ArrayList<RingEvent>();
         int rejected = 0, replayed = 0;
         for (RingEvent e : batch.events) {
             if (e.ds < batchStart) {
@@ -86,11 +89,13 @@ public final class HistoryBatch {
                 kept.add(e);
             } else {
                 rejected++;
+                dropped.add(e);
             }
         }
         HistoryBatch out = new HistoryBatch(kept, batch.bytesLeft);
         out.nextCursor = kept.isEmpty() ? batchStart : max + 1;
         out.rejected = rejected;
+        out.rejectedEvents.addAll(dropped);
         out.replayed = replayed;
         out.longPauses = batch.longPauses;
         out.longestPauseMs = batch.longestPauseMs;
