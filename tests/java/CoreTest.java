@@ -1524,6 +1524,7 @@ public class CoreTest {
         badgeGroups265();
         badgeScreens265();
         recent265();
+        lookBack265();
         connectPlan195();
         watchSetupWayBack351();
         start373();
@@ -2987,6 +2988,98 @@ public class CoreTest {
         }
         eq("#265 a quiet read is exact after the rules' reach", Badges.exactFrom(quiet, D265.plusDays(200)), D265.plusDays(Badges.REACH));
         check("#265 fewer than 28 worn days cannot tell the usual steps", Badges.exactFrom(quiet.subList(0, 27), D265.plusDays(200)) == null);
+    }
+
+    /** A made up history in which each day reaches its goal, has a phone free evening or a good night with the shares given. */
+    static List<Badges.Day> steady265(Random rnd, java.time.LocalDate start, int n, double goal, double free) {
+        List<Badges.Day> out = new ArrayList<Badges.Day>();
+        double sleep = 78;
+        for (int i = 0; i < n; i++) {
+            if (rnd.nextDouble() < 0.02) continue; // a day without anything
+            Badges.Day x = new Badges.Day(start.plusDays(i));
+            // the level moves in runs of weeks, so restful weeks come too
+            if (rnd.nextDouble() < 0.04) sleep = 70 + rnd.nextInt(20);
+            x.sleepScore = Math.round(sleep + rnd.nextGaussian() * 3);
+            x.readiness = Math.round(80 + rnd.nextGaussian() * 6);
+            worn265(x, Math.round(8000 + rnd.nextGaussian() * 2500));
+            x.targetKcal = 300;
+            x.activeKcal = rnd.nextDouble() < goal ? 350 : 200;
+            x.eveningMin = rnd.nextDouble() < free ? 0 : 20;
+            x.screenMin = 150 + rnd.nextGaussian() * 40;
+            x.leftOut = rnd.nextDouble() < 0.01;
+            out.add(x);
+        }
+        return out;
+    }
+
+    /**
+     * {@link Badges#exactFrom} on people who reach their goal on most days (code health, 17 December): from the date it names on,
+     * a read that starts anywhere in the history gives the whole history's badges, and {@link Badges#recent} does not go on
+     * reading until a whole week without goal days.
+     */
+    static void lookBack265() {
+        final java.time.LocalDate start = java.time.LocalDate.of(2023, 1, 1);
+        final int n = 1095;
+        final java.time.LocalDate today = start.plusDays(n);
+        double[] shares = {0, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1};
+        int told = 0, compared = 0;
+        int[] chained = new int[Badges.KINDS];
+        String wrong = null;
+        for (int seed = 0; seed < 27; seed++) {
+            Random rnd = new Random(1700 + seed);
+            List<Badges.Day> all = steady265(rnd, start, n, shares[seed % 9], shares[(seed / 5 + 4) % 9]);
+            List<Badges.Badge> full = Badges.of(all, today);
+            for (Badges.Badge x : full) chained[x.kind]++;
+            for (int at = 1; at < n - 80; at += 1 + rnd.nextInt(25)) {
+                List<Badges.Day> read = new ArrayList<Badges.Day>();
+                for (Badges.Day x : all) if (!x.date.isBefore(start.plusDays(at))) read.add(x);
+                java.time.LocalDate exact = Badges.exactFrom(read, today);
+                if (exact == null) continue;
+                told++;
+                List<String> want = new ArrayList<String>(), got = new ArrayList<String>();
+                for (Badges.Badge x : full) if (!x.date.isBefore(exact)) want.add(x.toString());
+                for (Badges.Badge x : Badges.of(read, today)) if (!x.date.isBefore(exact)) got.add(x.toString());
+                compared += want.size();
+                if (!want.equals(got) && wrong == null) wrong = "seed " + seed + ", read from day " + at + ", exact from " + exact;
+            }
+        }
+        check("#265 from the date a read is exact on, its badges are the whole history's (" + told + " reads, " + compared + " badges)"
+                + (wrong == null ? "" : " " + wrong), wrong == null && told > 1000 && chained[Badges.GOAL] > 1000
+                && chained[Badges.PHONE_FREE] > 1000 && chained[Badges.RESTFUL_WEEK] > 100);
+
+        // how far back Today's row reads for each share of goal days, at the end of three years
+        boolean same = true;
+        List<Integer> middle = new ArrayList<Integer>();
+        StringBuilder far = new StringBuilder();
+        for (double goal : new double[] {0.5, 0.7, 0.8, 0.9}) {
+            List<Integer> sums = new ArrayList<Integer>();
+            for (int seed = 0; seed < 40; seed++) {
+                final List<Badges.Day> all = steady265(new Random(9000 + seed), start, n, goal, 0.3);
+                final int[] days = {0};
+                Badges.Reader reader = new Badges.Reader() {
+                    @Override
+                    public List<Badges.Day> from(java.time.LocalDate s) {
+                        List<Badges.Day> out = new ArrayList<Badges.Day>();
+                        for (Badges.Day x : all) if (!x.date.isBefore(s)) out.add(x);
+                        days[0] += out.size();
+                        return out;
+                    }
+                };
+                java.time.LocalDate to = start.plusDays(n - 1), from = to.minusDays(6);
+                List<String> want = new ArrayList<String>(), got = new ArrayList<String>();
+                for (Badges.Badge x : Badges.of(all, today)) if (!x.date.isBefore(from)) want.add(x.toString());
+                for (Badges.Badge x : Badges.recent(reader, from, to, start, today)) got.add(x.toString());
+                same &= want.equals(got);
+                sums.add(days[0]);
+            }
+            Collections.sort(sums);
+            far.append(far.length() == 0 ? "" : ", ").append(Math.round(goal * 100)).append(" % goal days: ").append(sums.get(20)).append(" (9 in 10 under ")
+                    .append(sums.get(36) + 1).append(")");
+            middle.add(sums.get(20));
+        }
+        check("#265 Today's row is the whole history's for people who reach their goal on most days", same);
+        // waiting for a quiet week (the rule before) read 1049 days at 80 % and 2129 at 90 % on the same made up people
+        check("#265 it reads no further back than the chain needs; days read, middle of 40: " + far, middle.get(2) < 700 && middle.get(3) < 1400);
     }
 
     static Badges.Day dayWorn265(double covered, double rest) {
