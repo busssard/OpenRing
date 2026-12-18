@@ -101,6 +101,38 @@ public class WatchTest {
         check("scanwatch setup: the sync retries the switch only when it was refused", sync.contains("if (ok || !app.openring.core.withings.WatchUuid.retryNotifications(attempt) || !connected) break;"));
         check("scanwatch setup: the sync reads the screens rule from the saved watch name", sync.contains("WatchUuid.sendSteelScreens(prefs.watchName())")
                 && sync.contains("WatchSetup.setup(plan, who, alarm, movementSince, steelScreens)"));
+        // issue #521: the log names kinds and counts, never the watch's name (it can hold part of a serial, and log lines are
+        // pasted into public issues); pinned from the source, every ring.log call of the sync whole, also over several lines
+        List<String> calls = logCalls(sync, "ring.log(");
+        boolean named = false;
+        for (String call : calls) named |= call.contains("watchName()") || call.contains("getName()");
+        check("521: no log line of the watch sync holds the watch's name", calls.size() >= 10 && !named, calls.size() + " calls");
+        check("521: the setup says without the name that it leaves the screens alone",
+                sync.contains("ring.log(\"watch: setup leaves the display screens as they are (not a Steel HR)\");"));
+    }
+
+    /** Each call of {@code head} in {@code src}, from its name to its closing bracket (brackets inside texts not counted). */
+    static List<String> logCalls(String src, String head) {
+        List<String> out = new ArrayList<String>();
+        for (int i = src.indexOf(head); i >= 0; i = src.indexOf(head, i + 1)) {
+            int depth = 0, k = i + head.length() - 1;
+            boolean text = false;
+            for (; k < src.length(); k++) {
+                char ch = src.charAt(k);
+                if (text) {
+                    if (ch == '\\') k++;
+                    else if (ch == '"') text = false;
+                } else if (ch == '"') {
+                    text = true;
+                } else if (ch == '(') {
+                    depth++;
+                } else if (ch == ')' && --depth == 0) {
+                    break;
+                }
+            }
+            out.add(src.substring(i, Math.min(src.length(), k + 1)));
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------- the ScanWatch family, phase 1 (issue #469)
