@@ -902,7 +902,7 @@ public final class Explain {
             case "sleep": return "Last night's sleep score.";
             case "sleep_balance": return "Your sleep over the last two weeks compared with your sleep need. Short nights add up.";
             case "prev_activity": return "Yesterday's active burn compared with your activity goal (Activity tab). Between 80 % of the goal and "
-                + "1.3 times it counts fully. Very little lowers readiness, and so does a lot: above twice the goal. "
+                + "1.3 times it counts fully. Less lowers readiness, and so does more; above twice the goal it needs attention. "
                 + "A day with less than an hour of wear is left out.";
             case "activity_balance": return "Your last week of activity compared with your usual month, so sudden jumps in training load show up. "
                 + "Days with less than an hour of wear are left out.";
@@ -1070,7 +1070,7 @@ public final class Explain {
             case "sleep": return "Last night's sleep score from the watch's night.";
             case "sleep_balance": return "Your sleep from the watch over the last two weeks compared with your sleep need.";
             case "prev_activity": return "Yesterday's steps compared with your step goal. Between 80 % of the goal and 1.3 times it counts fully. "
-                + "Very little lowers readiness, and so does a lot: above twice the goal. A day with less than an hour of data is left out.";
+                + "Less lowers readiness, and so does more; above twice the goal it needs attention. A day with less than an hour of data is left out.";
             case "activity_balance": return "Your steps over the last week compared with the last four weeks, so sudden jumps show up. "
                 + "Days with less than an hour of data are left out.";
             default: return null;

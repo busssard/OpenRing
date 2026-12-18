@@ -368,12 +368,13 @@ public class DaySummaryTest {
                 "Sleep is your strongest contributor, while HRV balance needs attention.");
 
         // the readiness curve says needs attention only far from the goal: the note is then below or over twice, never about
-        double[] ratios = {0, 0.1, 0.2, 0.25, 0.5, 0.9, 1.0, 1.1, 1.5, 2.0, 2.05, 2.5, 3.0, 4.0};
+        double[] ratios = {0, 0.1, 0.2, 0.21, 0.22, 0.25, 0.5, 0.9, 1.0, 1.1, 1.5, 1.9, 1.95, 2.0, 2.01, 2.02, 2.03, 2.05, 2.5, 3.0, 4.0};
         int wrong = 0;
         for (double q : ratios) {
             Scores.ReadinessInput in = new Scores.ReadinessInput();
             in.prevDayActivity = q;
-            double s = Scores.readiness(in).get("prev_activity").score;
+            // the score as stored (whole numbers, Scores.add rounds), as Today reads it
+            double s = Math.round(Scores.readiness(in).get("prev_activity").score);
             String side = DaySummary.goalSide(q * 1000, 1000);
             if (Scores.needsAttention(s) && !(side.equals("below your goal") || side.equals("over twice your goal"))) wrong++;
             if (q > 2.0 && !side.equals("over twice your goal")) wrong++;
