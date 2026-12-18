@@ -31,7 +31,10 @@ public final class PhoneStore {
     static final String[] TABLES = {"phone_readings", "phone_steps"};
     /** kv: the rule version ({@code PhoneSteps.RULE}) the stored intervals come from. */
     static final String RULE = "phone_rule";
-    /** Tests only: working the intervals out throws after this many rows, as a stop half way would. */
+    /**
+     * Tests only: working the intervals out throws after this many rows, as a stop half way would; a newest reading's own
+     * interval ({@link #append}) throws after its row whenever this is set.
+     */
     static volatile int failRebuildAfter = -1;
 
     /**
@@ -55,8 +58,8 @@ public final class PhoneStore {
     public static final int STORED = 0, KNOWN = 1, TOO_SOON = 2, BUSY = 3;
 
     /**
-     * Stores one reading into the real history (never the demo file, issue #329), with its boot's intervals worked out again,
-     * in one transaction. Through {@code Db.beginWrite}, which a restore's file swap waits for, so the reading never lands in
+     * Stores one reading into the real history (never the demo file, issue #329) with the intervals it changes (see
+     * {@link #add}), in one transaction. Through {@code Db.beginWrite}, which a restore's file swap waits for, so the reading never lands in
      * a file half swapped; Db's class lock is not held while SQLite's write is awaited (code review of the device choice: an
      * automatic backup's copy of the history holds it for seconds, and every {@code Db.get} on the main thread would wait).
      * Returns {@link #BUSY} without writing while an analysis runs (its transaction would hold the write for minutes) or a
@@ -92,7 +95,13 @@ public final class PhoneStore {
     /** Tests only: runs inside {@link #add}'s transaction, after the reading is written (a write that takes long). */
     static volatile Runnable whileWriting;
 
-    /** As {@link #record}, into {@code db} itself (the tests, the demo). */
+    /**
+     * As {@link #record}, into {@code db} itself (the tests, the demo). The reading and the intervals it changes go in one
+     * transaction, so a stop leaves both or neither. Under this rule's version, a reading that is its phone's newest (by boot
+     * key, then time since the start) adds only its own interval ({@link #append}, issue #538: no other interval looks at
+     * it); one with a later reading of its phone stored (a stand in boot key moved by a clock change) works its phone's
+     * intervals out again; another rule version (or none noted, after the schema step) works out all of them.
+     */
     static int add(Db db, final PhoneSteps.Reading r, long minGapS) {
         final SQLiteDatabase d = db.getWritableDatabase();
         final int[] out = {STORED};
@@ -107,9 +116,8 @@ public final class PhoneStore {
                         new Object[] {r.device, r.boot, r.elapsed, r.counter, r.wall});
                 Runnable hook = whileWriting;
                 if (hook != null) hook.run();
-                // a new boot's first reading may count since its start (a restart seen): its device is worked out again
-                if (String.valueOf(PhoneSteps.RULE).equals(kv(d))) rebuildDevice(d, r.device);
-                else rebuildAll(d);
+                if (!String.valueOf(PhoneSteps.RULE).equals(kv(d))) rebuildAll(d);
+                else if (!append(d, r)) rebuildDevice(d, r.device);
             }
             d.setTransactionSuccessful();
         } finally {
@@ -168,10 +176,16 @@ public final class PhoneStore {
         }
     }
 
-    /** The readings of one boot, by elapsed time. */
+    /** The readings that match {@code where}, by device, boot and elapsed time. */
     private static List<PhoneSteps.Reading> readingsOf(SQLiteDatabase d, String where, String[] args) {
+        return readingsOf(d, where, args, false);
+    }
+
+    /** As above; {@code lastOnly}: only the last of them in that order (one row through the key's index). */
+    private static List<PhoneSteps.Reading> readingsOf(SQLiteDatabase d, String where, String[] args, boolean lastOnly) {
         List<PhoneSteps.Reading> out = new ArrayList<PhoneSteps.Reading>();
-        Cursor c = d.rawQuery("SELECT device, boot, elapsed, counter, wall FROM phone_readings" + where + " ORDER BY device, boot, elapsed", args);
+        Cursor c = d.rawQuery("SELECT device, boot, elapsed, counter, wall FROM phone_readings" + where
+                + (lastOnly ? " ORDER BY device DESC, boot DESC, elapsed DESC LIMIT 1" : " ORDER BY device, boot, elapsed"), args);
         try {
             while (c.moveToNext()) out.add(new PhoneSteps.Reading(c.getString(0), c.getLong(1), c.getLong(2), c.getLong(3), c.getDouble(4)));
         } finally {
@@ -181,8 +195,41 @@ public final class PhoneStore {
     }
 
     /**
+     * Writes only the interval that ends at {@code r}, just stored, inside the caller's transaction, when {@code r} is its
+     * phone's newest reading (by boot key, then time since the start; issue #538). {@code PhoneSteps.intervals} works each
+     * interval out from its end reading and the reading directly before it, so a reading at the end changes no other
+     * interval: the rows are exactly those of {@link #rebuildDevice}, without deleting and writing all of them again (about
+     * 8,760 a year). Returns false, having written nothing, when a later reading of the phone is stored: then the caller
+     * works the phone's intervals out again.
+     */
+    static boolean append(SQLiteDatabase d, PhoneSteps.Reading r) {
+        String dev = r.device, boot = String.valueOf(r.boot), at = String.valueOf(r.elapsed);
+        if (any(d, "SELECT 1 FROM phone_readings WHERE device = ? AND boot = ? AND elapsed > ? LIMIT 1", new String[] {dev, boot, at})
+                || any(d, "SELECT 1 FROM phone_readings WHERE device = ? AND boot > ? LIMIT 1", new String[] {dev, boot})) return false;
+        // the reading directly before it: the same boot's newest before it, else the newest of the boot before
+        List<PhoneSteps.Reading> prev = readingsOf(d, " WHERE device = ? AND boot = ? AND elapsed < ?", new String[] {dev, boot, at}, true);
+        if (prev.isEmpty()) prev = readingsOf(d, " WHERE device = ? AND boot < ?", new String[] {dev, boot}, true);
+        PhoneSteps.Interval i = PhoneSteps.interval(prev.isEmpty() ? null : prev.get(0), r, null);
+        // no row of this key can be there (rows come from readings, and the reading is new); removed anyway, so the row is exact
+        d.execSQL("DELETE FROM phone_steps WHERE device = ? AND boot = ? AND elapsed = ?", new Object[] {dev, r.boot, r.elapsed});
+        if (i != null) write(d, java.util.Collections.singletonList(i));
+        if (failRebuildAfter >= 0) throw new IllegalStateException("test stop after the newest reading's interval");
+        return true;
+    }
+
+    private static boolean any(SQLiteDatabase d, String sql, String[] args) {
+        Cursor c = d.rawQuery(sql, args);
+        try {
+            return c.moveToFirst();
+        } finally {
+            c.close();
+        }
+    }
+
+    /**
      * One phone's intervals worked out again, inside the caller's transaction (they depend only on that phone's readings: a
-     * boot's first reading needs the boot before it). Hourly readings make a few thousand rows a year, worked out in moments.
+     * boot's first reading needs the boot before it). Hourly readings make about 8,760 rows a year, so only a reading that is
+     * not its phone's newest comes here ({@link #append}, issue #538).
      */
     static void rebuildDevice(SQLiteDatabase d, String device) {
         d.execSQL("DELETE FROM phone_steps WHERE device = ?", new Object[] {device});
