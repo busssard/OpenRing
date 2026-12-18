@@ -64,13 +64,15 @@ public final class Permissions {
         return r;
     }
 
-    /** Opens this app's page in Android's settings, where a permission Android no longer asks for is switched on (issue #186). */
-    static void openSettings(Activity a) {
+    /** Opens this app's page in Android's settings, where a permission Android no longer asks for is switched on (issue #186); false when it did not open. */
+    static boolean openSettings(Activity a) {
         try {
             a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.fromParts("package", a.getPackageName(), null)));
+            return true;
         } catch (RuntimeException e) {
             android.widget.Toast.makeText(a, "The app settings did not open. Find them in Settings, Apps.", android.widget.Toast.LENGTH_LONG).show();
+            return false;
         }
     }
 
@@ -86,8 +88,8 @@ public final class Permissions {
                 .setPositiveButton(PermissionAsk.SETTINGS_BUTTON, new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int w) {
-                        if (opened != null) opened.run();
-                        openSettings(a);
+                        // a failed open (the toast) leaves nothing waiting for a return (review of #545)
+                        if (openSettings(a) && opened != null) opened.run();
                     }
                 })
                 .setNegativeButton("Not now", null)
@@ -98,79 +100,43 @@ public final class Permissions {
      * Bluetooth access for a ring or watch action a tap starts (issue #290: Setup's pairing, Settings' ring and watch
      * actions). Without the permission the tap asks Android, or, once Android no longer asks (the rule of #140), shows
      * the way to the app's settings. The tapped action runs once it is allowed: right after Android's answer, or back
-     * from the app's settings. The decisions are {@link PermissionAsk#before} and {@link PermissionAsk#after}.
-     * The screen passes its {@code onRequestPermissionsResult} for {@link #request}'s code to {@link #answer} and calls
-     * {@link #resumed} from {@code onResume}.
+     * from the app's settings. The state and its decisions are {@link app.openring.core.PermissionGate} (tested on the
+     * JVM); this part only reads Android and does what it answers. The screen passes its {@code onRequestPermissionsResult}
+     * for {@link #REQUEST} to {@link #answer} and calls {@link #resumed} from {@code onResume}.
      */
     static final class Gate {
-        /** Android no longer asks; the last answer here was a refusal without explanation (issue #140). */
-        boolean blocked, quiet;
-        /** The tapped action waiting for the permission, and what it needs Bluetooth for. */
-        private Runnable pending;
+        /** The flags (kept through a turn of the phone by the screen) and the waiting action. */
+        final app.openring.core.PermissionGate state = new app.openring.core.PermissionGate();
+        /** What the waiting action needs Bluetooth for, the window's first sentence. */
         private String lead;
-        /** The window's button sent the person to the app's settings. */
-        private boolean toSettings;
 
         /** True when the action may run now; else asks Android or shows the way to the settings, and {@code action} runs once allowed. */
         boolean ready(Activity a, String lead, Runnable action) {
-            int next = PermissionAsk.before(Build.VERSION.SDK_INT, granted(a), blocked, true, false, true);
-            if (next == PermissionAsk.GO) {
-                pending = null;
-                return true;
-            }
-            pending = action;
+            int next = state.ready(Build.VERSION.SDK_INT, granted(a), action);
+            if (next == PermissionAsk.GO) return true;
             this.lead = lead;
             if (next == PermissionAsk.SETTINGS) settings(a);
             else request(a);
             return false;
         }
 
-        /** Android's answer to this screen's request. */
+        /** Android's answer to this screen's request: allowed, the waiting action runs; blocked, the window. */
         void answer(Activity a, String[] perms, int[] results) {
-            PermissionAsk.Answer r = Permissions.answer(a, perms, results, quiet);
-            boolean asked = pending != null;
-            if (asked) {
-                blocked = r.blocked;
-                quiet = r.quiet;
-            }
-            switch (PermissionAsk.after(asked, granted(a), r.blocked)) {
-                case PermissionAsk.GO:
-                    run();
-                    break;
-                case PermissionAsk.SETTINGS:
-                    settings(a);
-                    break;
-                default:
-                    // a first refusal: nothing more, the next tap asks again
-                    pending = null;
-                    break;
-            }
+            PermissionAsk.Answer r = Permissions.answer(a, perms, results, state.quiet);
+            if (state.answer(granted(a), r) == PermissionAsk.SETTINGS) settings(a);
         }
 
-        /** From the screen's {@code onResume}: allowed in the app's settings, the waiting action goes on. */
+        /** From the screen's {@code onResume}: back from the app's settings with it allowed, the waiting action goes on. */
         void resumed(Activity a) {
-            boolean back = toSettings;
-            toSettings = false;
-            if (!granted(a)) {
-                if (back) pending = null; // back without allowing it: the next tap starts again
-                return;
-            }
-            blocked = quiet = false;
-            if (back && pending != null) run();
+            state.resumed(granted(a));
         }
 
-        private void run() {
-            Runnable p = pending;
-            pending = null;
-            blocked = quiet = false;
-            if (p != null) p.run();
-        }
-
-        private void settings(Activity a) {
+        private void settings(final Activity a) {
             askSettings(a, lead, new Runnable() {
                 @Override
                 public void run() {
-                    toSettings = true;
+                    // only when the app's settings really opened: a failed open never runs the action later
+                    state.settingsOpened(true);
                 }
             });
         }

@@ -372,8 +372,8 @@ public final class SetupActivity extends Activity {
             // a turn of the phone keeps the way to the app's settings (review of #279)
             permissionBlocked = b.getBoolean("permissionBlocked", false);
             quietDenial = b.getBoolean("quietDenial", false);
-            pairAccess.blocked = b.getBoolean("pairBlocked", false);
-            pairAccess.quiet = b.getBoolean("pairQuiet", false);
+            pairAccess.state.blocked = b.getBoolean("pairBlocked", false);
+            pairAccess.state.quiet = b.getBoolean("pairQuiet", false);
             rekey = b.getBoolean("rekey", false);
         }
         Object last = getLastNonConfigurationInstance();
@@ -487,8 +487,8 @@ public final class SetupActivity extends Activity {
         out.putString("paired", pairedMessage);
         out.putBoolean("permissionBlocked", permissionBlocked);
         out.putBoolean("quietDenial", quietDenial);
-        out.putBoolean("pairBlocked", pairAccess.blocked);
-        out.putBoolean("pairQuiet", pairAccess.quiet);
+        out.putBoolean("pairBlocked", pairAccess.state.blocked);
+        out.putBoolean("pairQuiet", pairAccess.state.quiet);
         out.putBoolean("rekey", rekey);
     }
 

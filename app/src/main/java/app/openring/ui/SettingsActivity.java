@@ -98,6 +98,10 @@ public final class SettingsActivity extends Activity implements RingManager.List
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         final long opened = SpeedLog.now();
+        if (b != null) {
+            access.state.blocked = b.getBoolean("accessBlocked", false);
+            access.state.quiet = b.getBoolean("accessQuiet", false);
+        }
         DELETE.attach(this);
         GO_BACK.attach(this);
         getWindow().setStatusBarColor(Ui.BG);
@@ -148,6 +152,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        // a turn of the phone keeps the way to the app's settings for the ring and watch actions (review of #545)
+        out.putBoolean("accessBlocked", access.state.blocked);
+        out.putBoolean("accessQuiet", access.state.quiet);
         keepTyped();
         out.putStringArray("drafts", drafts.toArray());
         out.putInt("sex", sexChoice);
