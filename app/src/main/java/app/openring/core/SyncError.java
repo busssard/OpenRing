@@ -130,6 +130,7 @@ public final class SyncError {
             case KEY_UNREADABLE:
             case DEMO:
             case STORAGE:
+            case COUNTER_AHEAD: // the same check fails the same way on every attempt (issue #106)
                 return false;
             default:
                 return true;
@@ -179,12 +180,12 @@ public final class SyncError {
     }
 
     /**
-     * The sentence after a download that stopped because every event of a batch was further ahead of the saved position
-     * than the app accepts (issue #106): the ring's counter is further along than the app's check allows, which another
-     * sync does not change. Nothing new is stored, as before; Data check shows the counters (issues #66, #134).
+     * The sentence after a download that stopped because no event of a batch could be kept, the ring's counter being
+     * further along than the app's check allows (issue #106). Another attempt fails the same way, so it is not retried
+     * ({@link #retryable}); nothing new is stored, as before. Data check shows the counters (issues #66, #134).
      */
-    public static final String COUNTER_AHEAD_TEXT = "Your ring's clock counter is further along than this app accepts yet, so nothing new could be stored. "
-            + "Syncing again will not help for now. " + DETAILS;
+    public static final String COUNTER_AHEAD_TEXT = "Your ring's newest data could not be stored, because the ring's internal clock is further along "
+            + "than this app can handle yet. Syncing again will not help until an app update fixes this. " + DETAILS;
 
     /** The sentence for the screen after a failed sync. */
     public static String plain(String raw) {
@@ -230,7 +231,7 @@ public final class SyncError {
             case KEY_NOT_SAVED: return "The ring took the key, but this phone could not save it. Free some storage and try again.";
             case NOT_SAVED: return "The ring did not save the change. Keep it close to the phone and try again.";
             case COUNTER_AHEAD: return sync ? COUNTER_AHEAD_TEXT
-                    : "Your ring's clock counter is further along than this app accepts yet, so its newest data could not be read. " + DETAILS;
+                    : "Your ring's newest data could not be read, because the ring's internal clock is further along than this app can handle yet. " + DETAILS;
             case SERIAL_MISMATCH: return serialMismatch(raw);
             case OTHER_RING: return otherRing(raw);
             case STORAGE: return sync ? "This phone's storage is full or could not be written, so the sync could not start. Free some storage or restart the phone, then sync again."
