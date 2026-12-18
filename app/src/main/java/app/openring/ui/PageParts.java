@@ -215,6 +215,15 @@ final class PageParts {
      * night is analysed again).
      */
     static View contributors(Context c, JSONObject score, int color, String title, JSONObject day, JSONObject night) {
+        return contributors(c, score, color, title, day, night, null);
+    }
+
+    /**
+     * As above; {@code prevLine} (null or empty for none) is the detail of the ring's Previous day activity, worked out on
+     * the screen from yesterday's stored day ({@link #prevActivity}, issue #117), so every past day shows it without being
+     * analysed again. A score from the watch has its own line already.
+     */
+    static View contributors(Context c, JSONObject score, int color, String title, JSONObject day, JSONObject night, String prevLine) {
         LinearLayout card = Ui.card(c);
         card.addView(Ui.caption(c, title));
         JSONArray cs = score == null ? null : score.optJSONArray("contributors");
@@ -230,6 +239,7 @@ final class PageParts {
             String detail = o.optString("detail");
             if ("temperature".equals(o.optString("key")) && !detail.isEmpty() && !Double.isNaN(dev)) detail = signed(dev) + " \u00b0C";
             if ("efficiency".equals(o.optString("key")) && !detail.isEmpty() && !Double.isNaN(eff)) detail = Math.round(eff) + "%";
+            if ("prev_activity".equals(o.optString("key")) && !device && prevLine != null && !prevLine.isEmpty()) detail = prevLine;
             String key = o.optString("key"), why = device ? Explain.ofDevice(key, watch) : null;
             card.addView(Ui.contributor(c, o.optString("label"), detail, o.optDouble("score"), color, why != null ? why : Explain.of(key)));
         }
@@ -241,6 +251,22 @@ final class PageParts {
         }
         if (low != null) Tiles.summary(card, "Lowest: " + low.optString("label") + ", " + Scores.rating(low.optDouble("score")).toLowerCase(Locale.getDefault()));
         return card;
+    }
+
+    /**
+     * Yesterday's active burn and goal as readiness's Previous day activity divided them (the stored day before the shown
+     * one, {@code active_kcal} and {@code target_kcal}), or null without that day (issue #117). Read only.
+     */
+    static double[] prevActivity(DayData d) {
+        JSONObject y = d.history.get(d.date.minusDays(1).toString());
+        if (y == null) return null;
+        return new double[] {Json.d(y, "active_kcal"), Json.d(y, "target_kcal")};
+    }
+
+    /** The detail line of the ring's Previous day activity, "584 of 390 kcal, above your goal"; empty without the numbers. */
+    static String prevActivityLine(DayData d) {
+        double[] p = prevActivity(d);
+        return p == null ? "" : app.openring.core.analysis.DaySummary.goalLine(p[0], p[1], "kcal", Locale.getDefault());
     }
 
     /** The night's efficiency from its stored minutes (issue #107, {@link StageShare#efficiency}); NaN without a night. */

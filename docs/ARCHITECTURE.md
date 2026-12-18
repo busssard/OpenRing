@@ -825,6 +825,11 @@ written out over HmacSHA256), tested byte by byte in `tests/java/BackupCryptTest
    out and its weight goes to the other contributors, and the day stores `prev_day_unworn` (the Readiness page says why);
    Activity balance compares the last 7 with the last 28 stored days with the unworn ones as unknown (still 3 and 7 days
    needed). kv `readiness_rules` holds the rules version (`Scores.READINESS_VERSION`); a change analyses everything again once.
+   Previous day activity's stored detail stays empty; the Readiness page shows "584 of 390 kcal, above your goal" from
+   yesterday's stored `active_kcal` and `target_kcal` at display time (`DaySummary.goalLine`, issue #117: below under 90 %,
+   about from 90 to 110 %, above up to twice, over twice beyond, on the whole numbers shown), the watch's readiness the same
+   with steps (`DeviceScores`), and Today's digest adds the direction in brackets when that contributor needs attention.
+   Display only: no score, goal or stored value changes.
 
 ### Trends (issue #374, phase 1)
 

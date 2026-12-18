@@ -85,7 +85,7 @@ final class ReadinessPage {
             note.addView(Ui.body(c, Explain.READINESS_UNWORN));
             root.addView(note);
         }
-        root.addView(PageParts.contributors(c, sc, Ui.READY, "Contributors", d.day));
+        root.addView(PageParts.contributors(c, sc, Ui.READY, "Contributors", d.day, null, PageParts.prevActivityLine(d)));
 
         LinearLayout t = Ui.card(c);
         t.addView(Ui.caption(c, "Temperature vs usual"));
