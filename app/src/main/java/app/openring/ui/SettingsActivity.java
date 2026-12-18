@@ -2396,6 +2396,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
                     Backup.Result r = AutoBackup.goBack(app, file, progress);
                     LifeCard.forget();
                     HandViews.forget();
+                    PeriodCard.forget();
                     RingManager.get(app).log("go back to " + file + ": " + r.message);
                     return r.message;
                 } catch (Exception e) {
@@ -2946,6 +2947,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
                             // the last life factor change belongs to the deleted file (issue #292)
                             LifeCard.forget();
                             HandViews.forget();
+                            PeriodCard.forget();
                         }
                     });
                 } catch (RuntimeException e) {

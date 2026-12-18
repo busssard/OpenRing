@@ -251,6 +251,16 @@ public final class MainDevice {
         public boolean[] baseWorn = new boolean[0];
         /** The quarter hours some device counted steps in after the filling (the main device, then each other in turn). */
         public boolean[] covered = new boolean[0];
+        /**
+         * Every device's own day as {@link #numbers} merged it (issue #505, phase 1a): the ring, the watch and the phone when it
+         * is a source, read only. What each one measured on its own ({@code core/BothDevices}); nothing shown comes from here.
+         */
+        public List<Source> sources = Collections.emptyList();
+        /**
+         * The watch's own night of this day when the ring's night is shown instead (issue #505, phase 1a), else null: the night
+         * {@link #watchNight} would be with the watch as main device. Display only, never the night shown or scored.
+         */
+        public WatchDays.Night otherNight;
 
         /** The steps the phone added, 0 for none. */
         public double phoneSteps() {
@@ -517,6 +527,7 @@ public final class MainDevice {
         });
         WatchDays.Night wn = watch.sleep.isEmpty() ? null : WatchDays.nightFor(watch.sleep, date, z);
         if (nightFrom(d.main, ring.night, wn != null) == WATCH) d.watchNight = wn;
+        else d.otherNight = wn;
         if (d.watchNight != null) d.watchNightHeart = WatchDays.heartIn(watch.heart, d.watchNight.start, d.watchNight.end);
         List<Source> sources = new ArrayList<Source>();
         sources.add(ring(ring, from, to, zone));
@@ -608,6 +619,7 @@ public final class MainDevice {
             for (int k = 0; k < n; k++) covered[k] |= f.worn[k];
         }
         d.covered = covered;
+        d.sources = Collections.unmodifiableList(new ArrayList<Source>(sources));
         TS line = base.line();
         if (base != main) {
             // the other device's own day: its own line (phase 1a); only a device after it may still fill
@@ -753,7 +765,12 @@ public final class MainDevice {
                 + ". Readiness uses the ring's night. Choose Ring as main device in Settings to see its analysis here.";
     }
 
-    /** The Steps tile's own line about where the number comes from; null for the ring's own estimate (its usual line). */
+    /**
+     * The Steps tile's own line about where the number comes from; null for the ring's own estimate (its usual line). Named from
+     * the device the day's steps really come from ({@link Day#base}), not from the main device setting (issue #370): with the
+     * watch as main device on a day without any watch rows the steps are the ring's, so the ring's line. A day without steps
+     * (NaN) keeps the main device's name.
+     */
     public static String stepsNote(Day d) {
         boolean phone = false, ring = false, watch = false;
         for (Fill f : d.fills) {
@@ -769,12 +786,14 @@ public final class MainDevice {
             if (!phone || from == PHONE) return head;
             return (head == null ? "Estimated from your movement" : head) + ", some counted by your phone";
         }
-        if (d.main == PHONE) {
+        // a day without any steps keeps the main device's name, as before: there is no number to name a device for
+        int by = d.base >= 0 && !Double.isNaN(d.steps) ? d.base : d.main;
+        if (by == PHONE) {
             String some = ring && watch ? ", some estimated by your ring and some counted by your watch" : ring ? ", some estimated by your ring"
                     : watch ? ", some counted by your watch" : "";
             return "Counted by your phone" + some;
         }
-        if (d.main == WATCH) {
+        if (by == WATCH) {
             String some = ring && phone ? ", some estimated by your ring and some counted by your phone" : ring ? ", some estimated by your ring"
                     : phone ? ", some counted by your phone" : "";
             return "Counted by your watch" + some;

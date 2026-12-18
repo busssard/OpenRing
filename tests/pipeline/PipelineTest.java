@@ -952,6 +952,7 @@ public class PipelineTest {
         watchReview389();
         watchReaders();
         routes251();
+        both505();
         startDevices373();
         phoneMovedReview();
         watchOnlyBackupReview();
@@ -993,6 +994,8 @@ public class PipelineTest {
         handRestore427();
         handResets427();
         handLarge427();
+        // the factory reset and the sync's rebases write the new epoch and cursor 0 in one transaction (issue #448)
+        newEpoch448();
         // sleep sounds, phase 1b (issue #380): the night's logic of the listening service, Delete all while listening, settings
         soundNight1b380();
         soundEncoder1b380();
@@ -1014,6 +1017,13 @@ public class PipelineTest {
         soundFinishFails1b450();
         // sleep sounds, phase 1c (issue #380): the gaps of a night and the zone of a night, read only
         soundTimeline1c380();
+        // the indexes of the history file (issues #257 and #271): the unused events index goes, the nights get one by their end
+        nightQueries271();
+        nightQueriesLarge271();
+        indexUpgrade257();
+        indexRestore257();
+        indexLarge257();
+        indexAutoVacuum257();
 
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -8469,6 +8479,162 @@ public class PipelineTest {
     /** Start of boot 2 and 3 of {@link #boots188}: 15 and 26 days after boot 1. */
     static final long T2_188 = T188 + 15 * 86400L, T3_188 = T188 + 26 * 86400L;
 
+    /**
+     * Issue #448, data safety: the factory reset wrote cursor 0 and then a new epoch as two separate writes, so a stop between
+     * them left cursor 0 with the old epoch. The sync's rebases only run for a cursor above 0, so the erased ring's events of
+     * the next sync were stored under the old epoch. {@code Db.newEpoch} writes both in one transaction, epoch first: a stop
+     * inside leaves both as they were (the next sync's probe then rebases), it returns what the rebases used before, and run
+     * twice, on an older database, around a backup and its restore, no event, time record, night or day changes.
+     */
+    static void newEpoch448() throws Exception {
+        String rm = new String(Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ble/RingManager.java")), "UTF-8");
+        int from = rm.indexOf("public void factoryReset("), to = rm.indexOf("// ---", from);
+        String reset = from < 0 || to < 0 ? "" : rm.substring(from, to);
+        check("#448 the factory reset starts the new epoch through Db.newEpoch and writes no cursor or epoch itself", reset.contains("db.newEpoch();")
+                && !reset.contains("db.put(\"cursor\"") && !reset.contains("db.put(\"epoch\""), reset.length());
+        check("#448 the sync's two rebases use it too, and only they and the reset; their checks need a cursor above 0, as rebaseCan448 here",
+                count448(rm, "db.newEpoch()") == 3 && count448(rm, "epochF[0] = epoch = db.newEpoch();") == 2 && !rm.contains("db.put(\"epoch\"")
+                        && rm.contains("if (cursor > 0 && e.resultCode == 0xff) {") && rm.contains("if (r.eventsSynced == 0 && cursor > 0 && !c.cursorMarkerPresent(cursor)) {"), null);
+
+        // the reproduction: the reset's two writes as on dev 9d7b777, stopped after the first
+        Context old = phone254("openring448-old");
+        Db db = Db.get(old);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        db.put("cursor", 0); // the old reset's first write; a stop here, db.put("epoch", db.kvLong("epoch", 1) + 1) never ran
+        long epoch = db.kvLong("epoch", 1), cursor = db.kvLong("cursor", -1);
+        check("#448 (the old order) a stop between the reset's writes leaves cursor 0 with the old epoch", epoch == 3 && cursor == 0, epoch + "/" + cursor);
+        check("#448 (the old order) ... which the sync's rebase checks never see", !rebaseCan448(cursor), cursor);
+        long maxId = db.count("SELECT MAX(id) FROM events");
+        erased448(db, epoch);
+        check("#448 (the old order) the erased ring's events of the next sync land in the old epoch", db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId
+                + " AND epoch = 3") > 100 && db.count("SELECT COUNT(*) FROM events WHERE epoch = 4") == 0, db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId));
+
+        // the same with Db.newEpoch, stopped between its two writes
+        Context c = phone254("openring448-new");
+        db = Db.get(c);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        List<String> ev = events58(db), res = results139(db);
+        String anchors = anchors448(db);
+        String thrown = null;
+        stopNewEpoch448(true);
+        try {
+            db.newEpoch();
+        } catch (IllegalStateException e) {
+            thrown = e.getMessage();
+        } finally {
+            stopNewEpoch448(false);
+        }
+        check("#448 newEpoch stopped between its writes: the epoch and the cursor both as before (3, 4711)", thrown != null && db.kvLong("epoch", 1) == 3
+                && db.kvLong("cursor", -1) == 4711, thrown + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... so the next sync's checks run (the probe finds the cursor gone on the erased ring and rebases)", rebaseCan448(db.kvLong("cursor", 0)), null);
+        check("#448 ... and nothing of the history changed", events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors), null);
+        // the next sync's rebase, as RingManager.drainNew does it
+        final long[] epochF = {db.kvLong("epoch", 1)};
+        long local = epochF[0];
+        epochF[0] = local = db.newEpoch();
+        check("#448 the rebase: epoch 4 (what ++epoch gave), in memory and stored, cursor 0", epochF[0] == 4 && local == 4 && db.kvLong("epoch", 1) == 4
+                && db.kvLong("cursor", -1) == 0, epochF[0] + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... and still nothing of the history changed", events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors), null);
+        maxId = db.count("SELECT MAX(id) FROM events");
+        erased448(db, epochF[0]);
+        long added = db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId);
+        check("#448 the erased ring's events are stored under the new epoch only, the old rows as they were", added > 100
+                && db.count("SELECT COUNT(*) FROM events WHERE id > " + maxId + " AND epoch <> 4") == 0 && events58(db).subList(0, ev.size()).equals(ev), added);
+
+        // run twice: one up each time, the cursor stays 0, nothing else changes
+        List<String> ev2 = events58(db), res2 = results139(db);
+        String an2 = anchors448(db);
+        long a = db.newEpoch(), b = db.newEpoch();
+        check("#448 newEpoch run twice: 5 then 6, cursor 0, every event, time record, night and day the same", a == 5 && b == 6 && db.kvLong("epoch", 1) == 6
+                && db.kvLong("cursor", -1) == 0 && events58(db).equals(ev2) && results139(db).equals(res2) && anchors448(db).equals(an2), a + ", " + b);
+        // no epoch stored yet (a new phone) or one that cannot be read: 2, as kvLong("epoch", 1) + 1 gave
+        Context none = freshDb("openring448-none");
+        MADE_254.add(none);
+        Db nd = Db.get(none);
+        long first = nd.newEpoch();
+        nd.put("epoch", "x");
+        long bad = nd.newEpoch();
+        check("#448 without an epoch, or an unreadable one, the new epoch is 2 and the cursor 0, as before", first == 2 && bad == 2 && nd.kvLong("cursor", -1) == 0, first + ", " + bad);
+
+        // an older database with history: upgrade from schema 13, then the helper; the history as before
+        Context up = phone254("openring448-up");
+        db = Db.get(up);
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        ev = events58(db);
+        res = results139(db);
+        anchors = anchors448(db);
+        version380(up, 13, DROP14);
+        db = Db.get(up);
+        long ue = db.newEpoch();
+        check("#448 a schema 13 database with history: upgraded to " + CUR + ", epoch 4 and cursor 0, every event, time record, night and day the same",
+                db.getReadableDatabase().getVersion() == CUR && ue == 4 && db.kvLong("cursor", -1) == 0 && events58(db).equals(ev) && results139(db).equals(res)
+                        && anchors448(db).equals(anchors), ue);
+
+        // a backup made before, the helper, then its restore: the backup's history, the same events
+        db.put("epoch", 3);
+        db.put("cursor", 4711);
+        byte[] full = backup252(up);
+        db.newEpoch();
+        db.newEpoch();
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(up, new java.io.ByteArrayInputStream(full));
+        db = Db.get(up);
+        check("#448 a backup made before the helper and restored after: the same events, time records, nights and days, its epoch and cursor (3, 4711)", r.ok
+                && r.history && events58(db).equals(ev) && results139(db).equals(res) && anchors448(db).equals(anchors) && db.kvLong("epoch", 1) == 3
+                && db.kvLong("cursor", -1) == 4711, r.message + ", " + db.kv("epoch", null) + "/" + db.kv("cursor", null));
+        check("#448 ... and the helper after the restore goes on from the backup's epoch", db.newEpoch() == 4 && db.kvLong("cursor", -1) == 0, db.kv("epoch", null));
+        byte[] older = withDb(full, alter(zipEntry(full, "openring.db"), 13, DROP14));
+        r = app.openring.data.Backup.read(up, new java.io.ByteArrayInputStream(older));
+        db = Db.get(up);
+        check("#448 a schema 13 backup restored after the helper: the same events, time records, nights and days", r.ok && r.history && events58(db).equals(ev)
+                && results139(db).equals(res) && anchors448(db).equals(anchors), r.message);
+        clean254();
+    }
+
+    /**
+     * The part of the sync's two rebase checks in RingManager.drainNew that a stored cursor decides: both need it above 0. A copy
+     * of that condition, not a run of RingManager (it needs Android's Bluetooth); the source check in this test fails when
+     * RingManager's own conditions change.
+     */
+    static boolean rebaseCan448(long cursor) {
+        return cursor > 0;
+    }
+
+    /** Two days of a made up ring that was just erased (its counter starts again), stored by a sync under {@code epoch}. */
+    static void erased448(Db db, long epoch) {
+        long t0 = T3_188 + 16 * 86400L, end = t0 + 2 * 86400L + 12 * 3600;
+        List<RingEvent> ev = app.openring.data.Demo.history(t0, 2, end, Z58, new Random(448));
+        for (int i = 0; i < ev.size(); i += 4000) db.insertBatch(ev.subList(i, Math.min(ev.size(), i + 4000)), epoch, end);
+        long lastDs = ev.get(ev.size() - 1).ds;
+        db.insertPhoneAnchor(epoch, lastDs, t0 + (lastDs - app.openring.data.Demo.DS0) / 10);
+    }
+
+    /** Every row of the anchors table. */
+    static String anchors448(Db db) {
+        StringBuilder sb = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT epoch, ds, unix, source FROM anchors ORDER BY epoch, ds, source", null);
+        try {
+            while (c.moveToNext()) sb.append(c.getLong(0)).append(' ').append(c.getLong(1)).append(' ').append(c.getLong(2)).append(' ').append(c.getString(3)).append('\n');
+        } finally {
+            c.close();
+        }
+        return sb.toString();
+    }
+
+    static int count448(String text, String what) {
+        int n = 0;
+        for (int i = text.indexOf(what); i >= 0; i = text.indexOf(what, i + 1)) n++;
+        return n;
+    }
+
+    static void stopNewEpoch448(boolean on) throws Exception {
+        java.lang.reflect.Field f = Db.class.getDeclaredField("stopInNewEpoch");
+        f.setAccessible(true);
+        f.set(null, on);
+    }
+
     /** A phone with three boots (14, 10 and 10 days of demo history, a day off between), analysed once. */
     static Context boots188(String name) throws Exception {
         Context c = freshDb(name);
@@ -15449,6 +15615,63 @@ public class PipelineTest {
         clean254();
     }
 
+    /**
+     * Ring and watch worn together (issue #505, phase 1a) on the demo, which has both: the Data check's line counts days and paired
+     * nights only, and reading both devices' days and nights (the Sleep and Activity lines) leaves the events, the nights, the day
+     * summaries and every watch table exactly as stored.
+     */
+    static void both505() throws Exception {
+        Context c = phone254("openring-both505");
+        // the same clock as routes251: never inside the demo watch's night in progress
+        java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
+        if (clock.getHour() >= 22) clock = clock.withHour(22).withMinute(0).withSecond(0).withNano(0);
+        else if (clock.getHour() < 7) clock = clock.minusDays(1).withHour(22).withMinute(0).withSecond(0).withNano(0);
+        LocalDate today = clock.toLocalDate();
+        app.openring.data.Demo.enter(c, null, today, clock.toEpochSecond());
+        Db demo = Db.get(c);
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        String before = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        String line = app.openring.data.ShownNights.bothLine(demo, today, z);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\nDays with ring and watch: (\\d+), nights paired: (\\d+) \\(last 14 days, counts only\\)\n").matcher(line);
+        boolean form = m.matches();
+        int days = form ? Integer.parseInt(m.group(1)) : -1, nights = form ? Integer.parseInt(m.group(2)) : -1;
+        check("#505 Data check: one counts only line, no clock time or value", form && !line.matches("(?s).*\\d{1,2}:\\d{2}.*"), line);
+        // the demo wears both: most of the 14 days with both, and its nights pair (the made up watch sleeps the ring's nights)
+        int paired = 0, both = 0;
+        for (int k = 1; k <= 13; k++) {
+            LocalDate d = today.minusDays(k);
+            JSONObject main = null;
+            List<JSONObject> around = new ArrayList<JSONObject>();
+            for (String js : demo.nightsJson(d.minusDays(1).toString(), d.plusDays(1).toString(), false)) {
+                JSONObject o = Json.parse(js);
+                around.add(o);
+                if (o.optBoolean("main") && d.toString().equals(o.optString("day"))) main = o;
+            }
+            double ds = d.atStartOfDay(z).toEpochSecond(), de = d.plusDays(1).atStartOfDay(z).toEpochSecond();
+            app.openring.core.MainDevice.Ring ring = app.openring.data.WatchStore.ringDay(Json.parse(demo.dayJson(d.toString())), main, around, ds, de);
+            app.openring.core.MainDevice.Watch w = app.openring.data.WatchStore.window(demo, ds - 86400, de);
+            for (int main2 : new int[] {app.openring.core.MainDevice.RING, app.openring.core.MainDevice.WATCH}) {
+                app.openring.core.MainDevice.Day day = app.openring.core.MainDevice.of(main2, d, ds, de, z, ring, w);
+                app.openring.core.BothDevices.Pair st = app.openring.core.BothDevices.steps(day, ds, Double.NaN, java.util.Locale.US);
+                app.openring.core.BothDevices.Pair sl = main == null ? null : app.openring.core.BothDevices.sleep(Json.d(main, "start"), Json.d(main, "end"),
+                        Json.d(main, "asleep_min"), Json.stages(main), app.openring.core.BothDevices.watchNight(day));
+                if (main2 == app.openring.core.MainDevice.RING) {
+                    if (st != null) both++;
+                    if (sl != null) paired++;
+                }
+            }
+        }
+        check("#505 demo: days with both devices and paired nights are found (" + days + " and " + nights + " in the Data check)",
+                form && days >= 10 && nights >= 10 && both >= 9 && paired >= 9, both + " " + paired + " / " + line);
+        String after = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        check("#505 both devices on the same nights: the events, nights, days and watch tables are the same before and after", before.equals(after), null);
+        // only the ring: no line
+        db251NoWatch(demo);
+        check("#505 Data check: no line without a watch row", app.openring.data.ShownNights.bothLine(demo, today, z).isEmpty(), null);
+        app.openring.data.Prefs.of(c).setDemo(false);
+        clean254();
+    }
+
     static String screenRow251(app.openring.data.ScreenDays.Row r) {
         StringBuilder b = new StringBuilder().append(r.date).append(' ').append(r.totalMin).append(' ').append(r.firstLook);
         for (double[] n : r.nights) b.append(" n").append(n[0]).append('-').append(n[1]);
@@ -18683,5 +18906,529 @@ public class PipelineTest {
             app.openring.data.SoundNight.stopRunning();
         }
         clean254();
+    }
+
+    // ------------------------------------------------------------- issues #257 and #271: the indexes of the history file
+
+    /** The queries before issue #271, word for word, to compare the new ones with. */
+    static final String OLD_ACROSS_271 = "SELECT MIN(start) FROM nights WHERE start < ? AND stop >= ?",
+            OLD_DAYS_271 = "SELECT DISTINCT day FROM nights WHERE stop >= ?",
+            OLD_SPANS_271 = "SELECT start, stop FROM nights WHERE stop >= ? AND stop < ? ORDER BY start",
+            OLD_FIRST_271 = "SELECT MIN(day) FROM nights WHERE stop >= ?",
+            OLD_DELETE_271 = "DELETE FROM %s WHERE stop >= ? AND start < ?";
+
+    /** A package private SQL text of {@code Db} (issue #271). */
+    static String sql271(String field) throws Exception {
+        java.lang.reflect.Field f = Db.class.getDeclaredField(field);
+        f.setAccessible(true);
+        return (String) f.get(null);
+    }
+
+    /** Runs {@code Db.createReadIndexes} or {@code Db.dropUnusedIndexes} on the open file. */
+    static void indexStep271(Db db, String method) throws Exception {
+        java.lang.reflect.Method m = Db.class.getDeclaredMethod(method, android.database.sqlite.SQLiteDatabase.class);
+        m.setAccessible(true);
+        m.invoke(null, db.getWritableDatabase());
+    }
+
+    /** The names of the indexes of the file, sorted (SQLite's own included). */
+    static String indexes257(Db db) {
+        StringBuilder b = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name", null);
+        try {
+            while (c.moveToNext()) b.append(c.getString(0)).append(' ');
+        } finally {
+            c.close();
+        }
+        return b.toString();
+    }
+
+    /** Whether the two indexes of this change are there, for a failure's line. */
+    static String ix257(Db db) {
+        return "ev_epoch_ds " + hasIndex257(db, "ev_epoch_ds") + ", nights_stop " + hasIndex257(db, "nights_stop");
+    }
+
+    static boolean hasIndex257(Db db, String name) {
+        return db.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?", name) == 1;
+    }
+
+    static long fileIndex257(java.io.File f, String name) throws Exception {
+        return countIn(f, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '" + name + "'");
+    }
+
+    /**
+     * Every row of every table of the file, each value with its type and reals with 17 digits (exact for a double), in rowid
+     * order: "nothing else changed" for a change that only touches indexes.
+     */
+    static String allRows257(Db db) {
+        StringBuilder b = new StringBuilder();
+        for (String t : fileTables272(db)) {
+            List<String> cols = new ArrayList<String>();
+            android.database.Cursor c = db.getReadableDatabase().rawQuery("PRAGMA table_info(" + t + ")", null);
+            try {
+                while (c.moveToNext()) cols.add(c.getString(1));
+            } finally {
+                c.close();
+            }
+            StringBuilder sel = new StringBuilder();
+            for (String col : cols) {
+                if (sel.length() > 0) sel.append(" || '|' || ");
+                sel.append("typeof(").append(col).append(") || ':' || CASE typeof(").append(col).append(") WHEN 'real' THEN printf('%!.17g', ").append(col)
+                        .append(") WHEN 'blob' THEN hex(").append(col).append(") ELSE quote(").append(col).append(") END");
+            }
+            b.append("table ").append(t).append('\n');
+            c = db.getReadableDatabase().rawQuery("SELECT " + sel + " FROM " + t + " ORDER BY rowid", null);
+            try {
+                while (c.moveToNext()) b.append(c.getString(0)).append('\n');
+            } finally {
+                c.close();
+            }
+        }
+        return b.toString();
+    }
+
+    /** Every stored night by its exact bits, ordered by start. */
+    static String nightRows271(Db db, String table) {
+        StringBuilder b = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT start, stop, day, main, score, json FROM " + table + " ORDER BY start", null);
+        try {
+            while (c.moveToNext()) b.append(Double.doubleToLongBits(c.getDouble(0))).append(' ').append(Double.doubleToLongBits(c.getDouble(1))).append(' ')
+                    .append(c.getString(2)).append(' ').append(c.getInt(3)).append(' ').append(c.isNull(4) ? "null" : c.getString(4)).append(' ')
+                    .append(c.getString(5).hashCode()).append('\n');
+        } finally {
+            c.close();
+        }
+        return b.toString();
+    }
+
+    static double oldAcross271(Db db, double u) {
+        String s = String.valueOf(u);
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(OLD_ACROSS_271, new String[] {s, s});
+        try {
+            return c.moveToFirst() && !c.isNull(0) ? c.getDouble(0) : Double.NaN;
+        } finally {
+            c.close();
+        }
+    }
+
+    static List<String> oldDays271(Db db, double u) {
+        List<String> out = new ArrayList<String>();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(OLD_DAYS_271, new String[] {String.valueOf(u)});
+        try {
+            while (c.moveToNext()) out.add(c.getString(0));
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    static List<double[]> oldSpans271(Db db, double a, double b) {
+        List<double[]> out = new ArrayList<double[]>();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(OLD_SPANS_271, new String[] {String.valueOf(a), String.valueOf(b)});
+        try {
+            while (c.moveToNext()) out.add(new double[] {c.getDouble(0), c.getDouble(1)});
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    static String oldFirst271(Db db, double u) {
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(OLD_FIRST_271, new String[] {String.valueOf(u)});
+        try {
+            return c.moveToFirst() ? c.getString(0) : null;
+        } finally {
+            c.close();
+        }
+    }
+
+    /** The four reads of issue #271 at {@code u} through the app's methods, as one exact string. */
+    static String newReads271(Db db, double u, double[][] windows) {
+        StringBuilder b = new StringBuilder();
+        b.append(Double.doubleToLongBits(db.nightAcross(u))).append(" | ").append(db.nightDaysFrom(u)).append(" | ").append(db.firstNightDay(u));
+        for (double[] w : windows) b.append(" | ").append(rows223(db.nightSpans(w[0], w[1])));
+        return b.toString();
+    }
+
+    /** The same through the queries before issue #271; the days sorted (their order was SQLite's choice, the caller sorts them). */
+    static String oldReads271(Db db, double u, double[][] windows) {
+        StringBuilder b = new StringBuilder();
+        List<String> days = oldDays271(db, u);
+        java.util.Collections.sort(days);
+        b.append(Double.doubleToLongBits(oldAcross271(db, u))).append(" | ").append(days).append(" | ").append(oldFirst271(db, u));
+        for (double[] w : windows) b.append(" | ").append(rows223(oldSpans271(db, w[0], w[1])));
+        return b.toString();
+    }
+
+    /** The times every read is compared at: each night's edges and inside, a second and the next double around them, midnights, the ends. */
+    static List<Double> probes271(Db db) {
+        java.util.TreeSet<Double> out = new java.util.TreeSet<Double>();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT start, stop FROM nights", null);
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        try {
+            while (c.moveToNext()) {
+                for (int k = 0; k < 2; k++) {
+                    double t = c.getDouble(k);
+                    out.add(t);
+                    out.add(t - 1);
+                    out.add(t + 1);
+                    out.add(Math.nextUp(t));
+                    out.add(Math.nextDown(t));
+                    lo = Math.min(lo, t);
+                    hi = Math.max(hi, t);
+                }
+                out.add((c.getDouble(0) + c.getDouble(1)) / 2);
+            }
+        } finally {
+            c.close();
+        }
+        for (LocalDate d = LocalDate.ofInstant(java.time.Instant.ofEpochSecond((long) lo), Z58).minusDays(1);
+                !d.isAfter(LocalDate.ofInstant(java.time.Instant.ofEpochSecond((long) hi), Z58).plusDays(1)); d = d.plusDays(1)) {
+            out.add((double) d.atStartOfDay(Z58).toEpochSecond());
+        }
+        out.add(lo - 86400 * 400.0);
+        out.add(hi + 86400 * 400.0);
+        out.add(0.0);
+        out.add(-1.0);
+        out.add(Double.MAX_VALUE);
+        out.add(-Double.MAX_VALUE);
+        out.add(Double.MIN_VALUE);
+        List<Double> l = new ArrayList<Double>(out);
+        l.add(Double.NaN);
+        l.add(Double.POSITIVE_INFINITY);
+        l.add(Double.NEGATIVE_INFINITY);
+        return l;
+    }
+
+    static double[][] windows271(double u) {
+        return new double[][] {{u, u + 86400}, {u - 36 * 3600, u}, {u, Double.MAX_VALUE}, {u, u}, {u - 7 * 86400, u + 7 * 86400}};
+    }
+
+    /** The query plan must use nights_stop, never read the whole table, never an open range on start or a walk of nights_day. */
+    static boolean goodPlan271(String plan) {
+        return plan.contains("nights_stop") && !plan.contains("SCAN nights") && !plan.contains("start<") && !plan.contains("nights_day")
+                && !plan.contains("sqlite_autoindex_nights");
+    }
+
+    /**
+     * Issue #271: the five night queries of the path after every sync give exactly what the queries before gave (an analysed
+     * history of three boots, plus a night of three days over others, two nights with the same end, a night ending where the next
+     * starts, written by plain SQL as an older version or a restore could leave them), at every night's edges, inside every night
+     * (a night across the boundary), at midnights, before the first and after the last night, at NaN and the infinities; the
+     * delete of replaceNights leaves the same rows as the old delete; the plans use nights_stop and never read the whole table;
+     * without the index (a file opened read only) the reads are the same.
+     */
+    static void nightQueries271() throws Exception {
+        Context c = phone254("openring271");
+        Db db = Db.get(c);
+        check("#271: a new file has nights_stop and no ev_epoch_ds", hasIndex257(db, "nights_stop") && !hasIndex257(db, "ev_epoch_ds"), ix257(db));
+        long stored = db.count("SELECT COUNT(*) FROM nights");
+        double[] first = new double[2];
+        android.database.Cursor cur = db.getReadableDatabase().rawQuery("SELECT start, stop FROM nights ORDER BY start LIMIT 1 OFFSET 3", null);
+        cur.moveToFirst();
+        first[0] = cur.getDouble(0);
+        first[1] = cur.getDouble(1);
+        cur.close();
+        android.database.sqlite.SQLiteDatabase w = db.getWritableDatabase();
+        double gap = db.datedRange()[1] + 5 * 86400;
+        // three days long, over two stored nights; two nights with the same end; one ending where the next begins
+        w.execSQL("INSERT INTO nights (start, stop, day, main, score, json) VALUES (?, ?, ?, 0, NULL, '{}')", new Object[] {first[0] - 86400 + 0.25, first[0] + 2 * 86400 + 0.5, "2025-01-01"});
+        w.execSQL("INSERT INTO nights (start, stop, day, main, score, json) VALUES (?, ?, ?, 1, 70, '{}')", new Object[] {gap, gap + 8 * 3600, "2099-01-02"});
+        w.execSQL("INSERT INTO nights (start, stop, day, main, score, json) VALUES (?, ?, ?, 0, 40, '{}')", new Object[] {gap + 3600.5, gap + 8 * 3600, "2099-01-02"});
+        w.execSQL("INSERT INTO nights (start, stop, day, main, score, json) VALUES (?, ?, ?, 1, 60, '{}')", new Object[] {gap + 8 * 3600, gap + 20 * 3600, "2099-01-03"});
+        long rows = db.count("SELECT COUNT(*) FROM nights");
+        List<Double> probes = probes271(db);
+        int same = 0, crossing = 0, withDays = 0;
+        List<String> diff = new ArrayList<String>();
+        List<String> withIndex = new ArrayList<String>();
+        for (double u : probes) {
+            String n = newReads271(db, u, windows271(u)), o = oldReads271(db, u, windows271(u));
+            withIndex.add(n);
+            if (n.equals(o)) same++;
+            else if (diff.size() < 3) diff.add(u + ": " + o + " / " + n);
+            if (!Double.isNaN(db.nightAcross(u))) crossing++;
+            if (db.nightDaysFrom(u).size() > 1) withDays++;
+        }
+        check("#271: nightAcross, nightDaysFrom, firstNightDay and nightSpans read exactly as before (" + probes.size() + " times, "
+                + rows + " nights, " + crossing + " inside a night)", same == probes.size() && stored >= 20 && crossing >= 50 && withDays >= 50, diff);
+        List<String> sortedDays = db.nightDaysFrom(0);
+        check("#271: the days come sorted, each once", sortedDays.equals(new ArrayList<String>(new java.util.TreeSet<String>(sortedDays))) && sortedDays.size() >= 20, sortedDays.size());
+
+        // the delete of replaceNights against the old delete, on copies of the table
+        w.execSQL("CREATE TABLE nights_ref271 AS SELECT * FROM nights");
+        w.execSQL("CREATE TABLE nights_old271 AS SELECT * FROM nights");
+        List<double[]> cuts = new ArrayList<double[]>();
+        for (int i = 0; i < probes.size(); i += 3) {
+            double u = probes.get(i);
+            cuts.add(new double[] {u, Double.MAX_VALUE});
+            cuts.add(new double[] {u, u + 7 * 86400});
+            cuts.add(new double[] {u - 86400, u});
+        }
+        cuts.add(new double[] {0, 0});
+        cuts.add(new double[] {0, 1e12});
+        cuts.add(new double[] {Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY});
+        int delSame = 0, deleted = 0;
+        List<String> delDiff = new ArrayList<String>();
+        for (double[] x : cuts) {
+            w.execSQL("DELETE FROM nights_old271");
+            w.execSQL("INSERT INTO nights_old271 SELECT * FROM nights_ref271");
+            w.execSQL(String.format(OLD_DELETE_271, "nights_old271"), new Object[] {x[0], x[1]});
+            db.replaceNights(x[0], x[1], new ArrayList<Object[]>());
+            String a = nightRows271(db, "nights"), b = nightRows271(db, "nights_old271");
+            if (a.equals(b)) delSame++;
+            else if (delDiff.size() < 3) delDiff.add(x[0] + ".." + x[1]);
+            deleted += rows - db.count("SELECT COUNT(*) FROM nights");
+            w.execSQL("DELETE FROM nights");
+            w.execSQL("INSERT INTO nights SELECT * FROM nights_ref271");
+        }
+        check("#271: the delete of replaceNights leaves exactly the rows the old delete left (" + cuts.size() + " cuts, " + deleted + " rows deleted in all)",
+                delSame == cuts.size() && deleted > 1000, delDiff);
+        w.execSQL("DROP TABLE nights_old271");
+        w.execSQL("DROP TABLE nights_ref271");
+
+        // the plans: nights_stop, never the whole table
+        String[] one = {"1700000000.5"}, two = {"1700000000.5", "1700086400.5"};
+        String[][] plans = {
+            {"nightAcross", plan223(db, sql271("NIGHT_ACROSS"), two)},
+            {"nightDaysFrom", plan223(db, sql271("NIGHT_DAYS_FROM"), one)},
+            {"nightSpans", plan223(db, sql271("NIGHT_SPANS"), two)},
+            {"firstNightDay", plan223(db, sql271("FIRST_NIGHT_DAY"), one)},
+            {"replaceNights' delete", plan223(db, sql271("NIGHTS_DELETE"), two)},
+        };
+        for (String[] p : plans) check("#271: " + p[0] + " reads through nights_stop, not the whole table", goodPlan271(p[1]), p[1]);
+        System.out.println("  #271 plans before: " + plan223(db, OLD_ACROSS_271, two) + plan223(db, OLD_DAYS_271, one) + plan223(db, OLD_FIRST_271, one));
+
+        // without the index (as a file opened read only, where it cannot be made): the same rows; the next open makes it again
+        w.execSQL("DROP INDEX nights_stop");
+        int same2 = 0;
+        for (int i = 0; i < probes.size(); i++) if (newReads271(db, probes.get(i), windows271(probes.get(i))).equals(withIndex.get(i))) same2++;
+        check("#271: without nights_stop every read is the same, only slower", same2 == probes.size(), same2);
+        restart242();
+        db = Db.get(c);
+        check("#271: the next open makes nights_stop again, every night kept", hasIndex257(db, "nights_stop") && db.count("SELECT COUNT(*) FROM nights") == rows, ix257(db));
+        clean254();
+    }
+
+    /** Issue #271, a long history: about three years of nights with 11 KB of JSON each, the five calls timed before and after (printed). */
+    static void nightQueriesLarge271() throws Exception {
+        Context c = freshDb("openring271-years");
+        MADE_254.add(c);
+        Db db = Db.get(c);
+        double t0 = LocalDate.parse("2023-11-01").atStartOfDay(Z58).toEpochSecond();
+        StringBuilder pad = new StringBuilder("{\"stages\":\"");
+        while (pad.length() < 11000) pad.append("light deep rem awake ");
+        String js = pad.append("\"}").toString();
+        List<Object[]> nights = new ArrayList<Object[]>();
+        int n = 1100;
+        for (int i = 0; i < n; i++) {
+            double s = t0 + i * 86400.0 + 23 * 3600 + (i % 7) * 600;
+            nights.add(new Object[] {s, s + 7.5 * 3600, LocalDate.parse("2023-11-02").plusDays(i).toString(), 1, 80, js});
+        }
+        db.replaceNights(0, Double.MAX_VALUE, nights);
+        double lo = (Double) nights.get(n - 2)[0] + 3600; // inside the night before the last, as a sync's boundary
+        double[][] win = {{lo, lo + 86400}};
+        String now = newReads271(db, lo, win), before = oldReads271(db, lo, win);
+        check("#271 three years of nights: the reads are the same as before", now.equals(before) && now.contains(nights.get(n - 2)[2].toString()), now.length());
+        int reps = 200;
+        long t = System.nanoTime();
+        for (int i = 0; i < reps; i++) {
+            newReads271(db, lo, win);
+            db.replaceNights(Double.MAX_VALUE, Double.MAX_VALUE, new ArrayList<Object[]>());
+        }
+        long fast = (System.nanoTime() - t) / reps / 1000;
+        db.getWritableDatabase().execSQL("DROP INDEX nights_stop");
+        t = System.nanoTime();
+        for (int i = 0; i < reps; i++) {
+            oldReads271(db, lo, win);
+            db.getWritableDatabase().execSQL(String.format(OLD_DELETE_271, "nights"), new Object[] {Double.MAX_VALUE, Double.MAX_VALUE});
+        }
+        long slow = (System.nanoTime() - t) / reps / 1000;
+        System.out.println("  #271 timing, the five calls after a sync with " + n + " nights of 11 KB: " + slow + " us before, " + fast + " us now");
+        check("#271 three years of nights: every night kept", db.count("SELECT COUNT(*) FROM nights") == n, null);
+        clean254();
+    }
+
+    /**
+     * Issue #257, data safety: a history as the version before leaves it (ev_epoch_ds there, nights_stop not) opens with the
+     * index gone and nights_stop made, every row of every table the same, version and schema check as before; opened twice
+     * nothing changes; either step alone (an open stopped between them) is finished by the next open; Db.schemaProblem accepts
+     * the file with and without either index.
+     */
+    static void indexUpgrade257() throws Exception {
+        Context c = phone254("openring257-up");
+        Db db = Db.get(c);
+        otherKept380(db);
+        String all = allRows257(db);
+        List<String> before = results139(db), ev = events58(db);
+        java.io.File file = c.getDatabasePath(Db.REAL);
+        version380(c, CUR, "CREATE INDEX ev_epoch_ds ON events(epoch, ds)", "DROP INDEX nights_stop");
+        Db.Info old = inspect257(file);
+        check("#257 set up: the file as the version before leaves it (with ev_epoch_ds, without nights_stop) passes the backup check",
+                fileIndex257(file, "ev_epoch_ds") == 1 && fileIndex257(file, "nights_stop") == 0 && old.ok && old.problem == null && old.schema == null, old.schema);
+        db = Db.get(c);
+        check("#257 after the open: ev_epoch_ds gone, nights_stop made, version " + CUR, !hasIndex257(db, "ev_epoch_ds") && hasIndex257(db, "nights_stop")
+                && db.getReadableDatabase().getVersion() == CUR, ix257(db));
+        check("#257 after the open: every row of every table the same, every event, night and day", allRows257(db).equals(all)
+                && events58(db).equals(ev) && results139(db).equals(before), null);
+        check("#257 after the open: the schema check passes, nothing to analyse again", schemaProblem251(db) == null && Analyzer.upToDate(c), schemaProblem251(db));
+        String idx = indexes257(db);
+        long schema = db.count("SELECT COUNT(*) FROM sqlite_master");
+        indexStep271(db, "dropUnusedIndexes");
+        indexStep271(db, "createReadIndexes");
+        restart242();
+        db = Db.get(c);
+        check("#257 run twice (the steps again, then another open): nothing changes", indexes257(db).equals(idx) && db.count("SELECT COUNT(*) FROM sqlite_master") == schema
+                && allRows257(db).equals(all), ix257(db));
+        // an open stopped between the two steps: only one of them done
+        String[][] halves = {{"DROP INDEX nights_stop"}, {"CREATE INDEX ev_epoch_ds ON events(epoch, ds)"}};
+        for (String[] h : halves) {
+            version380(c, CUR, h);
+            Db.Info i = inspect257(file);
+            db = Db.get(c);
+            check("#257 a file with one step done (" + h[0] + ") passes the backup check and the next open finishes it, every row the same",
+                    i.ok && i.problem == null && indexes257(db).equals(idx) && allRows257(db).equals(all), ix257(db));
+        }
+        // an older schema with the index (12, before the sound and hand tables): the upgrade steps and the index change in one open
+        version380(c, 12, concat257(DROP14, DROP13, new String[] {"CREATE INDEX ev_epoch_ds ON events(epoch, ds)", "DROP INDEX nights_stop"}));
+        db = Db.get(c);
+        check("#257 upgrade from schema 12 with the index: version " + CUR + ", the index gone, nights_stop made, every event, night and day the same",
+                db.getReadableDatabase().getVersion() == CUR && indexes257(db).equals(idx) && events58(db).equals(ev) && results139(db).equals(before)
+                        && schemaProblem251(db) == null, ix257(db));
+        Db.Info now = inspect257(file);
+        restart242();
+        check("#257 the file without ev_epoch_ds passes the backup check", now.ok && now.problem == null && now.schema == null, now.schema);
+        clean254();
+    }
+
+    static String[] concat257(String[]... parts) {
+        List<String> out = new ArrayList<String>();
+        for (String[] p : parts) out.addAll(Arrays.asList(p));
+        return out.toArray(new String[0]);
+    }
+
+    /** {@code Db.inspect(f, true)}: the check a backup's copy must pass (package private in the app). */
+    static Db.Info inspect257(java.io.File f) throws Exception {
+        java.lang.reflect.Method m = Db.class.getDeclaredMethod("inspect", java.io.File.class, boolean.class);
+        m.setAccessible(true);
+        return (Db.Info) m.invoke(null, f, true);
+    }
+
+    /**
+     * Issue #257: a backup of this version has no ev_epoch_ds and restores with every event, night and day; one made by the
+     * version before (with the index, without nights_stop) and one of schema 12 with the index restore the same way, and the
+     * restored file ends without the index and with nights_stop.
+     */
+    static void indexRestore257() throws Exception {
+        Context c = phone254("openring257-backup");
+        Db db = Db.get(c);
+        List<String> before = results139(db), ev = events58(db);
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        app.openring.data.Backup.write(c, bo, true);
+        byte[] plain = bo.toByteArray();
+        java.io.File inZip = fileOf(zipEntry(plain, "openring.db"));
+        check("#257 a backup of this version holds no ev_epoch_ds, nights_stop yes", fileIndex257(inZip, "ev_epoch_ds") == 0 && fileIndex257(inZip, "nights_stop") == 1, null);
+        inZip.delete();
+        byte[][] zips = {plain,
+            withDb(plain, alter(zipEntry(plain, "openring.db"), CUR, "CREATE INDEX ev_epoch_ds ON events(epoch, ds)", "DROP INDEX nights_stop")),
+            withDb(plain, alter(zipEntry(plain, "openring.db"), 12, concat257(DROP14, DROP13, new String[] {"CREATE INDEX ev_epoch_ds ON events(epoch, ds)", "DROP INDEX nights_stop"})))};
+        String[] names = {"this version", "the version before", "schema 12"};
+        for (int k = 0; k < zips.length; k++) {
+            Context r = freshDb("openring257-restored" + k);
+            MADE_254.add(r);
+            app.openring.data.Backup.Result rr = app.openring.data.Backup.read(r, new java.io.ByteArrayInputStream(zips[k]));
+            Db rd = Db.get(r);
+            check("#257 a backup of " + names[k] + " restores every event, night and day, without ev_epoch_ds, with nights_stop", rr.ok && rr.history
+                    && events58(rd).equals(ev) && results139(rd).equals(before) && !hasIndex257(rd, "ev_epoch_ds") && hasIndex257(rd, "nights_stop")
+                    && rd.getReadableDatabase().getVersion() == CUR, rr.message + " " + ix257(rd));
+        }
+        clean254();
+    }
+
+    /**
+     * Issue #257, a long history: a year of made up ring events with the index (as the version before leaves the file), the copy
+     * a backup makes (VACUUM INTO) before and after the open that drops it, sizes and the open's time printed; the copy after is
+     * smaller and holds every event, the live file does not grow.
+     */
+    static void indexLarge257() throws Exception {
+        Context c = freshDb("openring257-year");
+        MADE_254.add(c);
+        Db db = Db.get(c);
+        long t0 = LocalDate.parse("2025-09-01").atStartOfDay(Z58).toEpochSecond();
+        add58(db, 1, t0, 365, 0);
+        long events = db.eventCount();
+        String ev = digest254(events58(db));
+        java.io.File file = c.getDatabasePath(Db.REAL);
+        version380(c, CUR, "CREATE INDEX ev_epoch_ds ON events(epoch, ds)");
+        java.io.File oldCopy = new java.io.File(c.dir, "old-copy.db");
+        try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file.getPath()); java.sql.Statement st = cn.createStatement()) {
+            st.execute("VACUUM INTO '" + oldCopy.getPath() + "'");
+        }
+        long live0 = file.length();
+        long t = System.nanoTime();
+        db = Db.get(c);
+        db.getReadableDatabase();
+        long openMs = (System.nanoTime() - t) / 1000000;
+        java.io.File snap = snapshotWith(c, true);
+        long a = oldCopy.length(), b = snap.length(), za = zipSize257(oldCopy), zb = zipSize257(snap);
+        System.out.println("  #257 a year (" + events + " events): backup copy " + a / 1024 + " KB with the index, " + b / 1024 + " KB without ("
+                + (100 - 100 * b / a) + " % less), zipped " + za / 1024 + " KB and " + zb / 1024 + " KB; the open that drops it " + openMs
+                + " ms; live file " + live0 / 1024 + " KB before, " + file.length() / 1024 + " KB after");
+        check("#257 a year: the backup copy without the index is at least 8 % smaller (zipped too) and holds every event", b < a * 0.92 && zb < za
+                && countIn(snap, "SELECT COUNT(*) FROM events") == events && fileIndex257(snap, "ev_epoch_ds") == 0 && fileIndex257(oldCopy, "ev_epoch_ds") == 1,
+                a + " / " + b);
+        check("#257 a year: every event the same after the open, the live file not larger", digest254(events58(db)).equals(ev) && file.length() <= live0, file.length());
+        app.openring.data.Exporter.release(snap);
+        oldCopy.delete();
+        clean254();
+    }
+
+    /**
+     * Issue #257, the live file on the phone: Android builds SQLite with {@code SQLITE_DEFAULT_AUTOVACUUM=1} (external/sqlite,
+     * Android 8 and every version since), so the app's history file has auto vacuum FULL and the pages the dropped index
+     * freed leave the file when the open commits. The desktop SQLite of these tests has it off, so the file is switched first
+     * ({@code PRAGMA auto_vacuum = FULL} and {@code VACUUM}, as a file made on a phone). Then the live file itself is smaller,
+     * which is also what a backup on Android 8 to 10 copies (no {@code VACUUM INTO} there), and every event stays.
+     */
+    static void indexAutoVacuum257() throws Exception {
+        Context c = freshDb("openring257-autovacuum");
+        MADE_254.add(c);
+        Db db = Db.get(c);
+        long t0 = LocalDate.parse("2025-09-01").atStartOfDay(Z58).toEpochSecond();
+        add58(db, 1, t0, 120, 0);
+        long events = db.eventCount();
+        String ev = digest254(events58(db));
+        java.io.File file = c.getDatabasePath(Db.REAL);
+        version380(c, CUR, "CREATE INDEX ev_epoch_ds ON events(epoch, ds)");
+        long mode;
+        try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file.getPath()); java.sql.Statement st = cn.createStatement()) {
+            st.execute("PRAGMA auto_vacuum = FULL");
+            st.execute("VACUUM");
+            try (java.sql.ResultSet r = st.executeQuery("PRAGMA auto_vacuum")) {
+                r.next();
+                mode = r.getLong(1);
+            }
+        }
+        long live0 = file.length();
+        db = Db.get(c);
+        db.getReadableDatabase();
+        long live1 = file.length();
+        System.out.println("  #257 auto vacuum FULL (as on Android), " + events + " events: live file " + live0 / 1024 + " KB with the index, "
+                + live1 / 1024 + " KB after the open that drops it (" + (100 - 100 * live1 / live0) + " % less)");
+        check("#257 auto vacuum FULL (as on Android): the live file is at least 8 % smaller after the open, every event the same",
+                mode == 1 && live1 < live0 * 0.92 && digest254(events58(db)).equals(ev) && db.eventCount() == events
+                        && fileIndex257(file, "ev_epoch_ds") == 0, "mode " + mode + ", " + live0 + " / " + live1);
+        clean254();
+    }
+
+    /** The size of {@code f} in a zip at the level backups use (BEST_SPEED, issue #222). */
+    static long zipSize257(java.io.File f) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(out)) {
+            z.setLevel(java.util.zip.Deflater.BEST_SPEED);
+            z.putNextEntry(new java.util.zip.ZipEntry("openring.db"));
+            z.write(Files.readAllBytes(f.toPath()));
+            z.closeEntry();
+        }
+        return out.size();
     }
 }
