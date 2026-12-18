@@ -1,0 +1,1 @@
+* When the Bluetooth link to the ring drops while the app connects, it now gives up at once instead of waiting up to 45 seconds per step, so the next try (or the message to keep the ring close) comes sooner.
