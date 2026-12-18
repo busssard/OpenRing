@@ -54,6 +54,9 @@ java $JAVA_OPTS -cp "$OUT" BothDevicesTest
 # nights entered by hand (issue #427), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/HandTest.java
 java $JAVA_OPTS -cp "$OUT" HandTest
+# look first at the ring's counter (issues #66, #106, #134): core/CounterCheck, the #106 sentence and the same drain as before, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/CounterCheckTest.java
+java $JAVA_OPTS -cp "$OUT" CounterCheckTest
 # what the screens show of a running sync, and that the protocol path stays the same (issue #478), on lines of its own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/SyncProgressTest.java
 java $JAVA_OPTS -cp "$OUT" SyncProgressTest
@@ -85,3 +88,6 @@ java $JAVA_OPTS -cp "$OUT" LiveTimersTest
 # the encrypted backup format (issue #506, step 1: core/BackupCrypt), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BackupCryptTest.java
 java $JAVA_OPTS -cp "$OUT" BackupCryptTest
+# connecting and logging in to the ring (issues #241, #534, #232: core/RingConnect, the new texts, no address or serial in the log), on lines of its own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/RingConnectTest.java
+java $JAVA_OPTS -cp "$OUT" RingConnectTest

@@ -13,7 +13,7 @@ public final class SyncError {
     private SyncError() {}
 
     public enum Kind { BLUETOOTH_OFF, NO_BLUETOOTH, NOT_FOUND, NOT_REACHED, BROKE_OFF, CONNECTION_SETUP, PAIRING, NOT_A_RING,
-        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, SERIAL_MISMATCH, OTHER_RING, REANALYSING, STORAGE, UNKNOWN }
+        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, SERIAL_MISMATCH, OTHER_RING, BOND_LOST, REANALYSING, STORAGE, COUNTER_AHEAD, UNKNOWN }
 
     /** What the ring was doing: a sync, pairing in Setup, an action in Settings, live heart rate or game motion. */
     public enum Task { SYNC, PAIR, ACTION, LIVE }
@@ -24,6 +24,21 @@ public final class SyncError {
     static final String SERIAL_PREFIX = "Refusing: the ring that answered is";
     /** Factory reset: the serial typed is the saved one, but another ring answered (RingManager). */
     public static final String OTHER_RING_PREFIX = "Refusing: a different ring answered";
+
+    /**
+     * A ring the scan found refused the key, and no new scan runs (issue #241, {@code core/RingConnect.refused}): someone
+     * else's ring answered, not the person's. Read as {@link Kind#OTHER_RING}, not as a key to set up again.
+     */
+    public static final String OTHER_RINGS = "A different ring answered and refused the key";
+
+    /** The background job's scan found a ring this phone was never paired with (issue #232): it does not ask to pair. */
+    public static final String NOT_PAIRED_RING = "A different ring answered (not paired with this phone)";
+
+    /**
+     * The phone holds no bond with the saved ring and the background job, which nobody watches, does not ask to pair
+     * (issue #232). Read as {@link Kind#BOND_LOST}, not tried again within the sync.
+     */
+    public static final String BOND_LOST = "The bond with the ring is gone, a background sync does not ask to pair";
 
     /** The games draw the ring state in at most this many lines of this many characters. */
     public static final int GAME_LINES = 3, GAME_LINE = 44;
@@ -114,7 +129,8 @@ public final class SyncError {
 
     /**
      * Whether another sync attempt can help after the failure {@code raw}: not with Bluetooth off (the adapter, or the
-     * text says so), no Bluetooth, no ring found (a whole scan already ran), a key the ring refuses, no key, demo mode or a stop. Passing Bluetooth errors such as
+     * text says so), no Bluetooth, no ring found (a whole scan already ran), a key the ring refuses, no key, demo mode, a stop, another person's ring that
+     * answered after the new scans (issue #241) or a lost bond the background job does not ask about (issue #232). Passing Bluetooth errors such as
      * a refused write, a failed scan or a refused GATT connection are retried (issue #157).
      */
     public static boolean retryable(String raw, boolean bluetoothOn) {
@@ -130,6 +146,9 @@ public final class SyncError {
             case KEY_UNREADABLE:
             case DEMO:
             case STORAGE:
+            case OTHER_RING:
+            case BOND_LOST:
+            case COUNTER_AHEAD: // the same check fails the same way on every attempt (issue #106)
                 return false;
             default:
                 return true;
@@ -145,6 +164,9 @@ public final class SyncError {
         if (s.contains("sqlitefullexception") || s.contains("sqlitediskioexception")) return Kind.STORAGE;
         if (s.startsWith(SERIAL_PREFIX.toLowerCase(Locale.ROOT))) return Kind.SERIAL_MISMATCH;
         if (s.startsWith(OTHER_RING_PREFIX.toLowerCase(Locale.ROOT))) return Kind.OTHER_RING;
+        // someone else's ring answered a scan (issues #241, #232): before the key and bonding checks below
+        if (s.startsWith("a different ring answered")) return Kind.OTHER_RING;
+        if (s.startsWith(BOND_LOST.toLowerCase(Locale.ROOT))) return Kind.BOND_LOST;
         if (s.startsWith("the ring already has a key")) return Kind.KEY_EXISTS;
         if (s.startsWith("the ring refused the key") || s.contains("unfinished factory tests") || s.startsWith("no set key response"))
             return Kind.KEY_NOT_TAKEN;
@@ -169,11 +191,22 @@ public final class SyncError {
         if (s.contains("no oura ring service") || s.contains("characteristics missing")) return Kind.NOT_A_RING;
         if (s.startsWith("connection failed") || s.contains("did not accept the connection") || s.contains("refused to open a gatt")
                 || s.startsWith("service discovery") || s.contains("scan failed")) return Kind.NOT_REACHED;
+        // every event of a batch held back as too far ahead of the cursor (issue #106): before the broken link check,
+        // whose old text "bytes left but the batch was empty" this one replaces in that case
+        if (s.contains(RingClient.ALL_HELD_BACK)) return Kind.COUNTER_AHEAD;
         if (s.equals("ring disconnected") || s.equals("the ring disconnected") || s.startsWith("write failed") || s.contains("never acknowledged") || s.contains("refused the write")
                 || s.contains("without a summary packet") || (s.startsWith("no ") && s.contains(" response")) || s.startsWith("storage failed")
                 || s.contains("bytes left but the batch was empty") || s.contains("history request failed")) return Kind.BROKE_OFF;
         return Kind.UNKNOWN;
     }
+
+    /**
+     * The sentence after a download that stopped because no event of a batch could be kept, the ring's counter being
+     * further along than the app's check allows (issue #106). Another attempt fails the same way, so it is not retried
+     * ({@link #retryable}); nothing new is stored, as before. Data check shows the counters (issues #66, #134).
+     */
+    public static final String COUNTER_AHEAD_TEXT = "Your ring's newest data could not be stored, because the ring's internal clock is further along "
+            + "than this app can handle yet. Syncing again will not help until an app update fixes this. " + DETAILS;
 
     /** The sentence for the screen after a failed sync. */
     public static String plain(String raw) {
@@ -218,8 +251,14 @@ public final class SyncError {
             case KEY_NOT_KEPT: return "This phone could not save the key, so nothing was written to the ring. Free some storage and try again.";
             case KEY_NOT_SAVED: return "The ring took the key, but this phone could not save it. Free some storage and try again.";
             case NOT_SAVED: return "The ring did not save the change. Keep it close to the phone and try again.";
+            case COUNTER_AHEAD: return sync ? COUNTER_AHEAD_TEXT
+                    : "Your ring's newest data could not be read, because the ring's internal clock is further along than this app can handle yet. " + DETAILS;
             case SERIAL_MISMATCH: return serialMismatch(raw);
-            case OTHER_RING: return otherRing(raw);
+            case OTHER_RING: return raw.trim().toLowerCase(Locale.ROOT).startsWith(OTHER_RING_PREFIX.toLowerCase(Locale.ROOT)) ? otherRing(raw)
+                    : "A different Oura ring answered, not yours. Keep your ring close to the phone" + (live ? "" : " (on its charger is best)")
+                    + ", move other rings away and " + again + ".";
+            case BOND_LOST: return sync ? "Pairing with the ring was lost, so the background sync stopped. Tap Sync and accept the pairing request when it appears."
+                    : "Pairing with the ring was lost. Try again and accept the pairing request when it appears.";
             case STORAGE: return sync ? "This phone's storage is full or could not be written, so the sync could not start. Free some storage or restart the phone, then sync again."
                     : "This phone's storage is full or could not be written. Free some storage or restart the phone, then try again.";
             default:
@@ -228,6 +267,19 @@ public final class SyncError {
                 if (live) return "Something unexpected went wrong. Try again. " + DETAILS;
                 return "The ring did not finish this because of an unexpected problem. Try again. " + DETAILS;
         }
+    }
+
+    /**
+     * The raw text of a failed ring task as the Bluetooth log keeps it (issue #534): the factory reset's two refusals without
+     * the serials they carry for the screen ("the ring that answered is X, not Y", "a different ring answered (X), not the
+     * saved Y"), every other text as it is. The log is pasted into public issues; the screen keeps the serials.
+     */
+    public static String forLog(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim().toLowerCase(Locale.ROOT);
+        if (s.startsWith(SERIAL_PREFIX.toLowerCase(Locale.ROOT))) return SERIAL_PREFIX + " not the one typed";
+        if (s.startsWith(OTHER_RING_PREFIX.toLowerCase(Locale.ROOT))) return OTHER_RING_PREFIX + ", not the saved one";
+        return raw;
     }
 
     /** "Refusing: a different ring answered (X), ..." as a sentence: the serial was right, another ring was closer. */

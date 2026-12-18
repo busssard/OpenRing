@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit;
 import app.openring.core.LinkWait;
 import app.openring.core.Protocol;
 import app.openring.core.RingClient;
+import app.openring.core.RingConnect;
+import app.openring.core.SyncError;
 
 /**
  * Blocking GATT link to the ring. Android's callback API is turned into a simple pipe: every
@@ -38,6 +40,10 @@ public final class GattLink implements RingClient.Link {
     private final Context ctx;
     private final BluetoothDevice device;
     private final Log log;
+    /** A person started this connection (or pairs), so it may ask Android to pair; false for the background job (issue #232). */
+    private final boolean allowBond;
+    /** The device is the saved ring (a direct connect, or the scan heard the saved address). */
+    private final boolean saved;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic writeChar, notifyChar;
 
@@ -60,10 +66,12 @@ public final class GattLink implements RingClient.Link {
         }
     };
 
-    private GattLink(Context ctx, BluetoothDevice device, Log log) {
+    private GattLink(Context ctx, BluetoothDevice device, Log log, boolean allowBond, boolean saved) {
         this.ctx = ctx.getApplicationContext();
         this.device = device;
         this.log = log;
+        this.allowBond = allowBond;
+        this.saved = saved;
     }
 
     public BluetoothDevice device() {
@@ -141,9 +149,14 @@ public final class GattLink implements RingClient.Link {
         }
     }
 
-    /** Connect, raise the MTU, discover services and subscribe (bonding if the ring asks). */
-    public static GattLink open(Context ctx, BluetoothDevice device, Log log, long timeoutMs) throws IOException, InterruptedException {
-        GattLink l = new GattLink(ctx, device, log);
+    /**
+     * Connect, raise the MTU, discover services and subscribe (bonding if the ring asks). Without {@code allowBond} (the
+     * background job, issue #232) a device this phone holds no bond with fails at once, before any connection, instead of
+     * showing a pairing request nobody answers; {@code saved} says whether it is the saved ring ({@code core/RingConnect.bond}).
+     */
+    public static GattLink open(Context ctx, BluetoothDevice device, Log log, long timeoutMs, boolean allowBond, boolean saved)
+            throws IOException, InterruptedException {
+        GattLink l = new GattLink(ctx, device, log, allowBond, saved);
         boolean opened = false;
         try {
             l.connect(timeoutMs);
@@ -157,7 +170,18 @@ public final class GattLink implements RingClient.Link {
     }
 
     private void connect(long timeoutMs) throws IOException, InterruptedException {
-        log.log("connecting to " + device.getAddress());
+        // no pairing request in the background (issue #232): a missing bond ends here, before any connection
+        RingConnect.Bond bond = RingConnect.bond(device.getBondState() == BluetoothDevice.BOND_BONDED, allowBond, saved);
+        if (bond == RingConnect.Bond.LOST) {
+            log.log("not bonded, and a background sync does not ask to pair");
+            throw new IOException(SyncError.BOND_LOST);
+        }
+        if (bond == RingConnect.Bond.NOT_OURS) {
+            log.log("the ring the scan found is not paired with this phone, and a background sync does not ask to pair");
+            throw new IOException(SyncError.NOT_PAIRED_RING);
+        }
+        // the log is pasted into public issues: no address (issue #534)
+        log.log("connecting to the ring");
         gatt = device.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE);
         if (gatt == null) throw new IOException("Bluetooth refused to open a GATT connection");
         waitConnected(timeoutMs);
@@ -284,6 +308,8 @@ public final class GattLink implements RingClient.Link {
 
     private void ensureBond() throws IOException, InterruptedException {
         if (device.getBondState() == BluetoothDevice.BOND_BONDED) return;
+        // never a pairing request in the background, also when the bond went away after the check in connect (issue #232)
+        if (!allowBond) throw new IOException(saved ? SyncError.BOND_LOST : SyncError.NOT_PAIRED_RING);
         final LinkedBlockingQueue<Integer> bond = new LinkedBlockingQueue<Integer>();
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override
