@@ -3949,6 +3949,25 @@ public class CoreTest {
                 Backups.unreadable("SQLiteDatabaseCorruptException").equals(Backups.DAMAGED) && Backups.DAMAGED.contains("Automatic backups")
                         && Backups.unreadable("disk I/O error").equals(Backups.UNREADABLE) && Backups.unreadable(null).equals(Backups.UNREADABLE)
                         && Backups.DAMAGED.contains(Backups.TITLE));
+        // issue #537: Data check and Find my ring when the history cannot be read
+        eq("backups: the main screen's sentence is unchanged", Backups.UNREADABLE, "Your history could not be read just now. Details are in Data check.");
+        eq("backups: Data check's text for a missing table, word for word",
+                Backups.checkProblem("android.database.sqlite.SQLiteException: no such table: nights (code 1 SQLITE_ERROR)"),
+                "Your history could not be read just now. Close and open the app again. If this stays, go back to a copy in Settings (Automatic backups).\n\n"
+                        + "What went wrong: SQLiteException: no such table: nights (code 1 SQLITE_ERROR)\nThe Log tab above has the full message.");
+        check("backups: Data check never points to itself", !Backups.checkProblem("disk I/O error").contains("Details are in Data check")
+                && !Backups.checkProblem(null).contains("Data check"));
+        check("backups: Data check's text for a damaged file is the main screen's", Backups.checkProblem("SQLiteDatabaseCorruptException: database disk image is malformed")
+                .startsWith(Backups.DAMAGED + "\n\nWhat went wrong: SQLiteDatabaseCorruptException: database disk image is malformed\n"));
+        eq("backups: an error without a message keeps its class", Backups.errorKind("java.lang.IllegalStateException"), "IllegalStateException");
+        eq("backups: a message without a class stays as it is", Backups.errorKind("disk I/O error: code 10"), "disk I/O error: code 10");
+        eq("backups: only the first line", Backups.errorKind("a.B: first\n\tat a.B.c(B.java:1)"), "B: first");
+        eq("backups: no error text", Backups.errorKind(null) + "," + Backups.errorKind("  "), "unknown,unknown");
+        StringBuilder longMsg = new StringBuilder("android.database.sqlite.SQLiteException: no such column: x, while compiling: SELECT");
+        for (int i = 0; i < 40; i++) longMsg.append(" column").append(i);
+        String kind = Backups.errorKind(longMsg.toString());
+        check("backups: a long message is cut to one short line", kind.length() <= 160 && kind.startsWith("SQLiteException: no such column: x") && kind.endsWith("..."), kind.length());
+        check("backups: Find my ring's line, plain", Backups.NO_LAST_WORN.contains("Searching works without it") && !Backups.NO_LAST_WORN.contains(" - "));
         check("backups: a full disk is recognised", Backups.noSpace("write failed: ENOSPC (No space left on device)") && Backups.noSpace("SQLITE_FULL")
                 && Backups.noSpace("database or disk is full (code 13)") && !Backups.noSpace("EACCES") && !Backups.noSpace(null));
         // texts, word for word
