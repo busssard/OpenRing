@@ -232,6 +232,42 @@ public final class Wellness {
         return (int) (Math.round(need / 900.0) * 900);
     }
 
+    /** Days the sleep balance and the sleep debt look at: the day itself and the 13 before it. */
+    public static final int BALANCE_DAYS = 14;
+    /** Days before each of those whose sleep gives its need ({@link #sleepNeedS}). */
+    public static final int NEED_DAYS = 90;
+    /** Every day {@link #balance} reads: the day itself and the 103 before it. */
+    public static final int BALANCE_BACK = BALANCE_DAYS + NEED_DAYS;
+
+    /** The sleep of the last {@link #BALANCE_DAYS} days and the need of each, index 0 the day itself. */
+    public static final class Balance {
+        /** Seconds asleep, NaN for a day without a night. */
+        public final double[] asleep = new double[BALANCE_DAYS];
+        /** The same rounded to whole seconds, 0 for a day without a night ({@link #sleepDebt}'s input). */
+        public final int[] actual = new int[BALANCE_DAYS];
+        /** The need of each day from the {@link #NEED_DAYS} days before it. */
+        public final int[] need = new int[BALANCE_DAYS];
+    }
+
+    /**
+     * The balance and debt inputs of a day from the seconds asleep of each day before it, read once: {@code asleepBackS[j]} is
+     * {@code j} days before the day ({@code [0]} the day itself), NaN for a day without a night; it holds at least
+     * {@link #BALANCE_BACK} values. Day {@code i} gets the need of {@code asleepBackS[i + 1]} to {@code [i + NEED_DAYS]}.
+     */
+    public static Balance balance(double[] asleepBackS) {
+        if (asleepBackS == null || asleepBackS.length < BALANCE_BACK) {
+            throw new IllegalArgumentException("balance needs " + BALANCE_BACK + " days, got " + (asleepBackS == null ? "none" : String.valueOf(asleepBackS.length)));
+        }
+        Balance b = new Balance();
+        for (int i = 0; i < BALANCE_DAYS; i++) {
+            double a = asleepBackS[i];
+            b.asleep[i] = a;
+            b.actual[i] = Double.isNaN(a) ? 0 : (int) Math.round(a);
+            b.need[i] = sleepNeedS(java.util.Arrays.copyOfRange(asleepBackS, i + 1, i + 1 + NEED_DAYS));
+        }
+        return b;
+    }
+
     // ------------------------------------------------------------------- symptom radar
 
     public static final class Radar {
