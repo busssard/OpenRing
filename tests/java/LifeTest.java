@@ -175,7 +175,7 @@ public class LifeTest {
         eq("a month without tags", LifeTags.monthLine(days, YearMonth.of(2026, 9), k), "Nothing logged this month.");
         List<String> all = new ArrayList<String>(Arrays.asList(LifeTags.TITLE, LifeTags.TITLE_PAST, LifeTags.NOTE, LifeTags.ALL, LifeTags.SEVERAL,
                 LifeTags.ADD_OWN, LifeTags.CHOOSE, LifeTags.REMOVE_OWN, LifeTags.OWN_HINT, LifeTags.BODY_TITLE, LifeTags.LOGGED_HINT, LifeTags.MONTH_HINT,
-                LifeTags.NONE_YET, LifeTags.NO_EFFECT_YET, LifeTags.NOT_SAVED, LifeTags.NOT_UNDONE, LifeTags.UNREADABLE, LifeTags.CSV_CHOICE,
+                LifeTags.NONE_YET, LifeTags.NO_EFFECT_YET, LifeTags.NOT_SAVED, LifeTags.NOT_UNDONE, LifeTags.UNDO_REPLACED, LifeTags.UNREADABLE, LifeTags.CSV_CHOICE,
                 LifeTags.CSV_INTIMACY, LifeTags.CSV_NOTE, LifeTags.SPAN_FUTURE, LifeTags.SPAN_BACKWARDS, LifeTags.OWN_REFUSED, LifeTags.monthLine(days, YearMonth.of(2026, 11), k),
                 LifeTags.spanDone(1), LifeTags.spanDone(5), RESTORE_TEXT));
         all.addAll(Arrays.asList(app.openring.ui.Explain.lifeTexts()));
@@ -184,7 +184,7 @@ public class LifeTest {
             check("no cause claimed: " + t, !t.toLowerCase(Locale.ROOT).contains("causes") && !t.toLowerCase(Locale.ROOT).contains("because of"));
         }
         check("the texts never say a factor changes a score", app.openring.ui.Explain.LIFE_NO_EFFECT.startsWith("Nothing here changes a score."));
-        for (String t : new String[] {LifeTags.SPAN_FUTURE, LifeTags.SPAN_BACKWARDS, LifeTags.OWN_REFUSED, LifeTags.NOT_SAVED, LifeTags.NOT_UNDONE}) {
+        for (String t : new String[] {LifeTags.SPAN_FUTURE, LifeTags.SPAN_BACKWARDS, LifeTags.OWN_REFUSED, LifeTags.NOT_SAVED, LifeTags.NOT_UNDONE, LifeTags.UNDO_REPLACED}) {
             check("a toast fits in two lines: " + t, app.openring.core.Texts.fitsToast(t));
         }
         eq("the card's question", LifeTags.TITLE, "What was today like?");

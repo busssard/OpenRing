@@ -171,6 +171,8 @@ public final class DataCheck {
         t.append(nightSummary(db.nightsJson(today.minusDays(NIGHT_DAYS - 1).toString(), "9999-12-31", false), today, NIGHT_DAYS));
         // the watch's nights the screens show (owner's report of 14 November): which days have one, counts and dates only
         t.append(ShownNights.checkLines(db, today, ZoneId.systemDefault()));
+        // ring and watch worn together (issue #505, phase 1a): days with both and nights paired, counts only
+        t.append(ShownNights.bothLine(db, today, ZoneId.systemDefault()));
         r.text = t.toString();
         return r;
     }

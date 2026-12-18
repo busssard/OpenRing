@@ -48,6 +48,9 @@ java $JAVA_OPTS -cp "$OUT" SoundTest
 # the sentences of the tabs against the code before the move (issue #293, phase 0b), on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/DaySummaryTest.java
 java $JAVA_OPTS -cp "$OUT" DaySummaryTest
+# ring and watch worn together (issue #505, phase 1a) and the Steps tile's note (#370), after WatchTest whose made up days it reuses
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BothDevicesTest.java
+java $JAVA_OPTS -cp "$OUT" BothDevicesTest
 # nights entered by hand (issue #427), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/HandTest.java
 java $JAVA_OPTS -cp "$OUT" HandTest
@@ -57,6 +60,9 @@ java $JAVA_OPTS -cp "$OUT" SyncProgressTest
 # the short tour (issue #453), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TourTest.java
 java $JAVA_OPTS -cp "$OUT" TourTest
+# the Bluetooth answer wait that ends when the link drops (issue #231), compiled on its own line so other new suites never touch the same line
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LinkWaitTest.java
+java $JAVA_OPTS -cp "$OUT" LinkWaitTest
 # ble/Gatt, the Bluetooth write and close calls the ring and watch links share, with stand ins for Android's classes
 # (tests/ble/shim); its own output folder, so the stand ins never reach the other suites
 mkdir -p "$OUT/ble"
@@ -73,3 +79,6 @@ java $JAVA_OPTS -cp "$OUT" EffectTest
 # the Watch page's per day lookups (WatchDays.Index) against the code before they were worked out once, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/WatchIndexTest.java
 java $JAVA_OPTS -cp "$OUT" WatchIndexTest
+# the timers of a Live session (issue #233), compiled on its own line so other new suites never touch the same line
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LiveTimersTest.java
+java $JAVA_OPTS -cp "$OUT" LiveTimersTest

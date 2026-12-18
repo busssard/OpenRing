@@ -68,6 +68,8 @@ public final class LifeTags {
     /** Where the effect is (issue #292, phase 2): said once on the Body card's month view. */
     public static final String NO_EFFECT_YET = "How your nights went after each factor is in the card below.";
     public static final String NOT_SAVED = "Could not save. Please try again.", NOT_UNDONE = "Could not undo. Please try again.";
+    /** Undo after a restore or going back to a copy: the change was in the history before, so trying again cannot work. */
+    public static final String UNDO_REPLACED = "Could not undo: the history was replaced.";
     public static final String UNREADABLE = "Your life factors could not be read just now. Your logged days are kept; try again later.";
     /** The CSV export's choices (Settings, Export). */
     public static final String CSV_CHOICE = "Include life factors", CSV_INTIMACY = "Include Intimacy too";
