@@ -48,6 +48,7 @@ public class TrendChangeTest {
         readouts();
         lifeMarks();
         phase3Measures();
+        soundMeasures();
         speed();
         plain();
         System.out.println("trend changes: " + passed + " passed, " + failed + " failed");
@@ -702,5 +703,49 @@ public class TrendChangeTest {
         for (String s : TEXTS) {
             check("no dash as punctuation: " + s, !s.contains(" - ") && !s.contains(" -- ") && !s.contains("–") && !s.contains("—"));
         }
+    }
+
+    /**
+     * Sleep sounds, phase 2 (issue #380): which events their charts get (not the stage detail, phone use as awake, periods,
+     * workouts or a time someone else wore the ring; a week without listening and a factor's days yes), and a step in snoring
+     * found on nights listened every other day, in its own words.
+     */
+    static void soundMeasures() {
+        boolean ok = true;
+        for (int m : new int[] {Trends.SOUNDS, Trends.SNORE}) {
+            ok &= !TrendChange.applies(TrendChange.DETAIL, m) && !TrendChange.applies(TrendChange.PHONE_AWAKE, m) && !TrendChange.applies(TrendChange.PERIOD, m)
+                    && !TrendChange.applies(TrendChange.WORKOUT, m) && !TrendChange.applies(TrendChange.LEFT_OUT, m) && TrendChange.applies(TrendChange.LIFE, m)
+                    && TrendChange.applies(TrendChange.NO_DATA, m) && TrendChange.applies(TrendChange.ZONE, m) && TrendChange.applies(TrendChange.DEVICE, m);
+        }
+        check("sounds: their charts get a week without listening, trips and a factor's days, not the ring's events", ok);
+        check("sounds: a time left out still marks every other measure", TrendChange.applies(TrendChange.LEFT_OUT, Trends.ASLEEP)
+                && TrendChange.applies(TrendChange.LEFT_OUT, Trends.STEPS) && TrendChange.applies(TrendChange.LEFT_OUT, Trends.CYCLE));
+        // a year listened every other night, snoring about 12 minutes, 15 more from 1 June; two weeks away in March
+        List<Trends.Day> h = new ArrayList<Trends.Day>();
+        Random r = new Random(3800);
+        LocalDate from = TODAY.minusDays(364), step = LocalDate.parse("2026-06-01");
+        for (LocalDate d = from; !d.isAfter(TODAY); d = d.plusDays(1)) {
+            Trends.Day x = new Trends.Day(d);
+            boolean away = !d.isBefore(LocalDate.parse("2026-03-02")) && d.isBefore(LocalDate.parse("2026-03-16"));
+            if (d.toEpochDay() % 2 == 0 && !away) {
+                x.set(Trends.SNORE, Math.max(0, 12 + (d.isBefore(step) ? 0 : 15) + r.nextGaussian() * 6), Trends.PHONE);
+                x.listened = 420;
+            }
+            h.add(x);
+        }
+        TrendChange.Result c = TrendChange.of(h, Trends.SNORE, TODAY, L);
+        TEXTS.add(c.text);
+        check("sounds: a step in snoring found within two weeks: " + c.text, c.looked && c.steps.size() == 1
+                && Math.abs(java.time.temporal.ChronoUnit.DAYS.between(step, c.steps.get(0).date)) <= 14 && c.text.contains(" you snore ") && c.text.contains(" min more on average than before"));
+        List<TrendChange.Event> known = new ArrayList<TrendChange.Event>();
+        known.add(new TrendChange.Event(TrendChange.LEFT_OUT, LocalDate.parse("2026-04-01"), LocalDate.parse("2026-04-01"), "Time left out"));
+        List<TrendChange.Event> e = TrendChange.events(h, Trends.SNORE, TODAY, known);
+        boolean noNights = false, leftOut = false;
+        for (TrendChange.Event x : e) {
+            noNights |= x.kind == TrendChange.NO_DATA && x.text.equals("No nights") && !x.from.isAfter(LocalDate.parse("2026-03-02"))
+                    && !x.to.isBefore(LocalDate.parse("2026-03-15"));
+            leftOut |= x.kind == TrendChange.LEFT_OUT;
+        }
+        check("sounds: two weeks without listening marked as No nights (1 to 15 Mar), no time left out: " + TrendChange.list(e, from, TODAY), noNights && !leftOut);
     }
 }

@@ -8,7 +8,7 @@ import java.util.Random;
  * The timers of a Live session, {@code core/LiveTimers} (issue #233): every timer pinned by its numbers (re arm every 30 s,
  * the data ask after 10 s and the on demand measurement after 20 s without a beat, blood oxygen every 10 s, the refresh every
  * 4 s, the latest value after 12 s quiet and 15 s since the last ask, the "No pulse" hint after 45 s, the stop after 30
- * minutes); a copy of the inline code {@code ble/RingManager.startLive} had before runs beside it on 2000 made up sessions
+ * minutes); a copy of the inline code {@code ble/RingManager.startLive} had before runs beside it on 1000 made up sessions
  * with passes of 0.5 to 3 s and gives the same answer for every timer but the hint; the hint comes exactly once, at the
  * first pass after 45 s, where the old window missed it or posted it twice. Run with tests/run_tests.sh.
  */

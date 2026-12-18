@@ -12,18 +12,16 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 import app.openring.ble.RingManager;
-import app.openring.core.EventCodec;
+import app.openring.core.Backups;
 import app.openring.core.OneRun;
 import app.openring.core.Texts;
 import app.openring.data.Analyzer;
 import app.openring.data.DataCheck;
-import app.openring.data.Db;
+import app.openring.data.SafeRead;
 
 /**
  * Diagnostics: the data check (where the pipeline stops, safe to share), the session log and the
@@ -137,21 +135,29 @@ public final class LogActivity extends Activity {
         new AsyncTask<Void, Void, Object>() {
             @Override
             protected Object doInBackground(Void... v) {
-                if (view == 0) return DataCheck.run(LogActivity.this);
-                List<Db.Row> rows = Db.get(LogActivity.this).recentEvents(400);
-                DateTimeFormatter f = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
-                StringBuilder sb = new StringBuilder();
-                for (Db.Row r : rows) {
-                    sb.append(Double.isNaN(r.unix) ? "undated       " : f.format(Instant.ofEpochSecond((long) r.unix)))
-                            .append("  ").append(EventCodec.name(r.tag)).append("  ").append(EventCodec.describe(r.tag, r.body)).append('\n');
+                // a history that cannot be read (a damaged file is kept since issue #255) must not close this page, the one
+                // the main screen points to: the reads return their error, shown below instead of the report (issue #537)
+                SafeRead.Read<?> r = view == 0 ? SafeRead.check(LogActivity.this, LocalDate.now())
+                        : SafeRead.rawEvents(LogActivity.this, 400, ZoneId.systemDefault());
+                if (r.ok()) return r.value;
+                try {
+                    // the full text goes to the Log tab, the page names its kind
+                    RingManager.get(LogActivity.this).log((view == 0 ? "data check" : "raw events") + ": history could not be read: " + r.error);
+                } catch (RuntimeException ignored) {
+                    // the page shows the problem anyway
                 }
-                return sb.length() == 0 ? "No events stored yet." : sb.toString();
+                return new Unreadable(Backups.checkProblem(r.error.toString()));
             }
 
             @Override
             protected void onPostExecute(Object o) {
                 if (isFinishing() || isDestroyed() || gen != refreshGen) return;
                 content.removeAllViews();
+                if (o instanceof Unreadable) {
+                    copyText = ((Unreadable) o).text;
+                    content.addView(Ui.text(LogActivity.this, copyText, 14, Ui.WARN, Ui.REGULAR));
+                    return;
+                }
                 if (o instanceof String) {
                     copyText = (String) o;
                     content.addView(mono(copyText));
@@ -160,6 +166,15 @@ public final class LogActivity extends Activity {
                 showCheck((DataCheck.Report) o);
             }
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
+    /** The text shown instead of the check or the raw events when the history cannot be read (issue #537). */
+    private static final class Unreadable {
+        final String text;
+
+        Unreadable(String text) {
+            this.text = text;
+        }
     }
 
     void showCheck(DataCheck.Report r) {
