@@ -295,11 +295,48 @@ public final class Backups {
         return damaged(text) ? DAMAGED : UNREADABLE;
     }
 
+    /**
+     * What Data check (and its Raw events tab) shows instead of its report when the history cannot be read (issue #537):
+     * the main screen's sentence ({@link #unreadable}) without its pointer to this very page, what to do, and the kind of
+     * error, so the page meant to explain the problem never closes the app itself.
+     */
+    public static String checkProblem(String error) {
+        return (damaged(error) ? DAMAGED : NOT_READ + " " + TRY_AGAIN) + "\n\nWhat went wrong: " + errorKind(error) + "\n" + FULL_IN_LOG;
+    }
+
+    /** The longest {@link #errorKind}, so a long query in the message stays a few lines on a phone. */
+    static final int KIND_MAX = 160;
+
+    /**
+     * The kind of error in one short line (issue #537): the first line of {@code error} with the class's package left
+     * out ("SQLiteException: no such table: nights"), at most {@link #KIND_MAX} characters. SQLite's messages name tables
+     * and queries, never stored values.
+     */
+    public static String errorKind(String error) {
+        if (error == null || error.trim().isEmpty()) return "unknown";
+        String s = error.trim();
+        int nl = s.indexOf('\n');
+        if (nl >= 0) s = s.substring(0, nl).trim();
+        int colon = s.indexOf(':');
+        String name = colon < 0 ? s : s.substring(0, colon);
+        // only a class name loses its package: "a.b.SQLiteException" but not "disk I/O error" or a sentence
+        if (name.matches("([A-Za-z_$][A-Za-z0-9_$]*\\.)+[A-Za-z_$][A-Za-z0-9_$]*")) s = s.substring(name.lastIndexOf('.') + 1);
+        if (s.length() > KIND_MAX) s = s.substring(0, KIND_MAX - 3).trim() + "...";
+        return s;
+    }
+
     // ------------------------------------------------------------------ texts
 
     public static final String DAMAGED = "Your history file on this phone is damaged and cannot be read. "
             + "It is kept as it is. Go back to a copy in Settings (Automatic backups).";
-    public static final String UNREADABLE = "Your history could not be read just now. Details are in Data check.";
+    /** The first sentence of {@link #UNREADABLE}, without the pointer to Data check (issue #537). */
+    public static final String NOT_READ = "Your history could not be read just now.";
+    public static final String UNREADABLE = NOT_READ + " Details are in Data check.";
+    /** Data check's next step when the history cannot be read and the file is not known to be damaged (issue #537). */
+    public static final String TRY_AGAIN = "Close and open the app again. If this stays, go back to a copy in Settings (Automatic backups).";
+    public static final String FULL_IN_LOG = "The Log tab above has the full message.";
+    /** Find my ring's last worn strip when the history cannot be read (issue #537): searching needs no history. */
+    public static final String NO_LAST_WORN = "Last worn is not shown, your history could not be read just now. Searching works without it.";
 
     public static final String TITLE = "Automatic backups";
     public static final String OFF_TEXT = "Before each update Open Ring keeps a copy of your history on this phone. "
