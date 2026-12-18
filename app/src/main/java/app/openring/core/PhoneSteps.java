@@ -38,7 +38,12 @@ import java.util.Random;
 public final class PhoneSteps {
     private PhoneSteps() {}
 
-    /** The rule version of {@link #intervals}; a change works the stored intervals out again from the readings. */
+    /**
+     * The rule version of {@link #intervals}; a change works the stored intervals out again from the readings. Any change to
+     * how intervals are worked out ({@link #interval}, {@link #since}, {@link #between}, {@link #sinceRestart}, the limits)
+     * must raise it: a new reading only appends its own interval ({@code data/PhoneStore.append}, issue #538), so rows
+     * worked out by an older rule no longer heal at the next reading.
+     */
     public static final int RULE = 1;
     /** More steps per second than this between two readings is not walking (a fast run is about 3.3): left out. */
     public static final double MAX_PER_S = 4;

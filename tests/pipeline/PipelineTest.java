@@ -14824,6 +14824,35 @@ public class PipelineTest {
         return out;
     }
 
+    /** One interval as a line: device, boot, elapsed, the exact bits of start and stop, steps. */
+    static String line538(String device, long boot, long elapsed, double start, double stop, long steps) {
+        return device + "," + boot + "," + elapsed + "," + Double.doubleToLongBits(start) + "," + Double.doubleToLongBits(stop) + "," + steps + "\n";
+    }
+
+    /** The stored intervals, row for row, in key order. */
+    static String intervalRows538(Db db) {
+        StringBuilder b = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT device, boot, elapsed, start, stop, steps FROM phone_steps ORDER BY device, boot, elapsed", null);
+        try {
+            while (c.moveToNext()) b.append(line538(c.getString(0), c.getLong(1), c.getLong(2), c.getDouble(3), c.getDouble(4), c.getLong(5)));
+        } finally {
+            c.close();
+        }
+        return b.toString();
+    }
+
+    /**
+     * What a full rebuild would store, worked out in memory from every stored reading ({@code PhoneSteps.intervals}), nothing
+     * written; in key order (the same order as {@code PhoneSteps.sorted}, by device, boot and elapsed).
+     */
+    static String memoryRows538(Db db) {
+        StringBuilder b = new StringBuilder();
+        for (app.openring.core.PhoneSteps.Interval i : app.openring.core.PhoneSteps.intervals(app.openring.data.PhoneStore.readings(db))) {
+            b.append(line538(i.device, i.boot, i.elapsed, i.start, i.stop, i.steps));
+        }
+        return b.toString();
+    }
+
     /** SQLite's count of rows inserted, changed or deleted on this connection so far. */
     static long changes538(Db db) {
         return db.count("SELECT total_changes()");
@@ -14869,7 +14898,7 @@ public class PipelineTest {
     static void phoneAppend538() throws Exception {
         // ---- seeded histories, one reading at a time ----
         int appends = 0, rebuilds = 0, known = 0, compared = 0;
-        long appendChanges = 0;
+        long appendChanges = 0, maxAppend = 0;
         List<String> differ = new ArrayList<String>();
         for (long seed = 1; seed <= 8; seed++) {
             Context c = freshDb("openring538-seed" + seed);
@@ -14889,15 +14918,16 @@ public class PipelineTest {
                 } else if (newest) {
                     appends++;
                     appendChanges += changed;
+                    maxAppend = Math.max(maxAppend, changed);
                     stored.add(r);
                 } else {
                     rebuilds++;
                     stored.add(r);
                 }
                 if (k % 25 == 24 || k == stream.size() - 1) {
-                    String rows = phoneRows329(db);
+                    // against the intervals of all readings worked out in memory: nothing written, so a drift would stay
                     compared++;
-                    if (!rows.equals(rebuilt329(db))) differ.add("seed " + seed + " after " + (k + 1));
+                    if (!intervalRows538(db).equals(memoryRows538(db))) differ.add("seed " + seed + " after " + (k + 1));
                 }
             }
         }
@@ -14906,8 +14936,8 @@ public class PipelineTest {
         check("#538 readings one by one give exactly the rows a full rebuild gives, at " + compared + " points of eight seeded histories", differ.isEmpty(), differ);
         check("#538 the histories hold both kinds: newest readings and readings with a later one stored, and doubles", appends > 1500 && rebuilds > 100 && known > 20,
                 appends + " " + rebuilds + " " + known);
-        check("#538 a newest reading changes at most two rows (its reading, its interval), none of the others", appendChanges <= 2L * appends,
-                appendChanges + " rows for " + appends + " readings");
+        check("#538 each newest reading changes at most two rows (its reading, its interval), none of the others", maxAppend <= 2,
+                maxAppend + " at most, " + appendChanges + " rows for " + appends + " readings");
         // a reading of an earlier boot that comes after the next boot's: that boot's first reading now has a restart seen
         // before it, so its steps since the start count (an interval that is not the new reading's own)
         Context lc = freshDb("openring538-lateboot");
