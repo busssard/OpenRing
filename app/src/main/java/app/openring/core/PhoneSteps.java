@@ -196,19 +196,24 @@ public final class PhoneSteps {
         List<Interval> out = new ArrayList<Interval>();
         Reading prev = null;
         for (Reading r : sorted(readings)) {
-            if (prev == null || !prev.device.equals(r.device) || prev.boot != r.boot) {
-                // the first reading of a boot: a baseline, or the steps since the start after a restart that was seen
-                if (sinceRestart(prev, r)) {
-                    Interval i = since(r, left);
-                    if (i != null) out.add(i);
-                }
-            } else {
-                Interval i = between(prev, r, left);
-                if (i != null) out.add(i);
-            }
+            Interval i = interval(prev, r, left);
+            if (i != null) out.add(i);
             prev = r;
         }
         return out;
+    }
+
+    /**
+     * The interval that ends at {@code r}, or null, given only the reading directly before it in {@link #sorted} order
+     * ({@code prev}, null for none): all {@link #intervals} looks at. So a reading that is its phone's newest adds this one
+     * interval and changes no other ({@code data/PhoneStore.add}, issue #538).
+     */
+    public static Interval interval(Reading prev, Reading r, Left left) {
+        if (prev == null || !prev.device.equals(r.device) || prev.boot != r.boot) {
+            // the first reading of a boot: a baseline, or the steps since the start after a restart that was seen
+            return sinceRestart(prev, r) ? since(r, left) : null;
+        }
+        return between(prev, r, left);
     }
 
     /** The steps from the start of the phone to its first reading, or null when the counter does not fit that time. */
