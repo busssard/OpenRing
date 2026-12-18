@@ -34,6 +34,68 @@ public final class PermissionAsk {
         return "Android no longer asks for this. Open the app's settings and allow " + (sdk >= 31 ? "Nearby devices." : "Location.");
     }
 
+    /** The button that asks Android again (Find my ring, the Watch check and Watch setup). */
+    public static final String ALLOW_BUTTON = "Allow";
+
+    /** A scan on Android 11 and older with Location off (the Watch check's words, issue #401). */
+    public static final String LOCATION_OFF = "Location is off. Android 11 and older only find Bluetooth devices while Location is on.";
+
+    /** The button that opens Android's Location settings. */
+    public static final String LOCATION_BUTTON = "Open Location settings";
+
+    /**
+     * What a scanning screen says while the Bluetooth permission is missing, word for word as the Watch check had it
+     * ({@code thing}: "the device", "the watch"). {@code blocked}: Android no longer asks.
+     */
+    public static String findText(String thing, int sdk, boolean blocked) {
+        return "To find " + thing + ", this app needs " + neededText(sdk) + "."
+                + (blocked ? " Android no longer asks, so switch it on in the app's settings." : "");
+    }
+
+    /**
+     * The first sentence of the window that leads to the app's settings for a ring or watch action (issue #290), as
+     * Sync's: "Pairing needs Bluetooth access to reach your ring."
+     */
+    public static String accessText(String task, boolean watch) {
+        return task + " needs Bluetooth access to reach your " + (watch ? "watch." : "ring.");
+    }
+
+    /** What a screen does before a Bluetooth action ({@link #before}) or after Android's answer ({@link #after}). */
+    public static final int GO = 0, ASK = 1, OFFER = 2, SETTINGS = 3, LOCATION = 4, NOTHING = 5;
+
+    /**
+     * Before a ring or watch action (issues #290, #401): {@link #GO} on; {@link #ASK} Android (its dialog);
+     * {@link #OFFER} the "Allow" button and wait for a tap (the screen asked by itself already, so it does not ask again
+     * on its own); {@link #SETTINGS} the way to the app's settings (Android no longer asks); {@link #LOCATION} a scan on
+     * Android 11 and older with Location off finds nothing, so it stops with {@link #LOCATION_OFF}.
+     *
+     * @param granted    the Bluetooth permission is granted
+     * @param blocked    Android no longer asks ({@link Answer#blocked} of an earlier answer on this screen)
+     * @param mayAsk     a tap started this, or the screen has not asked by itself yet
+     * @param scan       the action is a scan (only a scan needs Location on Android 11 and older)
+     * @param locationOn Location is on (or the phone has no location service)
+     */
+    public static int before(int sdk, boolean granted, boolean blocked, boolean mayAsk, boolean scan, boolean locationOn) {
+        if (!granted) return blocked ? SETTINGS : mayAsk ? ASK : OFFER;
+        if (scan && sdk < 31 && !locationOn) return LOCATION;
+        return GO;
+    }
+
+    /**
+     * After Android's answer to a request (issue #290): {@link #GO} on with the action a tap started; {@link #SETTINGS}
+     * the way to the app's settings; {@link #NOTHING} for a first refusal (the next tap asks again) or a request no
+     * action started here.
+     *
+     * @param asked   a tap on an action of this screen started the request
+     * @param granted the permission is granted now
+     * @param blocked {@link Answer#blocked} of this answer
+     */
+    public static int after(boolean asked, boolean granted, boolean blocked) {
+        if (!asked) return NOTHING;
+        if (granted) return GO;
+        return blocked ? SETTINGS : NOTHING;
+    }
+
     /**
      * Whether only the app's settings can switch the permission on now.
      *

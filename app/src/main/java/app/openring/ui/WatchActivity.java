@@ -265,18 +265,18 @@ public final class WatchActivity extends Activity {
         if (demo || !resumed || scan != null || session != null) return;
         issueBox.setVisibility(View.GONE);
         if (!Permissions.granted(this)) {
-            String what = PermissionAsk.neededText(Build.VERSION.SDK_INT);
+            // the texts Watch setup shows too (issue #401)
+            String what = PermissionAsk.findText("the device", Build.VERSION.SDK_INT, permissionBlocked);
             if (permissionBlocked) {
-                issue("To find the device, this app needs " + what + ". Android no longer asks, so switch it on in the app's settings.", "Open app settings",
+                issue(what, PermissionAsk.SETTINGS_BUTTON,
                         new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)));
             } else {
-                issue("To find the device, this app needs " + what + ".", "Allow", null);
+                issue(what, PermissionAsk.ALLOW_BUTTON, null);
             }
             return;
         }
         if (Build.VERSION.SDK_INT < 31 && !Permissions.locationOn(this)) {
-            issue("Location is off. Android 11 and older only find Bluetooth devices while Location is on.", "Open Location settings",
-                    new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+            issue(PermissionAsk.LOCATION_OFF, PermissionAsk.LOCATION_BUTTON, new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
             return;
         }
         BluetoothAdapter a = RingScanner.adapter(this);

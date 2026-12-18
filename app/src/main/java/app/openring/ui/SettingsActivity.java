@@ -98,6 +98,10 @@ public final class SettingsActivity extends Activity implements RingManager.List
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         final long opened = SpeedLog.now();
+        if (b != null) {
+            access.state.blocked = b.getBoolean("accessBlocked", false);
+            access.state.quiet = b.getBoolean("accessQuiet", false);
+        }
         DELETE.attach(this);
         GO_BACK.attach(this);
         getWindow().setStatusBarColor(Ui.BG);
@@ -148,6 +152,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        // a turn of the phone keeps the way to the app's settings for the ring and watch actions (review of #545)
+        out.putBoolean("accessBlocked", access.state.blocked);
+        out.putBoolean("accessQuiet", access.state.quiet);
         keepTyped();
         out.putStringArray("drafts", drafts.toArray());
         out.putInt("sex", sexChoice);
@@ -189,6 +196,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         }
         SHOWN.attach(this);
         RingManager.get(this).addListener(this);
+        // back from the app's settings with Bluetooth access allowed: the tapped ring or watch action goes on (issue #290)
+        access.resumed(this);
         // back from Android's usage access page: show the new state, and read the screen log the first time
         boolean allowedNow = ScreenUse.allowed(this);
         if (screenCard != null && allowedNow != screenAllowedShown) fillScreenCard(p); // a goal being typed stays (issue #133)
@@ -376,10 +385,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
             action(ring, "Sync now", Ui.SLEEP, new Runnable() {
                 @Override
                 public void run() {
-                    if (!Permissions.granted(SettingsActivity.this)) {
-                        Permissions.request(SettingsActivity.this);
-                        return;
-                    }
+                    // without Bluetooth access: Android's dialog, or the way to the app's settings; this sync starts once allowed (#290)
+                    if (!access.ready(SettingsActivity.this, app.openring.core.PermissionAsk.accessText("Sync", false), this)) return;
                     // one sync at a time, as on the main screen: a second one would end under the first one's "Up to date" (issue #43)
                     if (RingManager.get(SettingsActivity.this).busy()) {
                         problem(Texts.SYNC_BUSY);
@@ -719,6 +726,13 @@ public final class SettingsActivity extends Activity implements RingManager.List
                         readFromRing(); // state unknown: read it first instead of guessing
                         return;
                     }
+                    if (!ringReady("Switching a measurement", new Runnable() {
+                        @Override
+                        public void run() {
+                            SettingsActivity s = shownNow();
+                            if (s != null) s.readFromRing(); // the state read again first: the page may have changed meanwhile
+                        }
+                    })) return;
                     final int mode = featureModes[k] > 0 ? Protocol.MODE_OFF : Protocol.MODE_AUTOMATIC;
                     ringPending = true;
                     RingManager.get(SettingsActivity.this).setFeature(RingManager.FEATURES[k], mode, new RingManager.Callback() {
@@ -1079,9 +1093,22 @@ public final class SettingsActivity extends Activity implements RingManager.List
         requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFY);
     }
 
+    /**
+     * Bluetooth access for the ring and watch actions of this screen (issue #290): without it a tap asks Android, or, once
+     * Android no longer asks, shows the way to the app's settings; the tapped action runs once it is allowed.
+     */
+    private final Permissions.Gate access = new Permissions.Gate();
+
+    /** True when a ring action may run now (demo mode as before: its actions never reach a ring); else see {@link #access}. */
+    boolean ringReady(String task, Runnable then) {
+        return Prefs.of(this).demo() || access.ready(this, app.openring.core.PermissionAsk.accessText(task, false), then);
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        // Bluetooth access, asked by a ring or watch action (Permissions.request's code): allowed, the action goes on (#290)
+        if (code == Permissions.REQUEST) access.answer(this, perms, results);
         if (code == ASK_NOTIFY) fillPeriodCard();
         // Physical activity (issue #329): the job follows the answer, a first reading comes at once
         if (code == PhoneViews.REQUEST) {
@@ -1208,10 +1235,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         action(card, "Sync the watch now", Ui.OXY, new Runnable() {
             @Override
             public void run() {
-                if (!Permissions.granted(SettingsActivity.this)) {
-                    Permissions.request(SettingsActivity.this);
-                    return;
-                }
+                if (!access.ready(SettingsActivity.this, app.openring.core.PermissionAsk.accessText("Sync", true), this)) return;
                 if (watchSyncing || app.openring.ble.WatchSync.running()) {
                     say(app.openring.ble.WatchSync.ALREADY);
                     return;
@@ -1705,6 +1729,13 @@ public final class SettingsActivity extends Activity implements RingManager.List
 
     /** Reads which measurements are switched on and shows them. */
     void readFromRing() {
+        if (!ringReady("Reading the measurements", new Runnable() {
+            @Override
+            public void run() {
+                SettingsActivity s = shownNow();
+                if (s != null) s.readFromRing();
+            }
+        })) return;
         ringPending = true;
         RingManager.get(this).readFeatures(new RingManager.Callback() {
             @Override
@@ -3028,6 +3059,14 @@ public final class SettingsActivity extends Activity implements RingManager.List
     }
 
     void factoryReset() {
+        // Bluetooth access first, so the typed serial is not lost to a missing permission; allowed, the window opens (#290)
+        if (!ringReady("The factory reset", new Runnable() {
+            @Override
+            public void run() {
+                SettingsActivity s = shownNow();
+                if (s != null) s.factoryReset();
+            }
+        })) return;
         final Prefs p = Prefs.of(this);
         final EditText e = new EditText(this);
         e.setHint(nz(p.serial()));

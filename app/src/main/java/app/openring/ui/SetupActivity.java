@@ -31,6 +31,8 @@ public final class SetupActivity extends Activity {
     private String pairedMessage = "Paired";
     /** Android no longer asks for Bluetooth access, and whether its last answer was a refusal without explanation (issue #186). */
     private boolean permissionBlocked, quietDenial;
+    /** Bluetooth access for the pairing on "Connect your ring" (issue #290): asks, or the way to the app's settings. */
+    private final Permissions.Gate pairAccess = new Permissions.Gate();
     /** Opened for a saved key this phone cannot read (issue #199): straight to "Connect your ring", Back returns to the app. */
     private boolean rekey;
     /** {@code core/KeyState}, read in onCreate and again in onResume (one decrypt each, review of #281). */
@@ -370,6 +372,8 @@ public final class SetupActivity extends Activity {
             // a turn of the phone keeps the way to the app's settings (review of #279)
             permissionBlocked = b.getBoolean("permissionBlocked", false);
             quietDenial = b.getBoolean("quietDenial", false);
+            pairAccess.state.blocked = b.getBoolean("pairBlocked", false);
+            pairAccess.state.quiet = b.getBoolean("pairQuiet", false);
             rekey = b.getBoolean("rekey", false);
         }
         Object last = getLastNonConfigurationInstance();
@@ -402,6 +406,8 @@ public final class SetupActivity extends Activity {
         if (pairResult()) return;
         // back from the app's settings: allowed there, setup goes on; a grant also forgets the refusal (#140, #186)
         Permissions.remember(this);
+        // back from the app's settings with Bluetooth access allowed: the tapped pairing goes on (issue #290)
+        if (step == 3) pairAccess.resumed(this);
         if (Permissions.granted(this)) {
             permissionBlocked = quietDenial = false;
             if (step == 1) {
@@ -481,6 +487,8 @@ public final class SetupActivity extends Activity {
         out.putString("paired", pairedMessage);
         out.putBoolean("permissionBlocked", permissionBlocked);
         out.putBoolean("quietDenial", quietDenial);
+        out.putBoolean("pairBlocked", pairAccess.state.blocked);
+        out.putBoolean("pairQuiet", pairAccess.state.quiet);
         out.putBoolean("rekey", rekey);
     }
 
@@ -755,6 +763,12 @@ public final class SetupActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        // asked by Connect on "Connect your ring": allowed, the pairing goes on; Android no longer asks, the way to the
+        // app's settings as on the first step (issue #290)
+        if (step == 3) {
+            pairAccess.answer(this, perms, results);
+            return;
+        }
         // the same rule as Find my ring: a refusal after an earlier one, without explanation, means Android no longer asks (#140, #186)
         app.openring.core.PermissionAsk.Answer a = Permissions.answer(this, perms, results, quietDenial);
         if (step != 1) return;
@@ -947,11 +961,15 @@ public final class SetupActivity extends Activity {
         }
     }
 
-    void runPair(byte[] key, boolean install, int card) {
-        if (!Permissions.granted(this)) {
-            Permissions.request(this);
-            return;
-        }
+    void runPair(final byte[] key, final boolean install, final int card) {
+        // without Bluetooth access: Android's dialog, or once it no longer asks the way to the app's settings; this
+        // pairing starts once allowed (issue #290)
+        if (!pairAccess.ready(this, app.openring.core.PermissionAsk.accessText("Pairing", false), new Runnable() {
+            @Override
+            public void run() {
+                if (step == 3 && !isFinishing() && !isDestroyed()) runPair(key, install, card);
+            }
+        })) return;
         // a restore under way would replace the key this pairing writes to the ring (review of #248)
         String no = TASKS.pairRefusal();
         if (no != null) {

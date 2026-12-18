@@ -1097,6 +1097,12 @@ can run meanwhile; only the "on a finger now" check and Make it blink connect, f
   remembered it: the first Allow shows no dialog, the second leads to the app's settings). `PermissionAsk.answer`
   holds the whole decision the screen takes.
   A dialog closed without choosing or an interrupted request keeps "Allow" (issue #140).
+  The other places that need Bluetooth use the same rule (issues #290, #401): `PermissionAsk.before` decides before an
+  action (go on, ask Android, show Allow and wait for a tap, the way to the app's settings, or for a scan on Android 11
+  and older the Location text) and `PermissionAsk.after` after Android's answer. Setup's pairing and Settings' ring and
+  watch actions go through `ui/Permissions.Gate` (its state and decisions in `core/PermissionGate`, tested): a tap asks, once Android no longer asks it shows the same window as
+  Sync (`Permissions.askSettings`), and the tapped action runs once allowed, after the answer or back from the app's
+  settings (allowed any other way, nothing runs without a tap). Watch setup's scan asks by itself once per screen, after that only a tap asks (as the Watch check).
 * The screen is locked to portrait (the walk assumes an upright phone, and turning on the spot would
   otherwise rotate the screen and lose the walk) and handles size changes itself (issue #96).
 * One screen without scrolling (issue #191), top to bottom: a top bar with the "Clicks on/off" chip

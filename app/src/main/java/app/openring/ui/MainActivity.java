@@ -1287,18 +1287,8 @@ public final class MainActivity extends Activity implements RingManager.Listener
 
     /** Android no longer shows its dialog: the way to the app's settings, where Bluetooth access is switched on (issue #186). */
     void askSettings() {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Bluetooth access")
-                .setMessage(app.openring.core.SyncPlan.accessText(app.openring.core.SyncPlan.of(false, keyState, Prefs.of(this).watchAddress() != null)) + " "
-                        + app.openring.core.PermissionAsk.settingsText(android.os.Build.VERSION.SDK_INT))
-                .setPositiveButton(app.openring.core.PermissionAsk.SETTINGS_BUTTON, new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        Permissions.openSettings(MainActivity.this);
-                    }
-                })
-                .setNegativeButton("Not now", null)
-                .show();
+        // the window Setup's pairing and Settings' ring actions show too (issue #290)
+        Permissions.askSettings(this, app.openring.core.SyncPlan.accessText(app.openring.core.SyncPlan.of(false, keyState, Prefs.of(this).watchAddress() != null)), null);
     }
 
     @Override
