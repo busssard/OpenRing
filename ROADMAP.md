@@ -1,7 +1,9 @@
 # Roadmap
 
-**Goal:** an open source, local hub for physical and mental health. Every device and every note
-stays on your phone, and the app turns them into a few clear answers that anyone can read.
+**Goal:** an open source, local hub for physical and mental health, and *the* open app for health trackers:
+**one ring to track them all** (owner, 8 December). Every ring, watch and band that can be read without its maker's
+cloud is read on your phone, every note stays there, and the app turns them into a few clear answers that anyone can
+read. What is known about each device's protocol lives in [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
 
 **Principles**
 * Local only: no account, no cloud, no tracking. Backups go where you choose.
@@ -31,7 +33,9 @@ stays on your phone, and the app turns them into a few clear answers that anyone
 * **Withings watch, phase 2:** our sleep and readiness analysis on the watch's heart rate.
 
 ## Later
-* More devices (scales, blood pressure, other rings and watches), each read locally.
+* More devices, each read locally, in the order of [docs/PROTOCOLS.md](docs/PROTOCOLS.md) section 7: the
+  ScanWatch 2, the open QRing rings (Colmi and rebrands), RingConn, WHOOP, Ultrahuman, the Galaxy Ring; then scales
+  and blood pressure. Owners of other devices help with the Device check.
 * Mental health: mood and journal notes next to sleep and activity.
 * Publishing on F-Droid or IzzyOnDroid for easy, trusted updates.
 
