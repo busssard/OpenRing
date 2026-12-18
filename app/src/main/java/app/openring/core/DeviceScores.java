@@ -69,6 +69,8 @@ public final class DeviceScores {
         /** The day's own steps from the device (NaN for none) and the goal they are measured against. */
         public double steps = Double.NaN;
         public int goal;
+        /** Yesterday's steps and goal behind readiness's Previous day activity (NaN without it), for Today's digest (issue #117). */
+        public double prevSteps = Double.NaN, prevGoal = Double.NaN;
         /** Days in the last 7 (the day included) with an hour of the device (the weekly parts need {@link Scores#MIN_WEEK_DAYS}). */
         public int days7;
 
@@ -390,7 +392,12 @@ public final class DeviceScores {
         r.readiness = Scores.readiness(ri);
         // the ring leaves these two details empty; here they show the steps they compare (the evidence)
         Night.Contributor prev = r.readiness.get("prev_activity"), bal = r.readiness.get("activity_balance");
-        if (prev != null) replace(r.readiness, prev, String.format(Locale.US, "%,d steps of %,d", Math.round(steps[last - 1]), r.goal));
+        if (prev != null) {
+            // which way it is off, as the ring's line (issue #117): "6,123 of 10,000 steps, below your goal"
+            r.prevSteps = steps[last - 1];
+            r.prevGoal = r.goal;
+            replace(r.readiness, prev, app.openring.core.analysis.DaySummary.goalLine(r.prevSteps, r.prevGoal, "steps", Locale.US));
+        }
         if (bal != null) replace(r.readiness, bal, Math.round(ri.activityBalance * 100) + "% of your usual steps");
         r.readinessLeft.add(new Left("hrv", "HRV balance", "The watch has no sensor for heart rate variability."));
         r.readinessLeft.add(new Left("temperature", "Body temperature", "The watch has no temperature sensor."));

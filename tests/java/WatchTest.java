@@ -3049,7 +3049,9 @@ public class WatchTest {
         check("#379 total sleep is the watch night's time asleep", r.sleep.get("total").detail.equals(app.openring.core.analysis.Scores.hm(wn.asleepMin())),
                 r.sleep.get("total").detail);
         check("#379 the step goal stands in for the calorie goal, said in the detail", r.activity.get("targets").detail.endsWith(" at 10,000 steps")
-                && r.readiness.get("prev_activity").detail.endsWith(" steps of 10,000"), r.activity.get("targets").detail);
+                && r.readiness.get("prev_activity").detail.contains(" of 10,000 steps, ") && r.readiness.get("prev_activity").detail.endsWith(" your goal")
+                && r.readiness.get("prev_activity").detail.equals(app.openring.core.analysis.DaySummary.goalLine(r.prevSteps, r.prevGoal, "steps", java.util.Locale.US))
+                && r.prevGoal == 10000, r.readiness.get("prev_activity").detail);
         check("#379 the day's steps and goal for the Activity line", r.steps == WatchDays.stepsPerDay(demo.steps, new WatchDays.Zones() {
             @Override
             public ZoneId at(double unix) {
@@ -3427,7 +3429,15 @@ public class WatchTest {
         int k0 = h.index(DS_DAY);
         check("sleep near: the 400 days have scores and nights (the fingerprint is not of empty days)", !Double.isNaN(h.sleep[k0]) && !Double.isNaN(h.readiness[k0])
                 && !Double.isNaN(h.asleepMin[k0]) && !Double.isNaN(h.activity[0]), h.sleep[k0] + " " + h.readiness[k0] + " " + h.asleepMin[k0]);
-        check("sleep near: 400 days of watch history are as on dev (fingerprint)", sha(all.toString()).equals(NEAR_FINGERPRINT), sha(all.toString()));
+        String nearOnDev = prevLineAsOnDev(all.toString());
+        check("sleep near: 400 days of watch history are as on dev (fingerprint)", sha(nearOnDev).equals(NEAR_FINGERPRINT), sha(nearOnDev));
+    }
+
+    /** Issue #117 changed only the watch's Previous day activity line: "6,123 of 9,000 steps, below your goal" back to "6,123 steps of 9,000". */
+    static final java.util.regex.Pattern PREV_LINE = java.util.regex.Pattern.compile("([0-9][0-9,]*) of ([0-9][0-9,]*) steps, (below|about|above|over twice) your goal");
+
+    static String prevLineAsOnDev(String s) {
+        return PREV_LINE.matcher(s).replaceAll("$1 steps of $2");
     }
 
     /** {@link #sleepNear}'s 400 days, worked out on dev before the index (7eb2352). */
@@ -3455,7 +3465,9 @@ public class WatchTest {
             }
         }
         // the code review of #467 changed only the phone's reason for leaving out Training volume: the old text back, the same fingerprint
-        String asOnDev = all.toString().replace(app.openring.core.DeviceScores.STEP_KCAL_LEFT_OUT, "This phone counts no calories.");
+        // issue #117: the watch's Previous day activity line says which way it is off; the old line back, the same fingerprint
+        check("history: the watch's days say which way Previous day activity is off (#117)", PREV_LINE.matcher(all).find());
+        String asOnDev = prevLineAsOnDev(all.toString()).replace(app.openring.core.DeviceScores.STEP_KCAL_LEFT_OUT, "This phone counts no calories.");
         check("history: the new reason for the left out Training volume is in the phone's days", all.indexOf(app.openring.core.DeviceScores.STEP_KCAL_LEFT_OUT) >= 0);
         check("history: the dials' scores without a ring are as before, 40 days of watch and phone (fingerprint from dev)", sha(asOnDev).equals(DS_FINGERPRINT), sha(asOnDev));
         check("history: the ring's own scores are as before (9,000 seeded inputs)", ringFingerprint().equals("c637f65e2f4c7b3d94253c54f8610d1199a7c1dada3dfd04e51251776bd6795e"));

@@ -36,6 +36,7 @@ public class DaySummaryTest {
     public static void main(String[] args) {
         headline();
         digest();
+        goal();
         signal();
         sources();
         System.out.println("DaySummaryTest: " + passed + " passed, " + failed + " failed");
@@ -297,6 +298,89 @@ public class DaySummaryTest {
         eq("debt: neither", DaySummary.debtMin(false, false, Double.NaN, null), Double.NaN);
     }
 
+    /** Issue #117: which way Previous day activity is off, its detail line and the digest's note. Display only. */
+    static void goal() {
+        Locale us = Locale.US;
+        eq("goal: the owner's example", DaySummary.goalLine(580, 390, "kcal", us), "580 of 390 kcal, above your goal");
+        eq("goal: below", DaySummary.goalLine(120, 390, "kcal", us), "120 of 390 kcal, below your goal");
+        eq("goal: about", DaySummary.goalLine(400, 390, "kcal", us), "400 of 390 kcal, about your goal");
+        eq("goal: over twice", DaySummary.goalLine(1011.72, 390, "kcal", us), "1,012 of 390 kcal, over twice your goal");
+        eq("goal: none at all is below", DaySummary.goalLine(0, 390, "kcal", us), "0 of 390 kcal, below your goal");
+        eq("goal: whole kcal as the Activity tab, not tens", DaySummary.goalLine(583.92, 390, "kcal", us), "584 of 390 kcal, above your goal");
+        eq("goal: the watch's steps", DaySummary.goalLine(6123, 10000, "steps", us), "6,123 of 10,000 steps, below your goal");
+        eq("goal: the phone's thousands sign", DaySummary.goalLine(12345, 10000, "steps", Locale.GERMANY), "12.345 of 10.000 steps, above your goal");
+        // missing numbers: no line
+        eq("goal: no amount", DaySummary.goalLine(Double.NaN, 390, "kcal", us), "");
+        eq("goal: no goal", DaySummary.goalLine(500, Double.NaN, "kcal", us), "");
+        eq("goal: goal 0", DaySummary.goalLine(500, 0, "kcal", us), "");
+        eq("goal: goal rounds to 0", DaySummary.goalLine(500, 0.4, "kcal", us), "");
+        eq("goal: negative goal", DaySummary.goalLine(500, -390, "kcal", us), "");
+        eq("goal: negative amount", DaySummary.goalLine(-1, 390, "kcal", us), "");
+        eq("goal: infinite", DaySummary.goalLine(Double.POSITIVE_INFINITY, 390, "kcal", us), "");
+        eq("goal side: missing is empty", DaySummary.goalSide(Double.NaN, Double.NaN), "");
+        // the band edges on whole numbers: 90 % and 110 % are about, twice is above
+        eq("goal edge: 351 of 390 is 90 %, about", DaySummary.goalSide(351, 390), "about your goal");
+        eq("goal edge: 350 of 390 is below", DaySummary.goalSide(350, 390), "below your goal");
+        eq("goal edge: 429 of 390 is 110 %, about", DaySummary.goalSide(429, 390), "about your goal");
+        eq("goal edge: 430 of 390 is above", DaySummary.goalSide(430, 390), "above your goal");
+        eq("goal edge: 780 of 390 is twice, above", DaySummary.goalSide(780, 390), "above your goal");
+        eq("goal edge: 781 of 390 is over twice", DaySummary.goalSide(781, 390), "over twice your goal");
+        eq("goal edge: 90 of 100", DaySummary.goalSide(90, 100), "about your goal");
+        eq("goal edge: 89 of 100", DaySummary.goalSide(89, 100), "below your goal");
+        eq("goal edge: 110 of 100", DaySummary.goalSide(110, 100), "about your goal");
+        eq("goal edge: 111 of 100", DaySummary.goalSide(111, 100), "above your goal");
+        eq("goal edge: exactly the goal", DaySummary.goalSide(390, 390), "about your goal");
+        // rounding: the words fit the whole numbers shown beside them
+        eq("goal rounding: 350.5 shows 351, about", DaySummary.goalLine(350.5, 390, "kcal", us), "351 of 390 kcal, about your goal");
+        eq("goal rounding: 350.49 shows 350, below", DaySummary.goalLine(350.49, 390, "kcal", us), "350 of 390 kcal, below your goal");
+        eq("goal rounding: 780.4 shows 780, above", DaySummary.goalLine(780.4, 390, "kcal", us), "780 of 390 kcal, above your goal");
+        eq("goal rounding: 780.5 shows 781, over twice", DaySummary.goalLine(780.5, 390, "kcal", us), "781 of 390 kcal, over twice your goal");
+        eq("goal rounding: a goal of 389.6 shows 390", DaySummary.goalLine(429, 389.6, "kcal", us), "429 of 390 kcal, about your goal");
+        eq("goal rounding: -0.4 shows 0", DaySummary.goalLine(-0.4, 390, "kcal", us), "0 of 390 kcal, below your goal");
+        // large numbers do not overflow
+        eq("goal: a large count", DaySummary.goalSide(1e12, 1e6), "over twice your goal");
+
+        // the digest names the direction only for the contributor that needs attention
+        String[] labels = {"HRV balance", "Previous day activity", "Sleep"};
+        String[] notes = {null, "over twice your goal", ""};
+        eq("digest note: previous day activity needs attention, with its direction",
+                DaySummary.digest(labels, new double[] {95, 60, 80}, notes, false, Double.NaN, false, true, us),
+                "HRV balance is your strongest contributor, while previous day activity needs attention (over twice your goal).");
+        eq("digest note: none when it does not need attention",
+                DaySummary.digest(labels, new double[] {95, 70, 80}, notes, false, Double.NaN, false, true, us),
+                "HRV balance is your strongest contributor.");
+        eq("digest note: another contributor needs attention, no note",
+                DaySummary.digest(labels, new double[] {95, 75, 50}, notes, false, Double.NaN, false, true, us),
+                "HRV balance is your strongest contributor, while sleep needs attention.");
+        eq("digest note: an empty note says nothing",
+                DaySummary.digest(labels, new double[] {95, 60, 80}, new String[] {null, "", null}, false, Double.NaN, false, true, us),
+                "HRV balance is your strongest contributor, while previous day activity needs attention.");
+        eq("digest note: without notes as before",
+                DaySummary.digest(labels, new double[] {95, 60, 80}, null, false, Double.NaN, false, true, us),
+                DaySummary.digest(labels, new double[] {95, 60, 80}, false, Double.NaN, false, true, us));
+        eq("digest note: shorter notes than labels",
+                DaySummary.digest(labels, new double[] {95, 80, 50}, new String[] {null}, false, Double.NaN, false, true, us),
+                "HRV balance is your strongest contributor, while sleep needs attention.");
+        eq("digest note: below", DaySummary.digest(labels, new double[] {95, 55, 80}, new String[] {null, "below your goal", null}, true, 200, false,
+                true, us), "HRV balance is your strongest contributor, while previous day activity needs attention (below your goal). "
+                + DaySummary.PROVISIONAL + " You carry about 3h 20m of sleep debt.");
+        eq("contributor line: the old call is unchanged", Texts.contributorLine("Sleep", "HRV balance", 50, us),
+                "Sleep is your strongest contributor, while HRV balance needs attention.");
+
+        // the readiness curve says needs attention only far from the goal: the note is then below or over twice, never about
+        double[] ratios = {0, 0.1, 0.2, 0.25, 0.5, 0.9, 1.0, 1.1, 1.5, 2.0, 2.05, 2.5, 3.0, 4.0};
+        int wrong = 0;
+        for (double q : ratios) {
+            Scores.ReadinessInput in = new Scores.ReadinessInput();
+            in.prevDayActivity = q;
+            double s = Scores.readiness(in).get("prev_activity").score;
+            String side = DaySummary.goalSide(q * 1000, 1000);
+            if (Scores.needsAttention(s) && !(side.equals("below your goal") || side.equals("over twice your goal"))) wrong++;
+            if (q > 2.0 && !side.equals("over twice your goal")) wrong++;
+        }
+        eq("goal: needs attention only with below or over twice", wrong, 0);
+    }
+
     static void signal() {
         Random r = new Random(905);
         int differs = 0, n = 100000, good = 0, warn = 0, plain = 0;
@@ -366,7 +450,18 @@ public class DaySummaryTest {
             check("Today's digest: the debtMin arguments", today.contains("double debtMin = DaySummary.debtMin(debt != null, debt != null && debt.optBoolean(\"valid\"),")
                     && today.contains("debt == null ? Double.NaN : debt.optDouble(\"debt_min\", 0), watch);"));
             check("Today's digest: the call with them", today.contains(
-                    "return DaySummary.digest(labels, scores, rd != null && rd.optBoolean(\"provisional\"), debtMin, noDebt, forLine, Locale.getDefault());"));
+                    "return DaySummary.digest(labels, scores, notes, rd != null && rd.optBoolean(\"provisional\"), debtMin, noDebt, forLine, Locale.getDefault());"));
+            // issue #117: the note only for Previous day activity, from the watch's numbers or the ring's stored day before
+            check("Today's digest: the direction of Previous day activity from core", today.contains(
+                    "if (\"prev_activity\".equals(o.optString(\"key\"))) notes[i] = prevSide(d, rd.has(\"device\"));")
+                    && today.contains("DaySummary.goalSide(d.devices.prevSteps, d.devices.prevGoal)") && today.contains("DaySummary.goalSide(p[0], p[1])"));
+            String parts = new String(java.nio.file.Files.readAllBytes(new java.io.File(root + "PageParts.java").toPath()), "UTF-8");
+            check("Readiness's row: the line from core, from yesterday's stored active and target kcal", ready.contains(
+                    "PageParts.contributors(c, sc, Ui.READY, \"Contributors\", d.day, null, PageParts.prevActivityLine(d))")
+                    && parts.contains("JSONObject y = d.history.get(d.date.minusDays(1).toString());")
+                    && parts.contains("return new double[] {Json.d(y, \"active_kcal\"), Json.d(y, \"target_kcal\")};")
+                    && parts.contains("DaySummary.goalLine(p[0], p[1], \"kcal\", Locale.getDefault())")
+                    && parts.contains("if (\"prev_activity\".equals(o.optString(\"key\")) && !device && prevLine != null && !prevLine.isEmpty()) detail = prevLine;"));
             check("Readiness's headline comes from core", ready.contains("return DaySummary.headline(d.score(\"readiness\"), d.score(\"sleep\"));")
                     && !ready.contains("A good day to push a little"));
             check("the body signals' line and colour come from core", ready.contains("DaySummary.signalLine(value, usual, dp, Locale.getDefault())")

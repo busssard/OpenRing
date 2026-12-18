@@ -375,17 +375,20 @@ final class TodayPage {
      */
     static String digest(DayData d, boolean forLine, boolean noDebt) {
         JSONObject rd = d.scoreObj("readiness");
-        String[] labels = null;
+        String[] labels = null, notes = null;
         double[] scores = null;
         if (rd != null) {
             JSONArray cs = rd.optJSONArray("contributors");
             int n = cs == null ? 0 : cs.length();
             labels = new String[n];
+            notes = new String[n];
             scores = new double[n];
             for (int i = 0; i < n; i++) {
                 JSONObject o = cs.optJSONObject(i);
                 labels[i] = o.optString("label");
                 scores[i] = o.optDouble("score");
+                // which way Previous day activity is off (issue #117): the watch's steps or the ring's stored day before
+                if ("prev_activity".equals(o.optString("key"))) notes[i] = prevSide(d, rd.has("device"));
             }
         }
         JSONObject debt = d.day == null ? null : d.day.optJSONObject("sleep_debt");
@@ -393,6 +396,13 @@ final class TodayPage {
         double[] watch = !noDebt && debt == null && HistoryViews.watch(d) ? d.deviceHistory.debt(d.date) : null;
         double debtMin = DaySummary.debtMin(debt != null, debt != null && debt.optBoolean("valid"),
                 debt == null ? Double.NaN : debt.optDouble("debt_min", 0), watch);
-        return DaySummary.digest(labels, scores, rd != null && rd.optBoolean("provisional"), debtMin, noDebt, forLine, Locale.getDefault());
+        return DaySummary.digest(labels, scores, notes, rd != null && rd.optBoolean("provisional"), debtMin, noDebt, forLine, Locale.getDefault());
+    }
+
+    /** "above your goal" and the like for Previous day activity (issue #117): from the watch's numbers or the ring's day before. */
+    static String prevSide(DayData d, boolean device) {
+        if (device) return d.devices == null ? "" : DaySummary.goalSide(d.devices.prevSteps, d.devices.prevGoal);
+        double[] p = PageParts.prevActivity(d);
+        return p == null ? "" : DaySummary.goalSide(p[0], p[1]);
     }
 }

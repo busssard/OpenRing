@@ -65,6 +65,16 @@ public final class DaySummary {
      */
     public static String digest(String[] labels, double[] scores, boolean provisional, double debtMin, boolean noDebt, boolean forLine,
             Locale locale) {
+        return digest(labels, scores, null, provisional, debtMin, noDebt, forLine, locale);
+    }
+
+    /**
+     * As {@link #digest(String[], double[], boolean, double, boolean, boolean, Locale)}, with a note per contributor
+     * ({@code notes} may be null, an entry null or empty for none): the weakest one's note follows "needs attention" in
+     * brackets (issue #117: which way Previous day activity is off). Display only.
+     */
+    public static String digest(String[] labels, double[] scores, String[] notes, boolean provisional, double debtMin, boolean noDebt,
+            boolean forLine, Locale locale) {
         StringBuilder sb = new StringBuilder();
         if (labels != null) {
             int worst = -1, best = -1;
@@ -72,13 +82,47 @@ public final class DaySummary {
                 if (worst < 0 || scores[i] < scores[worst]) worst = i;
                 if (best < 0 || scores[i] > scores[best]) best = i;
             }
-            String line = best < 0 ? "" : Texts.contributorLine(labels[best], labels[worst], scores[worst], locale);
+            String note = notes == null || worst < 0 || worst >= notes.length ? null : notes[worst];
+            String line = best < 0 ? "" : Texts.contributorLine(labels[best], labels[worst], scores[worst], note, locale);
             sb.append(line.isEmpty() ? ". " : line + " ");
             if (provisional) sb.append(PROVISIONAL).append(' ');
         }
         if (!noDebt && debtMin >= DEBT_SAID_MIN) sb.append("You carry about ").append(Texts.hm(debtMin)).append(" of sleep debt. ");
         if (sb.length() == 0 && !forLine) sb.append(NOTHING_LEFT);
         return sb.toString().trim();
+    }
+
+    /** "About your goal" reaches this share below and above the goal, both edges included (issue #117). */
+    public static final int GOAL_ABOUT_PCT = 10;
+
+    /** Above this many times the goal the line says "over twice your goal" (where readiness's curve drops under Good). */
+    public static final int GOAL_LOT = 2;
+
+    /**
+     * Which way a day's amount is off its goal (issue #117), on the numbers as shown (each rounded to a whole unit, so the
+     * words always fit the numbers beside them): "below your goal" under 90 % of it, "about your goal" from 90 % to 110 %,
+     * "above your goal" up to twice the goal, "over twice your goal" above that. Empty when either is missing, the goal
+     * rounds to 0 or less, or the amount is negative. Display only: the score keeps the exact numbers.
+     */
+    public static String goalSide(double done, double goal) {
+        if (Double.isNaN(done) || Double.isNaN(goal) || Double.isInfinite(done) || Double.isInfinite(goal)) return "";
+        long d = Math.round(done), g = Math.round(goal);
+        if (g <= 0 || d < 0) return "";
+        // whole numbers times whole numbers: the edges are exact
+        if (d * 100 < g * (100 - GOAL_ABOUT_PCT)) return "below your goal";
+        if (d * 100 <= g * (100 + GOAL_ABOUT_PCT)) return "about your goal";
+        if (d <= g * GOAL_LOT) return "above your goal";
+        return "over twice your goal";
+    }
+
+    /**
+     * The detail line of Previous day activity (issue #117): "584 of 390 kcal, above your goal" ({@code unit} "kcal" for the
+     * ring, "steps" for the watch), whole numbers with the locale's thousands sign; empty when {@link #goalSide} is.
+     */
+    public static String goalLine(double done, double goal, String unit, Locale locale) {
+        String side = goalSide(done, goal);
+        if (side.isEmpty()) return "";
+        return String.format(locale, "%,d of %,d %s, %s", Math.round(done), Math.round(goal), unit, side);
     }
 
     /**

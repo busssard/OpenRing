@@ -143,10 +143,16 @@ public final class Texts {
      * the same ladder as the labels and colours on the Readiness page. Empty without a strongest contributor.
      */
     public static String contributorLine(String best, String worst, double worstScore, Locale locale) {
+        return contributorLine(best, worst, worstScore, null, locale);
+    }
+
+    /** As above; a {@code worstNote} (null or empty for none) follows "needs attention" in brackets (issue #117). */
+    public static String contributorLine(String best, String worst, double worstScore, String worstNote, Locale locale) {
         if (best == null || best.isEmpty()) return "";
         StringBuilder sb = new StringBuilder(best).append(" is your strongest contributor");
         if (worst != null && !worst.isEmpty() && app.openring.core.analysis.Scores.needsAttention(worstScore)) {
             sb.append(", while ").append(lowerFirst(worst, locale)).append(" needs attention");
+            if (worstNote != null && !worstNote.isEmpty()) sb.append(" (").append(worstNote).append(')');
         }
         return sb.append('.').toString();
     }
