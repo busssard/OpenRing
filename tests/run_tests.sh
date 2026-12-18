@@ -85,3 +85,6 @@ java $JAVA_OPTS -cp "$OUT" WatchIndexTest
 # the timers of a Live session (issue #233), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LiveTimersTest.java
 java $JAVA_OPTS -cp "$OUT" LiveTimersTest
+# the encrypted backup format (issue #506, step 1: core/BackupCrypt), compiled on its own line so other new suites never touch the same line
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BackupCryptTest.java
+java $JAVA_OPTS -cp "$OUT" BackupCryptTest

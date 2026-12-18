@@ -40,6 +40,7 @@ import java.util.Random;
 
 import app.openring.ble.RingManager;
 import app.openring.ble.RingScanner;
+import app.openring.core.Backups;
 import app.openring.core.FingerCheck;
 import app.openring.core.InputLimit;
 import app.openring.core.PermissionAsk;
@@ -56,7 +57,7 @@ import app.openring.core.analysis.TS;
 import app.openring.core.analysis.WalkText;
 import app.openring.data.Db;
 import app.openring.data.Prefs;
-import app.openring.data.RightNow;
+import app.openring.data.SafeRead;
 
 /**
  * Find my ring (issue #74, phases 1 and 2): where it was last (from the stored history), hot and
@@ -176,6 +177,8 @@ public final class FinderActivity extends Activity implements SensorEventListene
     private android.widget.ImageView lastMore;
     private boolean detailsOpen, helpOpen;
     private LastWorn.Result lastResult;
+    /** The line shown instead of last worn when the history could not be read (issue #537), null when it was read. */
+    private String lastProblem;
     private FinderLayout.Plan plan;
 
     @Override
@@ -552,11 +555,22 @@ public final class FinderActivity extends Activity implements SensorEventListene
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final LastWorn.Result r = RightNow.lastWorn(Db.get(app), System.currentTimeMillis() / 1000.0);
+                // searching needs no history: one that cannot be read leaves out last worn, never the page (issue #537)
+                final SafeRead.Read<LastWorn.Result> r = SafeRead.lastWorn(app, System.currentTimeMillis() / 1000.0);
+                if (!r.ok()) {
+                    try {
+                        RingManager.get(app).log("find my ring: history could not be read: " + r.error);
+                    } catch (RuntimeException ignored) {
+                        // the strip says so anyway
+                    }
+                }
+                final String problem = r.ok() ? null : Backups.unreadable(r.error.toString());
                 h.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (!isFinishing()) showLast(r);
+                        if (isFinishing()) return;
+                        lastProblem = problem;
+                        showLast(r.value);
                     }
                 });
             }
@@ -610,8 +624,8 @@ public final class FinderActivity extends Activity implements SensorEventListene
      * otherwise the short last worn sentence, then when this phone heard it.
      */
     void showBrief() {
-        if (lastResult == null) return;
-        String s = LastWorn.brief(lastResult, System.currentTimeMillis() / 1000.0, CLOCK);
+        if (lastResult == null && lastProblem == null) return;
+        String s = lastResult != null ? LastWorn.brief(lastResult, System.currentTimeMillis() / 1000.0, CLOCK) : Backups.NO_LAST_WORN;
         if (demo) s += " The signal is made up (demo).";
         else if (prox.band() != Proximity.NOT_HEARD) s += " Heard right now.";
         else if (Prefs.of(this).lastHeard() != 0) s += " Last heard " + when(Prefs.of(this).lastHeard()) + ".";
@@ -621,7 +635,8 @@ public final class FinderActivity extends Activity implements SensorEventListene
 
     /** The opened strip: the answer with its evidence (issue #192), then the stored last worn text. */
     void showLastText() {
-        String stored = lastResult == null ? "" : LastWorn.text(lastResult, System.currentTimeMillis() / 1000.0, CLOCK);
+        String stored = lastResult != null ? LastWorn.text(lastResult, System.currentTimeMillis() / 1000.0, CLOCK)
+                : lastProblem != null ? lastProblem : "";
         String now = finger.detail(CLOCK);
         String s = now == null ? stored : stored.isEmpty() ? now : now + "\n\nFrom the synced history: " + stored;
         if (!s.contentEquals(lastText.getText())) lastText.setText(s);
