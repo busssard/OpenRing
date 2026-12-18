@@ -9527,9 +9527,9 @@ public class CoreTest {
         check("#195 the sync the person starts keeps the person plan", svc.contains(".syncBlocking()") && !svc.contains("background()"));
         check("#195 the sync passes the ticket's plan", rm.contains("download(res, key, prefs, ConnectPlan.of(ticket.background))") && rm.contains("s = open(false, exclude, plan);"));
         check("#195 every other connection keeps the person plan", rm.contains("return open(anyRing, exclude, ConnectPlan.PERSON);"));
-        check("#195 the connection reads the plan", rm.contains("plan.scanMs, plan.lowLatency, plan.widen") && rm.contains("GattLink.open(ctx, d, glog, plan.directMs)")
-                && rm.contains("GattLink.open(ctx, d, glog, plan.connectMs)") && rm.contains("attempt <= plan.maxRounds()"));
-        check("#195 both retried failures ask the plan whether another round runs", rm.split("if \\(!plan.another\\(attempt, s != null\\)\\) break;", -1).length == 3);
+        check("#195 the connection reads the plan", rm.contains("plan.scanMs, plan.lowLatency, plan.widen") && rm.contains("GattLink.open(ctx, d, glog, plan.directMs, allowBond, true)")
+                && rm.contains("GattLink.open(ctx, d, glog, plan.connectMs, allowBond, RingConnect.same(addr, d.getAddress()))") && rm.contains("attempt <= plan.maxRounds()"));
+        check("#195 both retried failures ask the plan whether another round runs", rm.split("if \\(!plan.another\\(attempt, login.connected\\)\\) break;", -1).length == 3);
         int o = rm.indexOf("private Session open(boolean anyRing, Set<String> exclude, ConnectPlan plan)"), oe = rm.indexOf("private void close(Session s)", o);
         int d = rm.indexOf("private void download(SyncResult res"), de = rm.indexOf("private boolean bluetoothOn()", d);
         check("#195 open() and download() found", o > 0 && oe > o && d > 0 && de > d);
