@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 
 import app.openring.ble.RingScanner;
 import app.openring.ble.WatchSync;
+import app.openring.core.PermissionAsk;
 import app.openring.core.withings.Proto;
 import app.openring.core.withings.Session;
 import app.openring.core.withings.WatchDemo;
@@ -66,6 +67,13 @@ public final class WatchSetupActivity extends Activity {
     private int shownCount = -1;
     private boolean showAll;
     private final Map<String, Found> found = new HashMap<String, Found>();
+    /**
+     * Bluetooth access and Location for the scan, as on the Watch check (issue #401): what stops it now
+     * ({@link PermissionAsk#before}, GO for nothing), Android no longer asks, the last answer was a refusal without
+     * explanation, a tap asked, and the screen asked by itself once (after that only a tap asks).
+     */
+    private int access = PermissionAsk.GO;
+    private boolean permissionBlocked, quietDenial, askedPermission, autoAsked;
 
     static final class Found {
         final String address;
@@ -92,6 +100,12 @@ public final class WatchSetupActivity extends Activity {
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
         demo = Prefs.of(this).demo();
+        if (b != null) {
+            // a turn of the phone does not ask again by itself, and keeps the way to the app's settings (issue #401)
+            permissionBlocked = b.getBoolean("permissionBlocked", false);
+            quietDenial = b.getBoolean("quietDenial", false);
+            autoAsked = b.getBoolean("autoAsked", false);
+        }
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
         root = Ui.vbox(this);
@@ -132,9 +146,20 @@ public final class WatchSetupActivity extends Activity {
         super.onResume();
         resumed = true;
         if (demo) return;
+        // granted in the app's settings meanwhile: forget the refusal, Android asks afresh if it takes it back (#140)
+        if (Permissions.granted(this)) permissionBlocked = quietDenial = false;
+        Permissions.remember(this);
         refreshKnown();
-        if (state(FIND) != OK) startScan();
+        if (state(FIND) != OK) startScan(false);
         render();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("permissionBlocked", permissionBlocked);
+        out.putBoolean("quietDenial", quietDenial);
+        out.putBoolean("autoAsked", autoAsked);
     }
 
     @Override
@@ -143,6 +168,7 @@ public final class WatchSetupActivity extends Activity {
         resumed = false;
         stopScan();
         h.removeCallbacks(tick);
+        h.removeCallbacks(retry);
     }
 
     @Override
@@ -168,7 +194,16 @@ public final class WatchSetupActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
-        if (resumed && !demo) startScan();
+        // the same rule as the Watch check: after a second refusal only the app's settings can switch it on (#140, #401);
+        // a refusal is not asked again by itself, the find step shows Allow or Open app settings
+        PermissionAsk.Answer a = Permissions.answer(this, perms, results, quietDenial);
+        if (askedPermission) {
+            permissionBlocked = a.blocked;
+            quietDenial = a.quiet;
+            askedPermission = false;
+        }
+        if (resumed && !demo) startScan(false);
+        if (!demo) render();
     }
 
     int state(String k) {
@@ -311,7 +346,7 @@ public final class WatchSetupActivity extends Activity {
                 public void run() {
                     set(FIND, WAITING, null);
                     for (String k : CARDS) if (!FIND.equals(k)) set(k, WAITING, null);
-                    startScan();
+                    startScan(true);
                     render();
                 }
             });
@@ -337,12 +372,18 @@ public final class WatchSetupActivity extends Activity {
             });
             card.addView(row, Ui.matchWrap());
         }
+        if (access != PermissionAsk.GO) {
+            // no scan without Bluetooth access or, on Android 11 and older, Location: why, and the one way on (issue #401)
+            accessRow(card);
+            root.addView(card);
+            return;
+        }
         String status = scan != null ? (shown == 0 ? "Looking for the watch" : "Tap your watch") : shown == 0 ? "No Withings watch found. Press the watch's button and scan again." : "Tap your watch";
         card.addView(Ui.text(this, status, 13, Ui.TEXT_2, Ui.REGULAR));
         if (scan == null) addButton(card, "Scan again", Ui.OXY, false, new Runnable() {
             @Override
             public void run() {
-                startScan();
+                startScan(true);
             }
         });
         if (!showAll) addButton(card, "Show every device nearby", Ui.TEXT_2, false, new Runnable() {
@@ -883,10 +924,31 @@ public final class WatchSetupActivity extends Activity {
         }
     };
 
-    void startScan() {
+    /** The start wait's retry, one at a time and removed in onPause (issue #401). */
+    private final Runnable retry = new Runnable() {
+        @Override
+        public void run() {
+            startScan(false);
+        }
+    };
+
+    /**
+     * Scans for the watch. {@code tapped}: a tap started it, so Android is asked for Bluetooth access when it is missing;
+     * otherwise only the first time on this screen (issue #401: a refusal is not asked again from onResume or the answer).
+     */
+    void startScan(boolean tapped) {
         if (demo || !resumed || scan != null || state(FIND) == OK) return;
-        if (!Permissions.granted(this)) {
+        int sdk = Build.VERSION.SDK_INT;
+        access = PermissionAsk.before(sdk, Permissions.granted(this), permissionBlocked, tapped || !autoAsked, true,
+                sdk >= 31 || Permissions.locationOn(this));
+        if (access == PermissionAsk.ASK) {
+            access = PermissionAsk.OFFER; // shown if the answer is a refusal
+            autoAsked = askedPermission = true;
             Permissions.request(this);
+            return;
+        }
+        if (access != PermissionAsk.GO) {
+            render();
             return;
         }
         BluetoothAdapter a = RingScanner.adapter(this);
@@ -896,12 +958,8 @@ public final class WatchSetupActivity extends Activity {
             return;
         }
         if (RingScanner.startWaitMs() > 0) {
-            h.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    startScan();
-                }
-            }, RingScanner.startWaitMs());
+            h.removeCallbacks(retry);
+            h.postDelayed(retry, RingScanner.startWaitMs());
             return;
         }
         synchronized (found) {
@@ -930,6 +988,39 @@ public final class WatchSetupActivity extends Activity {
         shownCount = -1;
         scanUntil = SystemClock.elapsedRealtime() + app.openring.core.WatchCheck.SCAN_MS; // the same 10 s as the Watch check
         h.post(tick);
+    }
+
+    /** Why the scan cannot start, with its button: Allow, Open app settings or Open Location settings (the Watch check's texts). */
+    void accessRow(LinearLayout card) {
+        int sdk = Build.VERSION.SDK_INT;
+        String text, button;
+        if (access == PermissionAsk.LOCATION) {
+            text = PermissionAsk.LOCATION_OFF;
+            button = PermissionAsk.LOCATION_BUTTON;
+        } else {
+            boolean blocked = access == PermissionAsk.SETTINGS;
+            text = PermissionAsk.findText("the watch", sdk, blocked);
+            button = blocked ? PermissionAsk.SETTINGS_BUTTON : PermissionAsk.ALLOW_BUTTON;
+        }
+        card.addView(Ui.gap(this, 6));
+        card.addView(Ui.text(this, text, 13, Ui.WARN, Ui.REGULAR));
+        final int now = access;
+        addButton(card, button, Ui.OXY, true, new Runnable() {
+            @Override
+            public void run() {
+                if (now == PermissionAsk.SETTINGS) {
+                    Permissions.openSettings(WatchSetupActivity.this);
+                } else if (now == PermissionAsk.LOCATION) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    } catch (RuntimeException e) {
+                        startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+                    }
+                } else {
+                    startScan(true);
+                }
+            }
+        });
     }
 
     void stopScan() {

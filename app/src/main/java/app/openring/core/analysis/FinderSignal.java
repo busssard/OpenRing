@@ -123,8 +123,7 @@ public final class FinderSignal {
             return State.issue("Not listening", "To hear the ring, this app needs " + what + ".", "Allow", Action.ALLOW);
         }
         if (!in.demo && in.sdk < 31 && !ask.locationOn()) {
-            return State.issue("Not listening", "Location is off. Android 11 and older only find Bluetooth devices while Location is on.",
-                    "Open Location settings", Action.LOCATION_SETTINGS);
+            return State.issue("Not listening", PermissionAsk.LOCATION_OFF, PermissionAsk.LOCATION_BUTTON, Action.LOCATION_SETTINGS);
         }
         if (!in.demo && !in.bluetoothOn) {
             return State.issue("Not listening", "Bluetooth is off. Switch it on to listen for the ring.", "Switch on", Action.BLUETOOTH_ON);
