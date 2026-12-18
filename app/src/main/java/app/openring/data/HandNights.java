@@ -39,6 +39,8 @@ public final class HandNights {
     static final String[] TABLES = {"sleep_manual"};
 
     private static final String COLUMNS = "made, start, stop, wakes, gone";
+    /** {@link #COLUMNS} with their types for the restore's reader and writer ({@link TableRows}: R real, T text, I integer). */
+    private static final String[][] ROWS = {{COLUMNS, "RRRTI"}};
 
     /**
      * Schema 14: only adds the table ({@code IF NOT EXISTS}), safe to run twice. Older files (and restored older backups) get it
@@ -330,22 +332,13 @@ public final class HandNights {
 
     // ------------------------------------------------------------------------------------- the restore merge (Db.replaceWith)
 
-    /** Reads every row of {@code d} (removal marks and damaged rows too, so nothing is lost). */
+    /**
+     * Reads every row of {@code d} (removal marks and damaged rows too, so nothing is lost; a row without its key {@code made}
+     * cannot be written back and is left out, as always), with the reader the other logs use ({@link TableRows}).
+     */
     static List<Object[]> read(SQLiteDatabase d) {
         List<Object[]> out = new ArrayList<Object[]>();
-        Cursor c = d.rawQuery("SELECT " + COLUMNS + " FROM sleep_manual", null);
-        try {
-            while (c.moveToNext()) {
-                Object[] row = new Object[5];
-                for (int i = 0; i < 5; i++) {
-                    if (c.isNull(i)) continue;
-                    row[i] = i == 3 ? c.getString(i) : i == 4 ? (Object) c.getLong(i) : (Object) c.getDouble(i);
-                }
-                if (row[0] != null) out.add(row);
-            }
-        } finally {
-            c.close();
-        }
+        for (Object[] row : TableRows.read(d, TABLES, ROWS).tables.get(0)) if (row[0] != null) out.add(row);
         return out;
     }
 
@@ -354,13 +347,8 @@ public final class HandNights {
      * over the backup's, removal marks included; a row only the backup has stays. Twice gives the same.
      */
     static void merge(SQLiteDatabase d, List<Object[]> rows) throws java.io.IOException {
-        d.beginTransaction();
-        try {
-            for (Object[] r : rows) d.execSQL("INSERT OR REPLACE INTO sleep_manual(" + COLUMNS + ") VALUES (?, ?, ?, ?, ?)", r);
-            Db.mergeStep(Db.MERGE_HAND);
-            d.setTransactionSuccessful();
-        } finally {
-            d.endTransaction();
-        }
+        TableRows r = new TableRows();
+        r.tables.add(rows);
+        TableRows.merge(d, r, TABLES, ROWS, Db.MERGE_HAND);
     }
 }

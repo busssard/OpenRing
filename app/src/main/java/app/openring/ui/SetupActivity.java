@@ -257,6 +257,7 @@ public final class SetupActivity extends Activity {
                     // the last life factor change belongs to the file before the restore (issue #292)
                     LifeCard.forget();
                     HandViews.forget();
+                    PeriodCard.forget();
                     return done;
                 } catch (Exception e) {
                     android.util.Log.w("OpenRing", "restore: applying the backup failed", e);

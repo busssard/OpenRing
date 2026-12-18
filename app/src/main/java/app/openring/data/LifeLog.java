@@ -37,7 +37,7 @@ public final class LifeLog {
     /** Both tables: kept when another ring is paired, emptied by Delete all. */
     static final String[] TABLES = {"life_days", "life_tags"};
 
-    /** Each table's columns and their types (T text, I integer, R real), in the order {@link Rows} keeps them. */
+    /** Each table's columns and their types (T text, I integer, R real), in the order {@link TableRows} keeps them. */
     private static final String[][] COLUMNS = {
         {"day, tag, time, minutes, span, made, gone", "TTTIIRI"},
         {"key, name, shown, ord, made, gone", "TTIIRI"},
@@ -553,53 +553,16 @@ public final class LifeLog {
 
     // ------------------------------------------------------------------------------------- the restore merge (Db.replaceWith)
 
-    /** Every row of both tables of one file, as read before a restore's swap. */
-    static final class Rows {
-        final List<List<Object[]>> tables = new ArrayList<List<Object[]>>();
-    }
-
-    /** Reads every row of both tables of {@code d}. */
-    static Rows read(SQLiteDatabase d) {
-        Rows r = new Rows();
-        for (int t = 0; t < TABLES.length; t++) {
-            List<Object[]> rows = new ArrayList<Object[]>();
-            String types = COLUMNS[t][1];
-            Cursor c = d.rawQuery("SELECT " + COLUMNS[t][0] + " FROM " + TABLES[t], null);
-            try {
-                while (c.moveToNext()) {
-                    Object[] row = new Object[types.length()];
-                    for (int i = 0; i < row.length; i++) {
-                        if (c.isNull(i)) continue;
-                        char k = types.charAt(i);
-                        row[i] = k == 'T' ? c.getString(i) : k == 'I' ? (Object) c.getLong(i) : (Object) c.getDouble(i);
-                    }
-                    rows.add(row);
-                }
-            } finally {
-                c.close();
-            }
-            r.tables.add(rows);
-        }
-        return r;
+    /** Reads every row of both tables of {@code d}, per table of {@link #TABLES}. */
+    static TableRows read(SQLiteDatabase d) {
+        return TableRows.read(d, TABLES, COLUMNS);
     }
 
     /**
      * Writes {@code r} into {@code d} in one transaction, each row replacing the one with the same key (the same day and tag,
      * or the same tag), so the rows read from the phone win over the backup's, removal marks included. Twice gives the same.
      */
-    static void merge(SQLiteDatabase d, Rows r) throws java.io.IOException {
-        d.beginTransaction();
-        try {
-            for (int t = 0; t < TABLES.length; t++) {
-                StringBuilder q = new StringBuilder();
-                for (int i = 0; i < COLUMNS[t][1].length(); i++) q.append(i == 0 ? "?" : ", ?");
-                String sql = "INSERT OR REPLACE INTO " + TABLES[t] + "(" + COLUMNS[t][0] + ") VALUES (" + q + ")";
-                for (Object[] row : r.tables.get(t)) d.execSQL(sql, row);
-                if (t == 0) Db.mergeStep(Db.MERGE_LIFE);
-            }
-            d.setTransactionSuccessful();
-        } finally {
-            d.endTransaction();
-        }
+    static void merge(SQLiteDatabase d, TableRows r) throws java.io.IOException {
+        TableRows.merge(d, r, TABLES, COLUMNS, Db.MERGE_LIFE);
     }
 }
