@@ -780,7 +780,32 @@ public final class RingManager {
             log("battery read failed: " + e.getMessage());
         }
 
-        return drainNew(c, false, null);
+        long heldBefore = c.heldBack();
+        try {
+            return drainNew(c, false, null);
+        } finally {
+            noteCounters(c, ringNow, now, heldBefore);
+        }
+    }
+
+    /**
+     * Look first (issues #66, #106 and #134, option 3): after the download, also a failed one, the log gets one line with
+     * the ring's time reply, the saved cursor and how far apart they are, the events held back as impossible and how far
+     * counter and clock moved since the sync before ({@code core/CounterCheck}), and the one kv key
+     * {@link app.openring.core.CounterCheck#KEY} keeps it for the Data check. It only reads the cursor and the epoch;
+     * the events, their dates and the cursor stay as the download left them. A failure here is logged, never thrown.
+     */
+    private void noteCounters(RingClient c, long ringNow, long at, long heldBefore) {
+        try {
+            Db db = ringDb();
+            app.openring.core.CounterCheck.Sync s = app.openring.core.CounterCheck.next(
+                    app.openring.core.CounterCheck.parse(db.kv(app.openring.core.CounterCheck.KEY, null)), ringNow, at,
+                    db.kvLong("epoch", 1), db.kvLong("cursor", 0), c.heldBack() - heldBefore);
+            log(app.openring.core.CounterCheck.logLine(s));
+            db.put(app.openring.core.CounterCheck.KEY, s.encode());
+        } catch (IOException | RuntimeException e) {
+            log("counter check not noted: " + e);
+        }
     }
 
     /**

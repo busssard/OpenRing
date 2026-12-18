@@ -50,6 +50,14 @@ public final class RingClient {
         public void log(String msg) {}
     };
     private volatile boolean cancelled;
+    /**
+     * The events the drains of this client dropped as impossible ({@link HistoryBatch#validate}: more than 180 days past
+     * the batch's start), each once (the ring sends such an event again with every later batch), the reboot probe left out.
+     * Counted only, nothing else changes (issues #66, #106).
+     */
+    private final java.util.Set<String> heldBack = new java.util.HashSet<String>();
+    /** True while {@link #cursorMarkerPresent} probes: its batches are not part of what a sync held back. */
+    private boolean probing;
 
     public RingClient(Link link) {
         this.link = link;
@@ -66,6 +74,24 @@ public final class RingClient {
 
     public void cancel() {
         cancelled = true;
+    }
+
+    /** How many events this client's history downloads held back as impossible so far (the reboot probe not counted). */
+    public long heldBack() {
+        return heldBack.size();
+    }
+
+    /**
+     * Start of the raw text of a download that stopped because the ring reported bytes left but every event of the batch
+     * was held back as too far ahead of the cursor (issue #106; before, "... but the batch was empty"). Same exception,
+     * same stop, only the words differ, so {@link SyncError} can say it plainly.
+     */
+    public static final String ALL_HELD_BACK = "every event of the batch was held back as too far ahead";
+
+    /** The raw text of that stop: the bytes the ring still reports, the cursor and how many events were held back. */
+    public static String allHeldBack(long bytesLeft, long cursor, long held) {
+        return "ring reports " + bytesLeft + " bytes left but " + ALL_HELD_BACK + " (cursor " + cursor + ", "
+                + held + (held == 1 ? " event" : " events") + " held back)";
     }
 
     public static class RingException extends IOException {
@@ -372,6 +398,7 @@ public final class RingClient {
             HistoryBatch batch = HistoryBatch.validate(HistoryBatch.decode(packets), start);
             total += batch.events.size();
             if (batch.rejected > 0) log.log("discarded " + batch.rejected + " events with impossible timestamps");
+            if (!probing) for (RingEvent e : batch.rejectedEvents) heldBack.add(e.tag + ":" + e.ds + ":" + Hex.encode(e.body));
             if (batch.longPauses > 0) log.log(longPauseText(batch.longPauses, batch.longestPauseMs));
             long bytesLeft = batch.bytesLeft;
             boolean progressed = batch.progressed(start);
@@ -382,6 +409,8 @@ public final class RingClient {
             }
             if (!progressed) {
                 if (bytesLeft == 0) break;
+                // every event held back as impossible: the same stop, in words that say why (issue #106)
+                if (batch.rejected > 0) throw new RingException(allHeldBack(bytesLeft, start, batch.rejected));
                 throw new RingException("ring reports " + bytesLeft + " bytes left but the batch was empty (cursor " + start + ")");
             }
             if (tail) {
@@ -407,6 +436,8 @@ public final class RingClient {
     /** Probe whether the event right before {@code cursor} still exists (detects a reboot). */
     public boolean cursorMarkerPresent(long cursor) throws IOException, InterruptedException {
         if (cursor == 0) return true;
+        boolean was = probing;
+        probing = true; // the probe's own batches are not part of what a sync held back
         try {
             DrainResult r = drain(cursor - 1, new BatchSink() {
                 @Override
@@ -418,6 +449,8 @@ public final class RingClient {
         } catch (HistoryBatch.BatchException e) {
             if (e.resultCode == 0xff) return false; // the ring rejected the cursor itself
             throw new RingException(e.getMessage());
+        } finally {
+            probing = was;
         }
     }
 

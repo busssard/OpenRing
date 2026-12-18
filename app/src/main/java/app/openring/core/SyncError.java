@@ -13,7 +13,7 @@ public final class SyncError {
     private SyncError() {}
 
     public enum Kind { BLUETOOTH_OFF, NO_BLUETOOTH, NOT_FOUND, NOT_REACHED, BROKE_OFF, CONNECTION_SETUP, PAIRING, NOT_A_RING,
-        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, SERIAL_MISMATCH, OTHER_RING, REANALYSING, STORAGE, UNKNOWN }
+        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, SERIAL_MISMATCH, OTHER_RING, REANALYSING, STORAGE, COUNTER_AHEAD, UNKNOWN }
 
     /** What the ring was doing: a sync, pairing in Setup, an action in Settings, live heart rate or game motion. */
     public enum Task { SYNC, PAIR, ACTION, LIVE }
@@ -169,11 +169,22 @@ public final class SyncError {
         if (s.contains("no oura ring service") || s.contains("characteristics missing")) return Kind.NOT_A_RING;
         if (s.startsWith("connection failed") || s.contains("did not accept the connection") || s.contains("refused to open a gatt")
                 || s.startsWith("service discovery") || s.contains("scan failed")) return Kind.NOT_REACHED;
+        // every event of a batch held back as too far ahead of the cursor (issue #106): before the broken link check,
+        // whose old text "bytes left but the batch was empty" this one replaces in that case
+        if (s.contains(RingClient.ALL_HELD_BACK)) return Kind.COUNTER_AHEAD;
         if (s.equals("ring disconnected") || s.equals("the ring disconnected") || s.startsWith("write failed") || s.contains("never acknowledged") || s.contains("refused the write")
                 || s.contains("without a summary packet") || (s.startsWith("no ") && s.contains(" response")) || s.startsWith("storage failed")
                 || s.contains("bytes left but the batch was empty") || s.contains("history request failed")) return Kind.BROKE_OFF;
         return Kind.UNKNOWN;
     }
+
+    /**
+     * The sentence after a download that stopped because every event of a batch was further ahead of the saved position
+     * than the app accepts (issue #106): the ring's counter is further along than the app's check allows, which another
+     * sync does not change. Nothing new is stored, as before; Data check shows the counters (issues #66, #134).
+     */
+    public static final String COUNTER_AHEAD_TEXT = "Your ring's clock counter is further along than this app accepts yet, so nothing new could be stored. "
+            + "Syncing again will not help for now. " + DETAILS;
 
     /** The sentence for the screen after a failed sync. */
     public static String plain(String raw) {
@@ -218,6 +229,8 @@ public final class SyncError {
             case KEY_NOT_KEPT: return "This phone could not save the key, so nothing was written to the ring. Free some storage and try again.";
             case KEY_NOT_SAVED: return "The ring took the key, but this phone could not save it. Free some storage and try again.";
             case NOT_SAVED: return "The ring did not save the change. Keep it close to the phone and try again.";
+            case COUNTER_AHEAD: return sync ? COUNTER_AHEAD_TEXT
+                    : "Your ring's clock counter is further along than this app accepts yet, so its newest data could not be read. " + DETAILS;
             case SERIAL_MISMATCH: return serialMismatch(raw);
             case OTHER_RING: return otherRing(raw);
             case STORAGE: return sync ? "This phone's storage is full or could not be written, so the sync could not start. Free some storage or restart the phone, then sync again."

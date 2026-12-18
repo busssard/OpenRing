@@ -849,6 +849,7 @@ public class PipelineTest {
         screenGaps(full.toByteArray());
         sqlForOldPhones();
         oneEventCheck();
+        counterCheck66();
         dbReaders();
         nightSummaryCases();
         backupGaps(full.toByteArray());
@@ -1205,6 +1206,59 @@ public class PipelineTest {
                 && last.detail.equals("Part of a day could not be read: " + line) && r.text.contains("[note] Loading a day: Part of a day could not be read: "), r.text);
         db.put(DataCheck.LOAD_ERROR, null);
         check("#235 data check: cleared, the note goes", !DataCheck.run(c).text.contains("Loading a day"), null);
+    }
+
+    /**
+     * Issues #66, #106 and #134 (option 3, look first): the Data check shows the ring counter note of the last sync, and
+     * writing that note (as RingManager.noteCounters does: read the note, the epoch and the cursor, write one kv key)
+     * changes nothing else stored: every event, its date, the cursor, the epoch and every other kv row stay the same.
+     */
+    static void counterCheck66() throws Exception {
+        long now = T0 + 3600;
+        Context c = freshDb("openring-counter-check");
+        Db db = Db.get(c);
+        List<RingEvent> evs = new ArrayList<RingEvent>();
+        for (int i = 0; i < 5; i++) evs.add(new RingEvent(EventCodec.MOTION_EVENT, DS0 + 600 * i, new byte[] {1, 1, 2, 3}));
+        evs.add(new RingEvent(EventCodec.TIME_SYNC, DS0 + 600 * 5, Arrays.copyOf(app.openring.core.TimeLine.phoneAnchorBody(now), 4)));
+        db.insertBatch(evs, 1, now);
+        db.put("cursor", DS0 + 600 * 5 + 1);
+        Analyzer.run(c, null);
+        String text = DataCheck.run(c).text;
+        check("#66 data check: before any note says so", text.contains("\nRing counter at the last sync (counters only)\n  not noted yet, the next sync notes it\n"), text);
+        String before = stored(db);
+        // two syncs as RingManager.noteCounters notes them: 8 hours apart, the reply 2 minutes past the cursor each time
+        long reply = DS0 + 600 * 5 + 1200;
+        for (int i = 0; i < 2; i++) {
+            app.openring.core.CounterCheck.Sync n = app.openring.core.CounterCheck.next(
+                    app.openring.core.CounterCheck.parse(db.kv(app.openring.core.CounterCheck.KEY, null)), reply + i * 288_000L, now + i * 28_800L,
+                    db.kvLong("epoch", 1), db.kvLong("cursor", 0), i);
+            db.put(app.openring.core.CounterCheck.KEY, n.encode());
+        }
+        text = DataCheck.run(c).text;
+        check("#66 data check: the reply, cursor and gap", text.contains("  Time reply " + (reply + 288_000L) + ", cursor " + (DS0 + 600 * 5 + 1)
+                + ", sync epoch 1: the reply is 482 minutes past the newest event's counter\n"), text);
+        check("#66 data check: held back", text.contains("  1 event held back as impossible in that sync\n"), text);
+        check("#134 data check: counter against clock", text.contains("  Counter moved 480 minutes, clock moved 480 minutes since the last sync (within a minute of each other)\n"), text);
+        String after = stored(db);
+        check("#66 the note changes nothing else stored", after.equals(before), before + " / " + after);
+        check("#66 the note is one kv row", db.count("SELECT COUNT(*) FROM kv WHERE k = '" + app.openring.core.CounterCheck.KEY + "'") == 1, null);
+        // the data check stays free of clock times with the note
+        check("#66 data check: no clock time", !java.util.regex.Pattern.compile("\\d{1,2}:\\d{2}").matcher(text).find(), text);
+    }
+
+    /** Every event row (with its date and segment) and every kv row except the counter note, as one text. */
+    static String stored(Db db) {
+        StringBuilder t = new StringBuilder();
+        android.database.Cursor q = db.getReadableDatabase().rawQuery("SELECT id, epoch, tag, ds, hex(body), seg, unix FROM events ORDER BY id", null);
+        while (q.moveToNext()) {
+            for (int i = 0; i < 7; i++) t.append(q.isNull(i) ? "null" : q.getString(i)).append(' ');
+            t.append('\n');
+        }
+        q.close();
+        q = db.getReadableDatabase().rawQuery("SELECT k, v FROM kv WHERE k <> ? ORDER BY k", new String[] {app.openring.core.CounterCheck.KEY});
+        while (q.moveToNext()) t.append(q.getString(0)).append('=').append(q.getString(1)).append('\n');
+        q.close();
+        return t.toString();
     }
 
     static JSONObject activityPart(JSONObject score, String key) {

@@ -158,6 +158,8 @@ public final class DataCheck {
                 .append(db.kvLong("epoch", 1)).append(", cursor ").append(db.kvLong("cursor", 0)).append('\n');
         // how many times are left out because someone else wore the ring (issue #254): the count only, never when
         t.append("Left out times: ").append(db.excluded().size()).append('\n');
+        // the ring's time reply against the cursor, events held back, counter against clock (issues #66, #106, #134): counters only
+        t.append(app.openring.core.CounterCheck.checkLines(app.openring.core.CounterCheck.parse(db.kv(app.openring.core.CounterCheck.KEY, null)))).append('\n');
         // the watch (issue #251): counts, dates and message types only, never a value
         t.append(watchLine(p)).append(WatchStore.checkLines(db));
         // the phone's own steps (issue #329): counts, dates, gaps and the day totals to hold next to the phone's health app
