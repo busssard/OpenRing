@@ -325,7 +325,13 @@ public final class RingManager {
                 throw new IOException("No ring found. Put it on its charger next to the phone, and close the Oura app if it is installed.");
             }
             setStatus("Connecting to your ring");
-            s.link = GattLink.open(ctx, d, glog, plan.connectMs, allowBond, RingConnect.same(addr, d.getAddress()));
+            try {
+                s.link = GattLink.open(ctx, d, glog, plan.connectMs, allowBond, RingConnect.same(addr, d.getAddress()));
+            } catch (IOException e) {
+                // carries the address, so openLoggedIn can leave this ring out and scan again (issue #232)
+                if (SyncError.NOT_PAIRED_RING.equals(e.getMessage())) throw new NotPaired(d.getAddress(), e);
+                throw e;
+            }
             s.scanned = true;
         }
         heard(s); // for the ring finder (issue #74)
@@ -365,20 +371,75 @@ public final class RingManager {
         /** The steps up to and with the key check; an {@link RingClient.AuthException} is a refused key. */
         abstract void run(Session s) throws IOException, InterruptedException;
 
-        /** Checked before a new scan after a refused key: true ends the task as stopped ({@link SyncStopped}). */
+        /** Checked before a new scan after a refused key: true ends the task with {@link #stopError()}. */
         boolean stopped() {
             return false;
         }
+
+        /** The error of a task stopped between two scans. */
+        IOException stopError() {
+            return new IOException("cancelled");
+        }
     }
 
-    /** Logs in with the saved key only, for Settings, Live, the games and Find my ring. */
-    private static Login key(final byte[] key) {
+    /** Whether a task on the ring was left or stopped meanwhile (Live, Find my ring, the games: their tokens). */
+    private interface Gone {
+        boolean gone();
+    }
+
+    /** Logs in with the saved key only, for Settings, Live, the games and Find my ring; {@code gone} (or null) ends it between scans. */
+    private static Login key(final byte[] key, final Gone gone) {
         return new Login() {
             @Override
             void run(Session s) throws IOException, InterruptedException {
                 s.client.authenticate(key);
             }
+
+            @Override
+            boolean stopped() {
+                return gone != null && gone.gone();
+            }
         };
+    }
+
+    /** Live was left or a newer session took over (issue #187): no new scan for it. */
+    private Gone liveLeft(final int token) {
+        return new Gone() {
+            @Override
+            public boolean gone() {
+                return !live.isCurrent(token);
+            }
+        };
+    }
+
+    /** Find my ring was closed or started again. */
+    private Gone fingerLeft(final int token) {
+        return new Gone() {
+            @Override
+            public boolean gone() {
+                return token != fingerToken.get();
+            }
+        };
+    }
+
+    /** The game stopped its motion or started it again. */
+    private Gone motionLeft(final int token) {
+        return new Gone() {
+            @Override
+            public boolean gone() {
+                return token != motionToken.get();
+            }
+        };
+    }
+
+    /** The scan's ring is not paired with this phone and the background job does not ask (issue #232); {@code address} for the rule. */
+    private static final class NotPaired extends IOException {
+        final String address;
+
+        NotPaired(String address, IOException cause) {
+            super(cause.getMessage(), cause);
+            this.address = address;
+        }
     }
 
     /** A sync stopped while it connected (issue #193): no request is made, the sync ends as "Sync stopped". */
@@ -396,13 +457,20 @@ public final class RingManager {
      * otherwise with the key error as before. Any failure closes the link it opened; the session is returned logged in.
      */
     private Session openLoggedIn(ConnectPlan plan, Set<String> exclude, Login login) throws IOException, InterruptedException {
-        boolean savedRefused = false;
         for (int round = 0; ; round++) {
-            // a stop after a refused key, before the new scan, as the sync's loop checked it (issue #193)
-            if (round > 0 && login.stopped()) throw new SyncStopped();
+            // a stop or a left screen after a refused key, before the new scan, as the sync's loop checked it (issue #193)
+            if (round > 0 && login.stopped()) throw login.stopError();
             // only this round's link counts: a new scan that finds nothing is a round that did not connect, as before
             login.connected = false;
-            Session s = open(false, exclude, plan);
+            Session s;
+            try {
+                s = open(false, exclude, plan);
+            } catch (NotPaired e) {
+                // the background job's scan found a ring never paired with this phone: left out like a refused key (#232)
+                if (!RingConnect.afterUnpaired(e.address, Prefs.of(ctx).address(), exclude)) throw e;
+                log("a ring not paired with this phone answered first; scanning again");
+                continue;
+            }
             login.connected = true;
             boolean in = false;
             try {
@@ -410,14 +478,12 @@ public final class RingManager {
                 in = true;
                 return s;
             } catch (RingClient.AuthException e) {
-                String at = s.link.device().getAddress();
-                savedRefused |= RingConnect.same(Prefs.of(ctx).address(), at);
-                if (RingConnect.scanAgain(s.scanned, e.state, exclude.size())) {
-                    exclude.add(at);
+                // the saved ring's refusal ends at once with the key error (review of #544); another ring is left out
+                String raw = RingConnect.afterRefusal(s.scanned, e.state, s.link.device().getAddress(), Prefs.of(ctx).address(), exclude, SyncError.raw(e));
+                if (raw == null) {
                     log("a different ring answered first; scanning again");
                     continue;
                 }
-                String raw = RingConnect.refused(s.scanned, e.state, savedRefused, SyncError.raw(e));
                 if (raw.equals(SyncError.raw(e))) throw e;
                 log("only other rings answered and refused the key");
                 throw new RingClient.AuthException(e.state, raw);
@@ -847,6 +913,11 @@ public final class RingManager {
         boolean stopped() {
             return cancelRequested;
         }
+
+        @Override
+        IOException stopError() {
+            return new SyncStopped();
+        }
     }
 
     private int syncSession(Session s, SyncLogin in, final Prefs prefs, app.openring.core.CounterCheck.PerSync counters) throws IOException, InterruptedException, HistoryBatch.BatchException {
@@ -1132,7 +1203,7 @@ public final class RingManager {
             @Override
             public String run() throws Exception {
                 byte[] ringKey = savedKey(); // before the scan and connection, so it fails fast (review of #281)
-                Session s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey));
+                Session s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey, null));
                 try {
                     // first, so Settings shows the modes the person chose, not one Live left behind (issue #221)
                     restoreModes(s.client, "settings");
@@ -1160,7 +1231,7 @@ public final class RingManager {
             @Override
             public String run() throws Exception {
                 byte[] ringKey = savedKey(); // before the scan and connection, so it fails fast (review of #281)
-                Session s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey));
+                Session s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey, null));
                 try {
                     restoreModes(s.client, "settings");
                     if (!s.client.setFeatureMode(feature, mode)) throw new IOException("the ring did not accept the change");
@@ -1292,8 +1363,8 @@ public final class RingManager {
                 try {
                     post(token, "Connecting to your ring");
                     byte[] ringKey = savedKey(); // before the scan and connection, so it fails fast (review of #281)
-                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey));
-                    // left while it connected: given back as before, nothing sent (the key check now comes with the connection, #241)
+                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey, liveLeft(token)));
+                    // left while it connected: given back as before, nothing sent but the key check (it now comes with the connection, #241)
                     leftCheck(token, "while connecting");
                     authed = true;
                     // modes an earlier session could not put back go back first, so they are not taken for the
@@ -1643,7 +1714,7 @@ public final class RingManager {
                     if (token != fingerToken.get()) throw new IOException("cancelled");
                     Prefs prefs = Prefs.of(ctx);
                     byte[] ringKey = savedKey(); // before the scan and connection, so it fails fast (review of #281)
-                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey));
+                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey, fingerLeft(token)));
                     authed = true;
                     restoreModes(s.client, "finder"); // what an earlier session could not put back (issue #221)
                     int charging = -1;
@@ -1874,7 +1945,7 @@ public final class RingManager {
                 try {
                     motionState("Connecting to your ring", false);
                     byte[] ringKey = savedKey(); // before the scan and connection, so it fails fast (review of #281)
-                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey));
+                    s = openLoggedIn(ConnectPlan.PERSON, new HashSet<String>(), key(ringKey, motionLeft(token)));
                     long lastStart = 0;
                     int frames = 0, logged = 0;
                     long started = System.currentTimeMillis();

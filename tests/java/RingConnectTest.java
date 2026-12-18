@@ -1,6 +1,7 @@
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -57,23 +58,26 @@ public final class RingConnectTest {
         if (failed > 0) System.exit(1);
     }
 
-    /** #241: the sync's rule, now shared: a scanned ring that refused the key is left out, at most twice. */
+    /** #241: the sync's rule, now shared: a scanned ring that refused the key is left out, at most twice, never the saved ring. */
     static void scanAgain() {
         eq("#241 at most 2 rings left out", RingConnect.MAX_OTHERS, 2);
-        check("#241 scanned, wrong key, none left out yet: scan again", RingConnect.scanAgain(true, Auth.WRONG_KEY, 0));
-        check("#241 scanned, wrong key, one left out: scan again", RingConnect.scanAgain(true, Auth.WRONG_KEY, 1));
-        check("#241 scanned, wrong key, two left out: no third scan", !RingConnect.scanAgain(true, Auth.WRONG_KEY, 2));
-        check("#241 direct connect to the saved address, wrong key: the real key error, no scan", !RingConnect.scanAgain(false, Auth.WRONG_KEY, 0));
-        check("#241 scanned, a factory reset ring: no scan, its own error", !RingConnect.scanAgain(true, Auth.IN_FACTORY_RESET, 0));
-        check("#241 scanned, another auth state: no scan", !RingConnect.scanAgain(true, Auth.NOT_ORIGINAL_DEVICE, 0) && !RingConnect.scanAgain(true, 0x7f, 0));
+        check("#241 scanned other ring, wrong key, none left out yet: scan again", RingConnect.scanAgain(true, Auth.WRONG_KEY, false, 0));
+        check("#241 scanned other ring, wrong key, one left out: scan again", RingConnect.scanAgain(true, Auth.WRONG_KEY, false, 1));
+        check("#241 scanned other ring, wrong key, two left out: no third scan", !RingConnect.scanAgain(true, Auth.WRONG_KEY, false, 2));
+        check("#544 the scan found the saved ring and it refused: no new scan, its key error", !RingConnect.scanAgain(true, Auth.WRONG_KEY, true, 0));
+        check("#241 direct connect to the saved address, wrong key: the real key error, no scan", !RingConnect.scanAgain(false, Auth.WRONG_KEY, true, 0));
+        check("#241 scanned, a factory reset ring: no scan, its own error", !RingConnect.scanAgain(true, Auth.IN_FACTORY_RESET, false, 0));
+        check("#241 scanned, another auth state: no scan", !RingConnect.scanAgain(true, Auth.NOT_ORIGINAL_DEVICE, false, 0) && !RingConnect.scanAgain(true, 0x7f, false, 0));
+        check("#232 leave out: another scanned ring while fewer than 2 are out", RingConnect.leaveOut(true, false, 0) && RingConnect.leaveOut(true, false, 1)
+                && !RingConnect.leaveOut(true, false, 2) && !RingConnect.leaveOut(true, true, 0) && !RingConnect.leaveOut(false, false, 0));
     }
 
     /** #241: after the scans, only other rings refusing reads as "a different ring answered", never as a key to set up again. */
     static void refused() {
         String keyRaw = "authentication failed: " + Auth.describe(Auth.WRONG_KEY);
-        eq("#241 scanned other rings only: a different ring answered", RingConnect.refused(true, Auth.WRONG_KEY, false, keyRaw), SyncError.OTHER_RINGS);
-        eq("#241 the saved ring refused in this connection: the key error as before", RingConnect.refused(true, Auth.WRONG_KEY, true, keyRaw), keyRaw);
-        eq("#241 direct connect: the key error as before", RingConnect.refused(false, Auth.WRONG_KEY, false, keyRaw), keyRaw);
+        eq("#241 a scanned other ring refused: a different ring answered", RingConnect.refused(true, Auth.WRONG_KEY, false, keyRaw), SyncError.OTHER_RINGS);
+        eq("#544 the scanned saved ring refused: the key error as before", RingConnect.refused(true, Auth.WRONG_KEY, true, keyRaw), keyRaw);
+        eq("#241 direct connect: the key error as before", RingConnect.refused(false, Auth.WRONG_KEY, true, keyRaw), keyRaw);
         String reset = "authentication failed: " + Auth.describe(Auth.IN_FACTORY_RESET);
         eq("#241 a factory reset ring keeps its text", RingConnect.refused(true, Auth.IN_FACTORY_RESET, false, reset), reset);
         eq("#241 the key error still says to set the ring up again", SyncError.kind(keyRaw), SyncError.Kind.KEY_REFUSED);
@@ -108,41 +112,60 @@ public final class RingConnectTest {
     }
 
     /**
-     * The key refusals of {@code RingManager.openLoggedIn} replayed with the same core decisions (a copy of its loop, not a
-     * run of it: Bluetooth needs a phone): which rings each scan reaches and the text it ends with.
+     * The decision {@code RingManager.openLoggedIn} calls after each refused key, {@code RingConnect.afterRefusal}, and after a
+     * ring the background scan found unpaired, {@code afterUnpaired}, run on the answers of made up scans with one exclude set
+     * kept between them (as the sync keeps it across its rounds). Only the Bluetooth around it needs a phone.
      */
     static void replay() {
         String key = "authentication failed: " + Auth.describe(Auth.WRONG_KEY);
+        // the realistic case of the review of #544: no other ring near, the saved ring found by the scan refuses
+        Set<String> ex = new LinkedHashSet<String>();
+        eq("#544 the saved ring alone, found by the scan, refuses: its key error at once",
+                RingConnect.afterRefusal(true, Auth.WRONG_KEY, "AA:00", "AA:00", ex, key), key);
+        check("#544 ... and it is not left out (the next scan would find nothing: \"Your ring was not found\")", ex.isEmpty(), ex);
+        eq("#544 the saved ring's address in other case: the same", RingConnect.afterRefusal(true, Auth.WRONG_KEY, "aa:00", "AA:00", new LinkedHashSet<String>(), key), key);
         // each step: the address that answered, whether the scan found it, whether it accepts the key
-        eq("#241 replay: a partner's ring first, then the person's: logged in after one new scan",
+        eq("#241 a partner's ring first, then the person's: logged in after one new scan",
                 replay("own", new Object[][] {{"other1", true, false}, {"own", true, true}}, key), "in own, left out [other1]");
-        eq("#241 replay: two other rings, then the person's: logged in after two new scans",
+        eq("#241 two other rings, then the person's: logged in after two new scans",
                 replay("own", new Object[][] {{"other1", true, false}, {"other2", true, false}, {"own", true, true}}, key), "in own, left out [other1, other2]");
-        eq("#241 replay: three other rings: a different ring answered, no fourth scan",
+        eq("#241 three other rings: a different ring answered, no fourth scan",
                 replay("own", new Object[][] {{"other1", true, false}, {"other2", true, false}, {"other3", true, false}, {"own", true, true}}, key),
                 SyncError.OTHER_RINGS);
-        eq("#241 replay: the person's ring found by the scan refuses, then two others: the key error",
-                replay("own", new Object[][] {{"own", true, false}, {"other1", true, false}, {"other2", true, false}}, key), key);
-        eq("#241 replay: a direct connect refuses: the key error at once",
+        eq("#544 one other ring left out, then the saved ring refuses: the key error",
+                replay("own", new Object[][] {{"other1", true, false}, {"own", true, false}}, key), key);
+        eq("#241 a direct connect refuses: the key error at once",
                 replay("own", new Object[][] {{"own", false, false}, {"other1", true, true}}, key), key);
-        eq("#241 replay: no saved address, another ring refuses three times: a different ring answered",
+        eq("#241 no saved address, another ring refuses three times: a different ring answered",
                 replay(null, new Object[][] {{"a", true, false}, {"b", true, false}, {"c", true, false}}, key), SyncError.OTHER_RINGS);
+        // the sync keeps its exclude set across rounds: two rings left out in round 1, a third refusal in round 2 ends
+        Set<String> rounds = new LinkedHashSet<String>();
+        check("#241 sync round 1: two others left out", RingConnect.afterRefusal(true, Auth.WRONG_KEY, "o1", "own", rounds, key) == null
+                && RingConnect.afterRefusal(true, Auth.WRONG_KEY, "o2", "own", rounds, key) == null, rounds);
+        eq("#241 sync round 2: a third other ring ends with a different ring", RingConnect.afterRefusal(true, Auth.WRONG_KEY, "o3", "own", rounds, key), SyncError.OTHER_RINGS);
+        eq("#544 sync round 2: the saved ring refusing ends with the key error", RingConnect.afterRefusal(true, Auth.WRONG_KEY, "own", "own", rounds, key), key);
+        // #232: an unpaired ring found by the background scan is left out by the same rule
+        Set<String> bg = new LinkedHashSet<String>();
+        check("#232 an unpaired other ring: left out, scan again", RingConnect.afterUnpaired("p1", "own", bg) && bg.contains("p1"));
+        check("#232 a second one: left out too", RingConnect.afterUnpaired("p2", "own", bg));
+        check("#232 a third: no more scans, the sync ends with a different ring", !RingConnect.afterUnpaired("p3", "own", bg) && bg.size() == 2);
+        check("#232 the saved ring is never left out as unpaired", !RingConnect.afterUnpaired("own", "own", new LinkedHashSet<String>()));
+        Set<String> mixed = new LinkedHashSet<String>();
+        RingConnect.afterUnpaired("p1", "own", mixed);
+        check("#232 unpaired and refusing rings share the limit of 2", RingConnect.afterRefusal(true, Auth.WRONG_KEY, "o1", "own", mixed, key) == null
+                && RingConnect.afterRefusal(true, Auth.WRONG_KEY, "o2", "own", mixed, key).equals(SyncError.OTHER_RINGS), mixed);
     }
 
+    /** Scans answered by {@code answers} in turn, through {@code RingConnect.afterRefusal} with one exclude set. */
     static String replay(String saved, Object[][] answers, String keyRaw) {
-        Set<String> exclude = new java.util.LinkedHashSet<String>();
-        boolean savedRefused = false;
+        Set<String> exclude = new LinkedHashSet<String>();
         for (Object[] a : answers) {
             String at = (String) a[0];
             boolean scanned = (Boolean) a[1], accepts = (Boolean) a[2];
             if (exclude.contains(at)) return "scanned a left out ring";
             if (accepts) return "in " + at + ", left out " + exclude;
-            savedRefused |= RingConnect.same(saved, at);
-            if (RingConnect.scanAgain(scanned, Auth.WRONG_KEY, exclude.size())) {
-                exclude.add(at);
-                continue;
-            }
-            return RingConnect.refused(scanned, Auth.WRONG_KEY, savedRefused, keyRaw);
+            String end = RingConnect.afterRefusal(scanned, Auth.WRONG_KEY, at, saved, exclude, keyRaw);
+            if (end != null) return end;
         }
         return "no answer";
     }
@@ -276,10 +299,10 @@ public final class RingConnectTest {
     static void connectSources() throws Exception {
         String root = "app/src/main/java/app/openring/";
         String rm = read(root + "ble/RingManager.java"), gl = read(root + "ble/GattLink.java");
-        int person = rm.split("openLoggedIn\\(ConnectPlan\\.PERSON, new HashSet<String>\\(\\), key\\(ringKey\\)\\)", -1).length - 1;
+        int person = rm.split("openLoggedIn\\(ConnectPlan\\.PERSON, new HashSet<String>\\(\\), key\\(ringKey, ", -1).length - 1;
         eq("#241 Settings read and change, Live, Find my ring and the games use the helper", person, 5);
         check("#241 the sync uses it with its own plan and left out rings", rm.contains("s = openLoggedIn(plan, exclude, login);")
-                && rm.contains("res.events += syncSession(s, login, prefs);"));
+                && rm.contains("res.events += syncSession(s, login, prefs, counters);"));
         eq("#241 the key is checked right after open only by the factory reset (after its serial check, #60)",
                 rm.split("authenticate\\(ringKey\\)", -1).length - 1, 1);
         int reset = rm.indexOf("public void factoryReset("), resetEnd = rm.indexOf("// ---", reset);
@@ -291,11 +314,19 @@ public final class RingConnectTest {
         eq("#241 pairing keeps open(true, null)", rm.split("open\\(true, null\\)", -1).length - 1, 1);
         int h = rm.indexOf("private Session openLoggedIn("), he = rm.indexOf("\n    }\n", h);
         String helper = h > 0 && he > h ? rm.substring(h, he) : "";
-        check("#241 the helper decides with RingConnect and keeps the sync's log line", helper.contains("RingConnect.scanAgain(s.scanned, e.state, exclude.size())")
-                && helper.contains("exclude.add(at);") && helper.contains("log(\"a different ring answered first; scanning again\");")
-                && helper.contains("RingConnect.refused(s.scanned, e.state, savedRefused, SyncError.raw(e))"), helper.length());
+        check("#241 the helper decides with RingConnect.afterRefusal and keeps the sync's log line",
+                helper.contains("String raw = RingConnect.afterRefusal(s.scanned, e.state, s.link.device().getAddress(), Prefs.of(ctx).address(), exclude, SyncError.raw(e));")
+                && helper.contains("if (raw == null) {\n                    log(\"a different ring answered first; scanning again\");\n                    continue;")
+                && !helper.contains("exclude.add("), helper.length());
+        check("#232 the helper leaves an unpaired ring out by RingConnect.afterUnpaired", helper.contains("} catch (NotPaired e) {")
+                && helper.contains("if (!RingConnect.afterUnpaired(e.address, Prefs.of(ctx).address(), exclude)) throw e;")
+                && rm.contains("if (SyncError.NOT_PAIRED_RING.equals(e.getMessage())) throw new NotPaired(d.getAddress(), e);"));
         check("#241 the helper closes every link it does not return", helper.contains("if (!in) close(s);"));
-        check("#193 the helper checks a stop before each new scan", helper.contains("if (round > 0 && login.stopped()) throw new SyncStopped();"));
+        check("#193 the helper checks a stop before each new scan", helper.contains("if (round > 0 && login.stopped()) throw login.stopError();")
+                && rm.contains("IOException stopError() {\n            return new SyncStopped();"));
+        check("#544 Live, Find my ring and the games stop between scans once left", rm.contains("key(ringKey, liveLeft(token))") && rm.contains("key(ringKey, fingerLeft(token))")
+                && rm.contains("key(ringKey, motionLeft(token))") && rm.contains("return !live.isCurrent(token);") && rm.contains("return token != fingerToken.get();")
+                && rm.contains("return token != motionToken.get();"));
         check("#195 a round counts as connected only for its own link", helper.indexOf("login.connected = false;") >= 0
                 && helper.indexOf("login.connected = false;") < helper.indexOf("open(false, exclude, plan)")
                 && helper.indexOf("open(false, exclude, plan)") < helper.indexOf("login.connected = true;"));

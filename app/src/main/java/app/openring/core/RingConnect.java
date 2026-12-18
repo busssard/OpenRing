@@ -1,6 +1,7 @@
 package app.openring.core;
 
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The decisions of connecting and logging in to the person's ring, shared by every ring task (issues #241 and #232): when a
@@ -28,21 +29,55 @@ public final class RingConnect {
     }
 
     /**
-     * Whether a link whose key check failed with {@code authState} is closed, left out and the scan runs again: only a ring
-     * the scan found ({@code scanned}) that refused the key ({@link Auth#WRONG_KEY}), while fewer than {@link #MAX_OTHERS}
-     * are left out ({@code leftOut}). A direct connect to the saved address is the person's ring, its refusal is real.
+     * Whether a ring the scan found is left out and the scan runs again: only another ring than the saved one ({@code saved}
+     * false), while fewer than {@link #MAX_OTHERS} are left out ({@code leftOut}). A direct connect ({@code scanned} false)
+     * reaches the saved address; the saved ring itself is never left out (review of #544: with no other ring near, leaving it
+     * out ended with "Your ring was not found" instead of its key error).
      */
-    public static boolean scanAgain(boolean scanned, int authState, int leftOut) {
-        return scanned && authState == Auth.WRONG_KEY && leftOut < MAX_OTHERS;
+    public static boolean leaveOut(boolean scanned, boolean saved, int leftOut) {
+        return scanned && !saved && leftOut < MAX_OTHERS;
     }
 
     /**
-     * The raw text a key refusal ends with once no new scan runs: {@link SyncError#OTHER_RINGS} when a scanned ring refused
-     * the key and no ring with the saved address refused it in this connection ({@code savedRefused}); otherwise
-     * {@code raw}, the key error as before (it says to set the ring up again).
+     * Whether a link whose key check failed with {@code authState} is closed, left out and the scan runs again: a ring the
+     * scan found that is not the saved one and refused the key ({@link Auth#WRONG_KEY}), by {@link #leaveOut}.
      */
-    public static String refused(boolean scanned, int authState, boolean savedRefused, String raw) {
-        return scanned && authState == Auth.WRONG_KEY && !savedRefused ? SyncError.OTHER_RINGS : raw;
+    public static boolean scanAgain(boolean scanned, int authState, boolean saved, int leftOut) {
+        return authState == Auth.WRONG_KEY && leaveOut(scanned, saved, leftOut);
+    }
+
+    /**
+     * The raw text a key refusal ends with once no new scan runs: {@link SyncError#OTHER_RINGS} when a scanned ring that is
+     * not the saved one refused the key (the saved ring is never left out, so it never refused before in this task);
+     * otherwise {@code raw}, the key error as before (it says to set the ring up again).
+     */
+    public static String refused(boolean scanned, int authState, boolean saved, String raw) {
+        return scanned && authState == Auth.WRONG_KEY && !saved ? SyncError.OTHER_RINGS : raw;
+    }
+
+    /**
+     * The one decision after the ring at {@code address} refused the key with {@code authState} ({@code raw} its text), as
+     * {@code RingManager.openLoggedIn} applies it: null when the ring is added to {@code exclude} and the scan runs again,
+     * otherwise the raw text the task ends with. {@code savedAddress} is the saved ring's, or null.
+     */
+    public static String afterRefusal(boolean scanned, int authState, String address, String savedAddress, Set<String> exclude, String raw) {
+        boolean saved = same(savedAddress, address);
+        if (scanAgain(scanned, authState, saved, exclude.size())) {
+            exclude.add(address);
+            return null;
+        }
+        return refused(scanned, authState, saved, raw);
+    }
+
+    /**
+     * The background job's scan found a ring at {@code address} this phone was never paired with (issue #232): true when it
+     * is added to {@code exclude} and the scan runs again, by the same rule as a refused key ({@link #leaveOut}); false
+     * ends the sync with {@link SyncError#NOT_PAIRED_RING}.
+     */
+    public static boolean afterUnpaired(String address, String savedAddress, Set<String> exclude) {
+        if (!leaveOut(true, same(savedAddress, address), exclude.size())) return false;
+        exclude.add(address);
+        return true;
     }
 
     /** What a connection does about bonding before it connects (issue #232). */
