@@ -20,8 +20,8 @@ public final class CounterCheck {
     /** The ring's counter counts tenths of a second. */
     public static final long DS_PER_SECOND = 10, DS_PER_MINUTE = 600;
 
-    /** Format of {@link #KEY}'s value; another start word is read as nothing noted. */
-    static final String VERSION = "v1";
+    /** Format of {@link #KEY}'s value: v2 adds the lowest held back counter; v1 (without it) is still read, another start word is read as nothing noted. */
+    static final String VERSION = "v2", VERSION_1 = "v1";
 
     /** What one sync noted, and the reply and time of the sync before it (when there was one). */
     public static final class Sync {
@@ -31,18 +31,19 @@ public final class CounterCheck {
         public final long at;
         /** The sync epoch and the saved cursor after the download (also after a failed one). */
         public final long epoch, cursor;
-        /** Events the download held back as impossible. */
-        public final long held;
+        /** Events the download held back as impossible, and the lowest counter among them (-1 for none). */
+        public final long held, lowestHeld;
         /** The sync before: whether there was one, its reply (-1 for none), its time and epoch. */
         public final boolean hasPrev;
         public final long prevReply, prevAt, prevEpoch;
 
-        public Sync(long reply, long at, long epoch, long cursor, long held, boolean hasPrev, long prevReply, long prevAt, long prevEpoch) {
+        public Sync(long reply, long at, long epoch, long cursor, long held, long lowestHeld, boolean hasPrev, long prevReply, long prevAt, long prevEpoch) {
             this.reply = reply;
             this.at = at;
             this.epoch = epoch;
             this.cursor = cursor;
             this.held = held;
+            this.lowestHeld = lowestHeld;
             this.hasPrev = hasPrev;
             this.prevReply = prevReply;
             this.prevAt = prevAt;
@@ -52,7 +53,7 @@ public final class CounterCheck {
         /** The value stored under {@link #KEY}: numbers only. */
         public String encode() {
             return VERSION + " " + reply + " " + at + " " + epoch + " " + cursor + " " + held + " "
-                    + (hasPrev ? 1 : 0) + " " + prevReply + " " + prevAt + " " + prevEpoch;
+                    + (hasPrev ? 1 : 0) + " " + prevReply + " " + prevAt + " " + prevEpoch + " " + lowestHeld;
         }
     }
 
@@ -60,12 +61,14 @@ public final class CounterCheck {
     public static Sync parse(String stored) {
         if (stored == null) return null;
         String[] f = stored.trim().split(" +");
-        if (f.length != 10 || !VERSION.equals(f[0])) return null;
+        boolean v1 = f.length == 10 && VERSION_1.equals(f[0]);
+        if (!v1 && !(f.length == 11 && VERSION.equals(f[0]))) return null;
         try {
-            long[] n = new long[9];
-            for (int i = 0; i < 9; i++) n[i] = Long.parseLong(f[i + 1]);
+            long[] n = new long[10];
+            n[9] = -1;
+            for (int i = 0; i < f.length - 1; i++) n[i] = Long.parseLong(f[i + 1]);
             if (n[5] != 0 && n[5] != 1) return null;
-            return new Sync(n[0], n[1], n[2], n[3], n[4], n[5] == 1, n[6], n[7], n[8]);
+            return new Sync(n[0], n[1], n[2], n[3], n[4], n[9], n[5] == 1, n[6], n[7], n[8]);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -73,8 +76,32 @@ public final class CounterCheck {
 
     /** This sync's note, with the reply and time of {@code before} (the last stored note, may be null) to compare with. */
     public static Sync next(Sync before, long reply, long at, long epoch, long cursor, long held) {
-        if (before == null) return new Sync(reply, at, epoch, cursor, held, false, -1, 0, 0);
-        return new Sync(reply, at, epoch, cursor, held, true, before.reply, before.at, before.epoch);
+        return next(before, reply, at, epoch, cursor, held, -1);
+    }
+
+    /** As {@link #next(Sync, long, long, long, long, long)}, with the lowest held back counter (-1 for none). */
+    public static Sync next(Sync before, long reply, long at, long epoch, long cursor, long held, long lowestHeld) {
+        if (before == null) return new Sync(reply, at, epoch, cursor, held, lowestHeld, false, -1, 0, 0);
+        return new Sync(reply, at, epoch, cursor, held, lowestHeld, true, before.reply, before.at, before.epoch);
+    }
+
+    /**
+     * The notes of one sync (review of #540): a sync makes up to several connect and download attempts, and each notes
+     * its counters. Every attempt is compared with the note stored before the sync started, read once, never with an
+     * earlier attempt of the same sync seconds before ("less than 1 minute" would hide the real comparison).
+     */
+    public static final class PerSync {
+        private final Sync before;
+
+        /** {@code stored}: the value of {@link #KEY} when the sync started (may be null). */
+        public PerSync(String stored) {
+            this.before = parse(stored);
+        }
+
+        /** The note of one attempt, compared with the sync before. */
+        public Sync note(long reply, long at, long epoch, long cursor, long held, long lowestHeld) {
+            return next(before, reply, at, epoch, cursor, held, lowestHeld);
+        }
     }
 
     /** A span of the counter or the clock in whole minutes: "less than 1 minute", "1 minute", "1,442 minutes (1.0 days)". */
@@ -119,6 +146,19 @@ public final class CounterCheck {
         return t.toString();
     }
 
+    /**
+     * The reply against the lowest counter of an event held back (issue #106: with cursor 0 there is no stored event to
+     * compare with, but the held back ones show whether the reply is their counter), or null when none was held back.
+     */
+    public static String heldGap(long reply, long lowestHeld) {
+        if (lowestHeld < 0) return null;
+        String t = "the lowest held back event's counter is " + lowestHeld;
+        if (reply < 0) return t;
+        long d = reply - lowestHeld;
+        if (d == 0) return t + ", the reply equals it";
+        return t + ", the reply is " + minutes(d / DS_PER_SECOND) + (d > 0 ? " past" : " below") + " it";
+    }
+
     /** "12 events held back as impossible" (more than 180 days past where the download stood). */
     public static String held(long n) {
         return Texts.count(n, "event", "events") + " held back as impossible";
@@ -126,8 +166,9 @@ public final class CounterCheck {
 
     /** The log's line after each sync (also a failed one). */
     public static String logLine(Sync s) {
+        String hg = heldGap(s.reply, s.lowestHeld);
         return "counter check: time reply " + s.reply + ", cursor " + s.cursor + ", epoch " + s.epoch + "; " + gap(s.reply, s.cursor)
-                + "; " + held(s.held) + "; " + moved(s);
+                + "; " + held(s.held) + (hg == null ? "" : " (" + hg + ")") + "; " + moved(s);
     }
 
     /**
@@ -141,6 +182,8 @@ public final class CounterCheck {
         t.append("  Time reply ").append(s.reply).append(", cursor ").append(s.cursor).append(", sync epoch ").append(s.epoch)
                 .append(": ").append(gap(s.reply, s.cursor)).append('\n');
         t.append("  ").append(cap(held(s.held))).append(" in that sync\n");
+        String hg = heldGap(s.reply, s.lowestHeld);
+        if (hg != null) t.append("  ").append(cap(hg)).append('\n');
         t.append("  ").append(cap(moved(s))).append('\n');
         t.append("  (The ring answers the time sync with a number. If it is the same counter as the events, counted in tenths of a"
                 + " second, it is a little past the newest event and moves as fast as the clock.)\n");

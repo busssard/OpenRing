@@ -1,2 +1,2 @@
 * Data check and the log now show the ring's time reply next to the saved sync position after each sync, how far apart they are, how many events were held back as impossible, and how far the ring's counter and the phone's clock moved since the sync before. Counters only, no health values. This helps find out why a ring's history sometimes stops arriving.
-* When a sync stops because the ring's counter is further along than the app accepts, it now says so in plain words instead of reporting a broken connection.
+* When a sync stops because the ring's internal clock is further along than the app can handle, it now says so in plain words instead of reporting a broken connection, and it stops at once instead of trying again.

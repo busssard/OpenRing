@@ -49,12 +49,13 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
   without the link.
 * Connect and log in (issues #241 and #232, `core/RingConnect`): the sync, Settings' read and change, Live, Find my ring and
   the games go through `RingManager.openLoggedIn` (factory reset keeps its serial check before the key, #60; pairing its
-  own steps). A ring the scan found that refuses the key is left out and the scan runs again, at most twice; after that,
-  when only other rings refused, the task ends with "A different Oura ring answered, not yours" instead of "Set it up
-  again". `GattLink.open` takes `allowBond`: false only for the background job's plan, which then never asks Android to
-  pair; with no bond it fails at once, before connecting ("Pairing with the ring was lost", `SyncError.Kind.BOND_LOST`, not
-  retried; another ring the scan found: "a different ring answered"). The Bluetooth log names no address, device name or
-  serial (issue #534, `RingConnectTest` reads every log call of `ble/`, `sync/` and `data/`).
+  own steps). A ring the scan found that refuses the key is left out and the scan runs again, at most twice, unless it is
+  the saved ring itself (then the key error at once); after that, when only other rings refused, the task ends with "A
+  different Oura ring answered, not yours" instead of "Set it up again". `GattLink.open` takes `allowBond`: false only for
+  the background job's plan, which then never asks Android to pair; with no bond it fails at once, before connecting
+  ("Pairing with the ring was lost", `SyncError.Kind.BOND_LOST`, not retried; another ring the scan found and never paired
+  is left out like a ring that refused the key). The Bluetooth log names no address, device name or serial (issue #534,
+  `RingConnectTest` reads every log call of `ble/`, `sync/` and `data/`).
 * Framing: `tag | length | payload`, little endian. Extended operations sit under tag `0x2f`.
 * Authentication: the app asks for a nonce (`2f 01 2b`), the ring replies with 15 bytes, and the app
   answers with the nonce padded to 16 bytes and encrypted with the 16 byte key (AES/ECB, `2f 11 2d`). Pairing a reset ring writes a new key (`24 10 <key>`).
@@ -106,10 +107,13 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
 * Look first at the counter (issues #66, #106 and #134, option 3): after each sync's download, also a failed one,
   `RingManager.noteCounters` logs one line `counter check: ...` and writes the kv key `counter_check` (`core/CounterCheck`): the
   ring's time reply, the saved cursor and epoch, how far reply and newest event are apart, the events `HistoryBatch.validate`
-  held back as impossible in that sync (each once, `RingClient.heldBack`, the reboot probe left out) and how far counter and
-  clock moved since the sync before. The Data check shows it. Nothing decides on it yet: whether the reply is the events'
-  counter is unchecked on Ring 4 fw 2.6.7. A batch whose every event was held back with bytes left stops the download as
-  before, with words that say so (`RingClient.allHeldBack`), and `SyncError` gives it a plain sentence (#106).
+  held back as impossible in that sync (each once, `RingClient.heldBack`, the reboot probe left out) with the lowest counter
+  among them next to the reply (`RingClient.lowestHeldBack`, the only comparison at cursor 0, #106) and how far counter and
+  clock moved since the sync before. Every attempt of a sync compares with the note read once when the sync started
+  (`CounterCheck.PerSync`), never with an earlier attempt of the same sync. The Data check shows it. Nothing decides on it
+  yet: whether the reply is the events' counter is unchecked on Ring 4 fw 2.6.7. A batch with bytes left of which no event
+  could be kept, some held back, stops the download as before, with words that say so (`RingClient.allHeldBack`); `SyncError`
+  gives it a plain sentence and ends the sync without the other attempts, which would fail the same way (#106).
 * Time: the counter becomes a date through time records: the ring's `time_sync` (`0x42`) and
   `rtc_beacon` (`0x85`) events plus a phone anchor written at the end of each drain. `Db.rebuildTime`
   dates the events after each sync, which also repairs interrupted syncs. It works the result out in Java

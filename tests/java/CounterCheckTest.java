@@ -117,27 +117,58 @@ public class CounterCheckTest {
     static void stored() {
         long t0 = 1_780_000_000L;
         CounterCheck.Sync first = CounterCheck.next(null, 864_000, t0, 1, 863_000, 0);
-        eq("first note", first.encode(), "v1 864000 1780000000 1 863000 0 0 -1 0 0");
+        eq("first note", first.encode(), "v2 864000 1780000000 1 863000 0 0 -1 0 0 -1");
         CounterCheck.Sync back = CounterCheck.parse(first.encode());
         eq("first note read back", back == null ? null : back.encode(), first.encode());
         CounterCheck.Sync second = CounterCheck.next(back, 1_152_000, t0 + 28_800, 2, 6, 3);
-        eq("second note keeps the first's reply, time and epoch", second.encode(), "v1 1152000 1780028800 2 6 3 1 864000 1780000000 1");
+        eq("second note keeps the first's reply, time and epoch", second.encode(), "v2 1152000 1780028800 2 6 3 1 864000 1780000000 1 -1");
         CounterCheck.Sync again = CounterCheck.parse(second.encode());
         eq("second note read back", again == null ? null : again.encode(), second.encode());
-        eq("the third compares with the second only", CounterCheck.next(again, 7, t0 + 30_000, 2, 6, 0).encode(), "v1 7 1780030000 2 6 0 1 1152000 1780028800 2");
-        eq("no reply kept as -1", CounterCheck.next(null, -1, t0, 1, 0, 0).encode(), "v1 -1 1780000000 1 0 0 0 -1 0 0");
+        eq("the third compares with the second only", CounterCheck.next(again, 7, t0 + 30_000, 2, 6, 0).encode(), "v2 7 1780030000 2 6 0 1 1152000 1780028800 2 -1");
+        eq("no reply kept as -1", CounterCheck.next(null, -1, t0, 1, 0, 0).encode(), "v2 -1 1780000000 1 0 0 0 -1 0 0 -1");
+        eq("lowest held back kept", CounterCheck.next(null, 5, t0, 1, 0, 3, 1_728_000_000L).encode(), "v2 5 1780000000 1 0 3 0 -1 0 0 1728000000");
         CounterCheck.Sync huge = CounterCheck.next(null, 0xffffffffL, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
         eq("huge values read back", CounterCheck.parse(huge.encode()).encode(), huge.encode());
         // anything else reads as nothing noted, never as wrong numbers
         eq("nothing", CounterCheck.parse(null), null);
         eq("empty", CounterCheck.parse(""), null);
-        eq("another format", CounterCheck.parse("v2 864000 1780000000 1 863000 0 0 -1 0 0"), null);
+        // a note of the first form (v1, before the lowest held back counter) still reads, with none held back noted
+        CounterCheck.Sync old = CounterCheck.parse("v1 864000 1780000000 1 863000 0 0 -1 0 0");
+        eq("v1 note reads", old == null ? null : old.encode(), "v2 864000 1780000000 1 863000 0 0 -1 0 0 -1");
+        eq("another format", CounterCheck.parse("v3 864000 1780000000 1 863000 0 0 -1 0 0 -1"), null);
+        eq("v2 with v1's length", CounterCheck.parse("v2 864000 1780000000 1 863000 0 0 -1 0 0"), null);
+        eq("v1 with v2's length", CounterCheck.parse("v1 864000 1780000000 1 863000 0 0 -1 0 0 -1"), null);
         eq("too few numbers", CounterCheck.parse("v1 864000 1780000000 1 863000 0 0 -1 0"), null);
         eq("too many numbers", CounterCheck.parse("v1 864000 1780000000 1 863000 0 0 -1 0 0 9"), null);
         eq("not a number", CounterCheck.parse("v1 864000 x 1 863000 0 0 -1 0 0"), null);
         eq("a flag other than 0 or 1", CounterCheck.parse("v1 864000 1780000000 1 863000 0 2 -1 0 0"), null);
         eq("too large", CounterCheck.parse("v1 99999999999999999999 1780000000 1 863000 0 0 -1 0 0"), null);
+        perSync();
         check("spaces around are fine", CounterCheck.parse("  " + first.encode() + " ") != null);
+    }
+
+    /**
+     * Review of #540: a sync whose first attempt failed (the #106 stop) and whose second attempt runs seconds later compares
+     * both with the sync before, never the second with the first.
+     */
+    static void perSync() {
+        long t0 = 1_780_000_000L;
+        String stored = CounterCheck.next(null, 10 * DAY, t0, 1, 10 * DAY - MIN, 0).encode();
+        CounterCheck.PerSync sync = new CounterCheck.PerSync(stored);
+        CounterCheck.Sync first = sync.note(10 * DAY + 480 * MIN, t0 + 480 * 60, 1, 10 * DAY - MIN, 3, 200 * DAY);
+        stored = first.encode(); // what the first attempt writes
+        CounterCheck.Sync second = sync.note(10 * DAY + 480 * MIN + 50, t0 + 480 * 60 + 5, 1, 10 * DAY - MIN, 3, 200 * DAY);
+        eq("attempt 1 compares with the sync before", CounterCheck.moved(first),
+                "counter moved 480 minutes, clock moved 480 minutes since the last sync (within a minute of each other)");
+        eq("attempt 2, 5 seconds later, still with the sync before", CounterCheck.moved(second),
+                "counter moved 480 minutes, clock moved 480 minutes since the last sync (within a minute of each other)");
+        eq("attempt 2 keeps the sync before's reply and time", second.prevReply + " " + second.prevAt, (10 * DAY) + " " + t0);
+        // what it was before the fix: the stored note of attempt 1 as the comparison
+        eq("reading the stored note again would compare with attempt 1", CounterCheck.moved(CounterCheck.next(CounterCheck.parse(stored),
+                10 * DAY + 480 * MIN + 50, t0 + 480 * 60 + 5, 1, 10 * DAY - MIN, 3)),
+                "counter moved less than 1 minute, clock moved less than 1 minute since the last sync (within a minute of each other)");
+        eq("no note before the sync", CounterCheck.moved(new CounterCheck.PerSync(null).note(5, t0, 1, 0, 0, -1)), "no earlier sync noted yet, the next sync compares");
+        eq("a damaged note before the sync", CounterCheck.moved(new CounterCheck.PerSync("v2 x").note(5, t0, 1, 0, 0, -1)), "no earlier sync noted yet, the next sync compares");
     }
 
     static void texts() {
@@ -154,10 +185,26 @@ public class CounterCheckTest {
                 + "  Counter moved 481 minutes, clock moved 480 minutes since the last sync (1 minute apart)\n"
                 + "  (The ring answers the time sync with a number. If it is the same counter as the events, counted in tenths of a second,"
                 + " it is a little past the newest event and moves as fast as the clock.)\n");
+        // issue #106: cursor 0, the reply next to the lowest held back event's counter
+        eq("held gap: none held back", CounterCheck.heldGap(5000, -1), null);
+        eq("held gap: no reply", CounterCheck.heldGap(-1, 200 * DAY), "the lowest held back event's counter is 172800000");
+        eq("held gap: reply past it", CounterCheck.heldGap(200 * DAY + 90 * MIN, 200 * DAY), "the lowest held back event's counter is 172800000, the reply is 90 minutes past it");
+        eq("held gap: reply below it", CounterCheck.heldGap(2 * DAY, 200 * DAY), "the lowest held back event's counter is 172800000, the reply is 285,120 minutes (198.0 days) below it");
+        eq("held gap: equal", CounterCheck.heldGap(7, 7), "the lowest held back event's counter is 7, the reply equals it");
+        CounterCheck.Sync f106 = CounterCheck.next(null, 200 * DAY + 90 * MIN, t0, 1, 0, 3, 200 * DAY);
+        eq("#106 log line", CounterCheck.logLine(f106), "counter check: time reply 172854000, cursor 0, epoch 1; no event of this boot epoch stored yet (cursor 0), nothing to compare; "
+                + "3 events held back as impossible (the lowest held back event's counter is 172800000, the reply is 90 minutes past it); no earlier sync noted yet, the next sync compares");
+        eq("#106 data check lines", CounterCheck.checkLines(f106), "\nRing counter at the last sync (counters only)\n"
+                + "  Time reply 172854000, cursor 0, sync epoch 1: no event of this boot epoch stored yet (cursor 0), nothing to compare\n"
+                + "  3 events held back as impossible in that sync\n"
+                + "  The lowest held back event's counter is 172800000, the reply is 90 minutes past it\n"
+                + "  No earlier sync noted yet, the next sync compares\n"
+                + "  (The ring answers the time sync with a number. If it is the same counter as the events, counted in tenths of a second,"
+                + " it is a little past the newest event and moves as fast as the clock.)\n");
         eq("data check before any sync noted", CounterCheck.checkLines(null), "\nRing counter at the last sync (counters only)\n  not noted yet, the next sync notes it\n");
         // plain texts: no dashes as punctuation, no clock times (the data check stays safe to share)
         String[] all = {CounterCheck.logLine(s), CounterCheck.checkLines(s), CounterCheck.checkLines(null), CounterCheck.moved(pair(10 * DAY, t0, 60 * MIN, t0 + 3 * 86400, 1, 2)),
-            SyncError.COUNTER_AHEAD_TEXT, SyncError.plain(RingClient.allHeldBack(1000, 0, 3), SyncError.Task.LIVE)};
+            SyncError.COUNTER_AHEAD_TEXT, SyncError.plain(RingClient.allHeldBack(1000, 0, 3, 0), SyncError.Task.LIVE), CounterCheck.checkLines(f106)};
         for (String t : all) {
             check("no dash as punctuation: " + t, !t.contains(" - ") && !t.contains(" -- ") && !t.contains("\u2013") && !t.contains("\u2014"));
             check("no clock time: " + t, !java.util.regex.Pattern.compile("\\d{1,2}:\\d{2}").matcher(t).find());
@@ -165,17 +212,22 @@ public class CounterCheckTest {
     }
 
     static void syncError() {
-        String raw = RingClient.allHeldBack(1000, 0, 3);
-        eq("#106 raw text", raw, "ring reports 1000 bytes left but every event of the batch was held back as too far ahead (cursor 0, 3 events held back)");
-        eq("#106 raw text, one event", RingClient.allHeldBack(16, 12, 1), "ring reports 16 bytes left but every event of the batch was held back as too far ahead (cursor 12, 1 event held back)");
+        String raw = RingClient.allHeldBack(1000, 0, 3, 0);
+        eq("#106 raw text", raw, "ring reports 1000 bytes left but no event of the batch could be kept: 3 events held back as too far ahead (cursor 0)");
+        eq("#106 raw text, one event", RingClient.allHeldBack(16, 12, 1, 0), "ring reports 16 bytes left but no event of the batch could be kept: 1 event held back as too far ahead (cursor 12)");
+        // review of #540: a batch with older events too names them, so the text is exact
+        String mixed = RingClient.allHeldBack(16, 12, 1, 2);
+        eq("#106 raw text with older events", mixed, "ring reports 16 bytes left but no event of the batch could be kept: 1 event held back as too far ahead, 2 older than the cursor (cursor 12)");
+        eq("#106 kind with older events", SyncError.kind(mixed), SyncError.Kind.COUNTER_AHEAD);
         eq("#106 kind", SyncError.kind(raw), SyncError.Kind.COUNTER_AHEAD);
-        eq("#106 plain sentence for a sync", SyncError.plain(raw), "Your ring's clock counter is further along than this app accepts yet, so nothing new could be stored. "
-                + "Syncing again will not help for now. Details are in Settings, Help and diagnostics, Data check and log.");
+        eq("#106 plain sentence for a sync", SyncError.plain(raw), "Your ring's newest data could not be stored, because the ring's internal clock is further along "
+                + "than this app can handle yet. Syncing again will not help until an app update fixes this. Details are in Settings, Help and diagnostics, Data check and log.");
         eq("#106 notification", SyncError.failureNotice(false, raw), SyncError.COUNTER_AHEAD_TEXT);
-        eq("#106 live and the finder", SyncError.plain(raw, SyncError.Task.LIVE), "Your ring's clock counter is further along than this app accepts yet, "
-                + "so its newest data could not be read. Details are in Settings, Help and diagnostics, Data check and log.");
-        // the attempts go on as for the old text (a broken link): only the words changed, not the sync's steps
-        eq("#106 still tried again as before", SyncError.retryable(raw, true), SyncError.retryable("ring reports 16 bytes left but the batch was empty (cursor 12)", true));
+        eq("#106 live and the finder", SyncError.plain(raw, SyncError.Task.LIVE), "Your ring's newest data could not be read, because the ring's internal clock is "
+                + "further along than this app can handle yet. Details are in Settings, Help and diagnostics, Data check and log.");
+        // review of #540: another attempt fails the same way, so the sync ends at once (the old text, a broken link, is retried)
+        eq("#106 not tried again within the sync", SyncError.retryable(raw, true), false);
+        eq("the old text is still tried again", SyncError.retryable("ring reports 16 bytes left but the batch was empty (cursor 12)", true), true);
         eq("the old text stays a broken link", SyncError.kind("ring reports 16 bytes left but the batch was empty (cursor 12)"), SyncError.Kind.BROKE_OFF);
         eq("Bluetooth off still wins", SyncError.attemptError(raw, false), SyncError.BLUETOOTH_OFF_TEXT);
     }
@@ -187,7 +239,10 @@ public class CounterCheckTest {
     static void source() throws IOException {
         String rm = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ble/RingManager.java")), "UTF-8");
         check("source: the sync's download, then the note in finally", rm.contains("        long heldBefore = c.heldBack();\n        try {\n"
-                + "            return drainNew(c, false, null);\n        } finally {\n            noteCounters(c, ringNow, now, heldBefore);\n        }\n"));
+                + "            return drainNew(c, false, null);\n        } finally {\n            noteCounters(c, ringNow, now, heldBefore, counters);\n        }\n"));
+        check("source: the note before the sync is read once, before the attempts", rm.indexOf("app.openring.core.CounterCheck.PerSync counters = counterNotes();") >= 0
+                && rm.indexOf("app.openring.core.CounterCheck.PerSync counters = counterNotes();") < rm.indexOf("for (int attempt = 1; attempt <= plan.maxRounds(); attempt++) {")
+                && rm.contains("res.events += syncSession(s, key, prefs, counters);"));
         int a = rm.indexOf("private void noteCounters("), b = a < 0 ? -1 : rm.indexOf("\n    }\n", a);
         String note = a < 0 || b < 0 ? "" : rm.substring(a, b);
         int puts = 0;
@@ -321,9 +376,16 @@ public class CounterCheckTest {
         eq("drain d: #106 nothing stored, same batch seen, as on dev", got.substring(0, got.indexOf(" error ")),
                 "events [] cursor 0 batches [0/0/30]");
         eq("drain d: #106 the stop says why", got.substring(got.indexOf(" error ") + 7),
-                "RingException: ring reports 30 bytes left but every event of the batch was held back as too far ahead (cursor 0, 3 events held back)");
+                "RingException: ring reports 30 bytes left but no event of the batch could be kept: 3 events held back as too far ahead (cursor 0)");
         // on dev the same stop read: RingException: ring reports 30 bytes left but the batch was empty (cursor 0)
         eq("drain d: three held back", held[0], 3L);
+        RingClient dc = new RingClient(d).quiet(5);
+        try {
+            dc.drain(0, new Sink(0));
+        } catch (IOException ignored) {
+            // the #106 stop, as above
+        }
+        eq("drain d: the lowest held back counter, for the Data check next to the reply", dc.lowestHeldBack(), 200 * DAY);
         eq("drain d: the screen's sentence", SyncError.plain(got.substring(got.indexOf(": ") + 2)), SyncError.COUNTER_AHEAD_TEXT);
 
         // e) #106 with nothing left after the batch: ends quietly with nothing stored and cursor 0, as before
@@ -342,21 +404,22 @@ public class CounterCheckTest {
         eq("drain f: nothing held back", held[0], 0L);
         eq("drain f: a batch from the cursor, as on dev", fr, "events [9000] cursor 9001 batches [1/9001/0, 0/9001/0] error none");
 
-        // g) the reboot probe does not count toward what a sync held back
+        // g) the reboot probe does not count toward what a sync held back: the far ahead event appears only before the probe
         LegacyRing g = new LegacyRing(5);
         g.stored.add(1000L);
-        g.stored.add(1000L + 200 * DAY);
         RingClient c = new RingClient(g).quiet(5);
-        Sink s = new Sink(0);
-        c.drain(0, s);
-        eq("probe g: the drain held one back", c.heldBack(), 1L);
+        c.drain(0, new Sink(0));
+        eq("drain g: nothing held back yet", c.heldBack() + " " + c.lowestHeldBack(), "0 -1");
+        g.stored.add(1000L + 200 * DAY);
         check("probe g: marker present", c.cursorMarkerPresent(1001));
-        eq("probe g: the probe added none", c.heldBack(), 1L);
-        // a second drain on the same client (a sync's rebase drains twice) counts the same event once, a new one adds
+        eq("probe g: the probe's held back event is not counted", c.heldBack() + " " + c.lowestHeldBack(), "0 -1");
+        // the next drain holds it back and counts it; again on the same client (a rebase drains twice) it counts once
+        c.drain(1001, new Sink(1001));
+        eq("drain g: the drain counts it", c.heldBack() + " " + c.lowestHeldBack(), "1 " + (1000L + 200 * DAY));
         c.drain(1001, new Sink(1001));
         eq("drain g: the same event again counts once", c.heldBack(), 1L);
         g.stored.add(1000L + 250 * DAY);
         c.drain(1001, new Sink(1001));
-        eq("drain g: another one adds", c.heldBack(), 2L);
+        eq("drain g: another one adds, the lowest stays", c.heldBack() + " " + c.lowestHeldBack(), "2 " + (1000L + 200 * DAY));
     }
 }

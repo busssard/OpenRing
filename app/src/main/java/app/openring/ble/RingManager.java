@@ -739,6 +739,8 @@ public final class RingManager {
     private void download(SyncResult res, byte[] key, Prefs prefs, ConnectPlan plan) {
         Set<String> exclude = new HashSet<String>();
         if (plan.background) log("background sync: " + plan);
+        // the counter note of the sync before, read once: every attempt of this sync compares with it (review of #540)
+        app.openring.core.CounterCheck.PerSync counters = counterNotes();
         try {
             for (int attempt = 1; attempt <= plan.maxRounds(); attempt++) {
                 if (cancelRequested) {
@@ -751,7 +753,7 @@ public final class RingManager {
                     // connect and log in as every ring task does (issue #241): a scanned ring that refuses the key is left out
                     // and the scan runs again within this round, at most twice, as before
                     s = openLoggedIn(plan, exclude, login);
-                    res.events += syncSession(s, login, prefs);
+                    res.events += syncSession(s, login, prefs, counters);
                     res.ok = true;
                     res.message = "Sync complete";
                     break;
@@ -847,7 +849,7 @@ public final class RingManager {
         }
     }
 
-    private int syncSession(Session s, SyncLogin in, final Prefs prefs) throws IOException, InterruptedException, HistoryBatch.BatchException {
+    private int syncSession(Session s, SyncLogin in, final Prefs prefs, app.openring.core.CounterCheck.PerSync counters) throws IOException, InterruptedException, HistoryBatch.BatchException {
         RingClient c = s.client;
         final Db db = Db.get(ctx);
         RingClient.DeviceInfo info = in.info;
@@ -891,7 +893,7 @@ public final class RingManager {
         try {
             return drainNew(c, false, null);
         } finally {
-            noteCounters(c, ringNow, now, heldBefore);
+            noteCounters(c, ringNow, now, heldBefore, counters);
         }
     }
 
@@ -902,12 +904,21 @@ public final class RingManager {
      * {@link app.openring.core.CounterCheck#KEY} keeps it for the Data check. It only reads the cursor and the epoch;
      * the events, their dates and the cursor stay as the download left them. A failure here is logged, never thrown.
      */
-    private void noteCounters(RingClient c, long ringNow, long at, long heldBefore) {
+    /** The counter note stored before this sync (null inside when there is none or it cannot be read). */
+    private app.openring.core.CounterCheck.PerSync counterNotes() {
+        try {
+            return new app.openring.core.CounterCheck.PerSync(ringDb().kv(app.openring.core.CounterCheck.KEY, null));
+        } catch (IOException | RuntimeException e) {
+            log("counter check: the earlier note could not be read: " + e);
+            return new app.openring.core.CounterCheck.PerSync(null);
+        }
+    }
+
+    private void noteCounters(RingClient c, long ringNow, long at, long heldBefore, app.openring.core.CounterCheck.PerSync counters) {
         try {
             Db db = ringDb();
-            app.openring.core.CounterCheck.Sync s = app.openring.core.CounterCheck.next(
-                    app.openring.core.CounterCheck.parse(db.kv(app.openring.core.CounterCheck.KEY, null)), ringNow, at,
-                    db.kvLong("epoch", 1), db.kvLong("cursor", 0), c.heldBack() - heldBefore);
+            app.openring.core.CounterCheck.Sync s = counters.note(ringNow, at, db.kvLong("epoch", 1), db.kvLong("cursor", 0),
+                    c.heldBack() - heldBefore, c.lowestHeldBack());
             log(app.openring.core.CounterCheck.logLine(s));
             db.put(app.openring.core.CounterCheck.KEY, s.encode());
         } catch (IOException | RuntimeException e) {
