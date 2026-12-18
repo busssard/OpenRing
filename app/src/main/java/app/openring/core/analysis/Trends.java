@@ -38,14 +38,18 @@ public final class Trends {
     /**
      * The measures with a value per day ({@link Day#v} holds the first {@link #COUNT}), then phase 3's (issue #374): cycle
      * length and period length (one value per cycle or period, from the period tracker, {@link #cycles} and {@link #periods})
-     * and the days with a life factor ({@link #counts}); {@link #MEASURES} in all.
+     * and the days with a life factor ({@link #counts}); then the sleep sounds' (issue #380, phase 2: a value per night listened,
+     * daily like the first {@link #COUNT}, numbered after the others so the measure numbers before stay as they were);
+     * {@link #MEASURES} in all.
      */
     public static final int ASLEEP = 0, BEDTIME = 1, WAKE = 2, REGULARITY = 3, WAKE_UPS = 4, SLEEP_SCORE = 5, READINESS = 6, RHR = 7,
-            HRV = 8, TEMP = 9, STEPS = 10, KCAL = 11, SCREEN = 12, COUNT = 13, CYCLE = 13, PERIOD_DAYS = 14, LIFE = 15, MEASURES = 16;
+            HRV = 8, TEMP = 9, STEPS = 10, KCAL = 11, SCREEN = 12, COUNT = 13, CYCLE = 13, PERIOD_DAYS = 14, LIFE = 15, SOUNDS = 16, SNORE = 17,
+            MEASURES = 18;
 
     /** The chip of each measure (the Life group's chips are the factors' names instead). */
     public static final String[] NAMES = {"Time asleep", "Bedtime", "Wake time", "Regularity", "Wake ups", "Sleep score", "Readiness",
-        "Resting heart rate", "HRV", "Temperature", "Steps", "Active calories", "Screen time", "Cycle length", "Period length", "Days with it"};
+        "Resting heart rate", "HRV", "Temperature", "Steps", "Active calories", "Screen time", "Cycle length", "Period length", "Days with it",
+        "Sounds", "Snoring"};
 
     public static final int G_SLEEP = 0, G_READINESS = 1, G_ACTIVITY = 2, G_BODY = 3, G_SCREEN = 4, G_LIFE = 5;
     /** The group chips, as the tabs (Sleep, Ready, Activity, Body, Screen), then the life factors (phase 3). */
@@ -59,24 +63,56 @@ public final class Trends {
 
     /** How a period's dot is worked out from its days (COUNTS: the days with a life factor). */
     static final int MEAN = 0, MEDIAN = 1, CLOCK = 2, SPREAD = 3, COUNTS = 4;
-    static final int[] KIND = {MEAN, CLOCK, CLOCK, SPREAD, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEDIAN, MEAN, MEAN, COUNTS};
+    static final int[] KIND = {MEAN, CLOCK, CLOCK, SPREAD, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEAN, MEDIAN, MEAN, MEAN, COUNTS, MEAN, MEAN};
     /** A value of the night (counted in nights) or of the day. */
-    static final boolean[] NIGHT = {true, true, true, true, true, true, false, true, true, true, false, false, false, false, false, false};
+    static final boolean[] NIGHT = {true, true, true, true, true, true, false, true, true, true, false, false, false, false, false, false, true, true};
 
-    /** True for a measure with a value per day (phase 1 and 2); false for cycle length, period length and the life factors. */
+    /**
+     * True for a measure with a value per day (phase 1 and 2, and the sleep sounds' per night listened); false for cycle length,
+     * period length and the life factors.
+     */
     public static boolean daily(int measure) {
-        return measure >= 0 && measure < COUNT;
+        return measure >= 0 && measure < COUNT || sound(measure);
+    }
+
+    /** The sleep sounds' measures (issue #380, phase 2): sounds and snoring minutes of each night listened. */
+    public static boolean sound(int measure) {
+        return measure == SOUNDS || measure == SNORE;
+    }
+
+    /** A count or minutes, never below none: the chart's axis starts at 0 (display only). */
+    public static boolean fromZero(int measure) {
+        return measure == LIFE || sound(measure);
     }
 
     /** The measures of {@code group} the page shows: Body's cycle and period length only when {@code cycles}. */
     public static int[] measures(int group, boolean cycles) {
+        return measures(group, cycles, false);
+    }
+
+    /**
+     * As above; the Sleep group also gets Sounds and Snoring when {@code sounds} (a night listened counts, {@link #listened}),
+     * after its other measures.
+     */
+    public static int[] measures(int group, boolean cycles, boolean sounds) {
         int[] all = GROUPS[group];
         int n = 0;
         for (int m : all) if (cycles || m != CYCLE && m != PERIOD_DAYS) n++;
-        int[] out = new int[n];
+        int extra = sounds && group == G_SLEEP ? 2 : 0;
+        int[] out = new int[n + extra];
         int k = 0;
         for (int m : all) if (cycles || m != CYCLE && m != PERIOD_DAYS) out[k++] = m;
+        if (extra > 0) {
+            out[k++] = SOUNDS;
+            out[k] = SNORE;
+        }
         return out;
+    }
+
+    /** Whether a night listened counts on any day (the Sleep group then shows Sounds and Snoring). */
+    public static boolean listened(List<Day> days) {
+        if (days != null) for (Day d : days) if (!Double.isNaN(d.v[SOUNDS])) return true;
+        return false;
     }
 
     /** The group a tab opens Trends at: Sleep 1, Ready 2, Activity 3, Body 4, Screen 5 (Today 0 opens Sleep). */
@@ -109,9 +145,12 @@ public final class Trends {
      */
     public static final class Day {
         public final LocalDate date;
-        public final double[] v = new double[COUNT];
-        public final byte[] src = new byte[COUNT];
+        /** Indexed by measure; cycle length, period length and the life factors (no value per day) stay NaN. */
+        public final double[] v = new double[MEASURES];
+        public final byte[] src = new byte[MEASURES];
         public int detail = -1;
+        /** Sleep sounds (phase 2): minutes the phone listened in the nights counted on this day, NaN without one. */
+        public double listened = Double.NaN;
         /** The day's time zone id (its night's, else the one noted then), null when unknown: a trip marked on the chart (phase 2). */
         public String zone;
 
@@ -184,6 +223,9 @@ public final class Trends {
         public boolean logged;
         /** Life factors: the period holds today, so its days are counted "so far". */
         public boolean now;
+        /** Sleep sounds (phase 2): minutes listened in its nights counted, and the days that had them (the evidence in the readout). */
+        public double listened;
+        public int listenedDays;
 
         Bucket(LocalDate start, LocalDate end) {
             this.start = start;
@@ -260,8 +302,8 @@ public final class Trends {
                     hi = Math.max(hi, v);
                 }
             }
-            // a count of days starts at none (display only)
-            if (measure == LIFE && lo <= hi) lo = Math.min(lo, 0);
+            // a count of days, sounds or minutes starts at none (display only)
+            if (fromZero(measure) && lo <= hi) lo = Math.min(lo, 0);
             return lo > hi ? new double[] {Double.NaN, Double.NaN} : new double[] {lo, hi};
         }
     }
@@ -306,6 +348,10 @@ public final class Trends {
                 if (d.date.isBefore(s) || d.date.isAfter(e)) continue;
                 vals.add(d.v[col]);
                 b.n++;
+                if (sound(measure) && !Double.isNaN(d.listened)) {
+                    b.listened += d.listened;
+                    b.listenedDays++;
+                }
                 b.bySource[Math.max(0, Math.min(SOURCE_NAMES.length - 1, d.src[col]))]++;
                 // a night by hand has no stages, so no detail level: its wake ups count, the note does not ask (issue #459)
                 if (measure == WAKE_UPS && d.src[col] != HAND) {
@@ -431,7 +477,10 @@ public final class Trends {
             case REGULARITY:
                 return Math.round(v) + " min";
             case WAKE_UPS:
+            case SOUNDS:
                 return String.format(l, "%.1f", v);
+            case SNORE:
+                return minutes(v);
             case RHR:
                 return Math.round(v) + " bpm";
             case HRV:
@@ -449,6 +498,11 @@ public final class Trends {
             default:
                 return String.valueOf(Math.round(v));
         }
+    }
+
+    /** "12 min" under an hour, else "1h 5m" (snoring minutes). */
+    static String minutes(double v) {
+        return Math.round(v) >= 60 ? hm(v) : Math.round(v) + " min";
     }
 
     /** "1 day", "29 days". */
@@ -472,6 +526,8 @@ public final class Trends {
             case TEMP: return "temperature " + s + " from your usual on average";
             case STEPS: return s + " steps a day on average";
             case KCAL: return s + " active a day on average";
+            case SOUNDS: return s + " sounds a night on average";
+            case SNORE: return "snoring " + s + " a night on average";
             default: return s + " screen time on a typical day";
         }
     }
@@ -509,7 +565,10 @@ public final class Trends {
         if (KIND[view.measure] != SPREAD && b.n > 1) {
             s.append(", middle half ").append(value(view.measure, b.lo, l)).append(" to ").append(value(view.measure, b.hi, l));
         }
-        return s.append(", ").append(count(b, view.measure)).toString();
+        s.append(", ").append(count(b, view.measure));
+        // the sleep sounds' evidence: how long the phone listened in those nights (a night stopped early has fewer sounds)
+        if (sound(view.measure) && b.listenedDays > 0) s.append(", listened ").append(hm(b.listened / b.listenedDays)).append(" a night on average");
+        return s.toString();
     }
 
     /** The short readout on the chart itself: "March 2026" and the value. */
@@ -565,6 +624,10 @@ public final class Trends {
             case PERIOD_DAYS: return "Days from the first to the last day of each logged period, in the week, month or year it started. A period still running counts once it ends.";
             case LIFE: return "Days you logged this factor in each week, month or year, the current one up to today. One without any logged "
                     + "factor is left empty, not zero, as nothing tells a day you did not log from a day without it.";
+            case SOUNDS: return "Sounds the phone kept a mark of, each night it listened (a snoring stretch counts once, a deleted sound "
+                    + "still counts). Nights without listening are left out, not zero; a night counts once the phone listened for an hour.";
+            case SNORE: return "Minutes of snoring each night the phone listened, from the first to the last snore of each stretch. Nights "
+                    + "without listening are left out, not zero; a night counts once the phone listened for an hour. Not a test for sleep apnea.";
             default: return "Screen time of each whole day this phone recorded, without the apps you left out.";
         }
     }
@@ -737,16 +800,17 @@ public final class Trends {
     }
 
     /**
-     * What a difference is called: "you sleep", "longer", "shorter" and how it is said. The last three entries (cycle length,
-     * period length, life factors) are used by no sentence; they only keep the arrays as long as {@link #MEASURES}.
+     * What a difference is called: "you sleep", "longer", "shorter" and how it is said. The entries of cycle length, period
+     * length and the life factors are used by no sentence; they only keep the arrays as long as {@link #MEASURES}. Sounds and
+     * snoring (phase 2 of #380): "This month you snore 6 min more on average than in October".
      */
     static final String[] SUBJECT = {"you sleep", "you fall asleep", "you wake up", "your bedtimes vary", "you have", "your sleep score is",
         "your readiness is", "your resting heart rate is", "your HRV is", "your temperature is", "you walk", "you burn",
-        "your screen time is", "your cycles are", "your periods are", "you have it on"};
+        "your screen time is", "your cycles are", "your periods are", "you have it on", "you have", "you snore"};
     static final String[] UP = {"longer", "later", "later", "more", "more", "higher", "higher", "higher", "higher", "higher", "more", "more", "longer",
-        "longer", "longer", "more"};
+        "longer", "longer", "more", "more", "more"};
     static final String[] DOWN = {"shorter", "earlier", "earlier", "less", "fewer", "lower", "lower", "lower", "lower", "lower", "fewer", "fewer", "shorter",
-        "shorter", "shorter", "fewer"};
+        "shorter", "shorter", "fewer", "fewer", "less"};
 
     /** A difference without its sign: "12 min", "1h 5m", "0.8 wake ups a night", "3 points", "1,200 steps a day". */
     public static String amount(int measure, double v, Locale l) {
@@ -757,9 +821,12 @@ public final class Trends {
             case WAKE:
             case REGULARITY:
             case SCREEN:
+            case SNORE:
                 return Math.round(a) >= 60 ? hm(a) : Math.round(a) + " min";
             case WAKE_UPS:
                 return String.format(l, "%.1f", a) + " wake ups a night";
+            case SOUNDS:
+                return String.format(l, "%.1f", a) + " sounds a night";
             case SLEEP_SCORE:
             case READINESS:
                 return Math.round(a) == 1 ? "1 point" : Math.round(a) + " points";

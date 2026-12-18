@@ -970,7 +970,11 @@ final class LifeCard {
         app.openring.core.analysis.FactorEffect.Measure m = r.m[k];
         body.addView(Ui.gap(c, 10));
         // the chips: which measure the bar and the chart show
-        LinearLayout chips = Ui.hbox(c);
+        int count = 0;
+        for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) if (r.m[i].enough()) count++;
+        // five chips do not fit in one row ("Lowest heart rate" would be cut off): three in a row, as Today's chips
+        boolean rows = count > 4;
+        android.view.ViewGroup chips = rows ? new EqualGrid(c, 3, 4) : Ui.hbox(c);
         for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) {
             if (!r.m[i].enough()) continue;
             final int measure = i;
@@ -984,6 +988,10 @@ final class LifeCard {
                     fillEffect(c, body, r, false);
                 }
             });
+            if (rows) {
+                chips.addView(chip);
+                continue;
+            }
             LinearLayout.LayoutParams cl = Ui.weight(1);
             cl.setMargins(0, 0, Ui.dp(c, 4), 0);
             chips.addView(chip, cl);
@@ -999,7 +1007,8 @@ final class LifeCard {
         body.addView(Ui.text(c, app.openring.core.analysis.FactorEffect.CHART_NOTE, 12, Ui.TEXT_3, Ui.REGULAR));
         body.addView(Ui.gap(c, 8));
         for (int i = 0; i < app.openring.core.analysis.FactorEffect.MEASURES; i++) {
-            if (i == r.headline) continue;
+            // snoring (issue #380, phase 2) only for people with a night listened in the 12 months
+            if (i == r.headline || !app.openring.core.analysis.FactorEffect.shown(r, i)) continue;
             body.addView(Ui.text(c, app.openring.core.analysis.FactorEffect.detail(r, i, l), 13, Ui.TEXT_2, Ui.REGULAR));
         }
         String overlap = app.openring.core.analysis.FactorEffect.overlapLine(r);
