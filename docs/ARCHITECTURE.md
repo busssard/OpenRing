@@ -816,8 +816,23 @@ nights or 3 goal days in a row, late phone use (30 minutes before sleep or 15 in
 yesterday, time to move (yesterday under 60 % of the step goal, the last 3 worn days under 70 % on average, or today
 after 15:00 under half; never after hard training, with readiness under 50 or on a period day), a logged period day (only with the tracker), a lower or strong day, the weekend, an ordinary day. The facts
 come from the stored day summaries (`data/DayLines`, ring) or `DeviceHistory` (watch, phone); nothing is stored but the
-display memory of the lines shown (`Prefs.dayLineSeen`, not in backups). The card shows the sentence with the facts, then
+display memory of the lines shown (`Prefs.dayLineSeen`, not in backups; one entry per new line, so with a stamp a day holds
+several, see the end of this section). The card shows the sentence with the facts, then
 one line of `core/DayLineBank`, picked by date and branch; the memory keeps a line from coming back within 30 days.
+Today's line stays while the device's numbers stay the same (`DayLine.stamp`, a short hash of steps, sleep, scores, debt,
+temperature, heart rate, HRV, goal and badge, stored with today's memory entry; owner, 8 December). A sync that changes them
+gives a new line: the branch shown before steps aside when another fits, and no line shown earlier that day comes again
+(they all stay in the memory, the newest entry of a date is the one shown). Between syncs a branch that starts to fit waits
+for the next new data. With a ring this means a new line after most syncs (on opening the app and in the background); the
+phone alone has no stamp and demo mode passes none, so their line stays for the day as before. An earlier day shows the
+last line noted for it, whatever was synced for it later, if its branch still fits the day's final facts (the branches
+above it step aside with "kept the line this day showed"); otherwise the line shown before it that day, and only when none
+fits (a day only seen as out of date, or never opened) the tree decides on the final facts. Looking back notes nothing. The 30 day promise
+only holds with one line a day: each branch has about 10 lines of its own and 26 for any day, so with 3 new lines a day
+lines come back within a week (a simulation over 90 ordinary days: 234 of 270 lines repeated within 30 days). Entries
+with a stamp are not capped: every day keeps all of its entries for the 60 day memory (about 38 characters
+each): at 5 new lines a day the stored string grows to about 12 KB, at 8 a day to about 18 KB (measured with
+`DayLine.Memory`), read on every look at Today.
 
 ## Threading
 
