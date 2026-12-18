@@ -68,6 +68,8 @@ public class SoundTest {
         audioRing();
         // phase 1c: the marks on the night timeline
         timeline1c();
+        // phase 2: the nights that count per day, for Trends and the life factors
+        nights2();
         System.out.println("sound: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -1126,5 +1128,112 @@ public class SoundTest {
         for (Mark m : d.marks()) b.append(m).append(" | ").append(m.clip()).append('\n');
         for (Gap g : d.gaps()) b.append(g).append('\n');
         return b.toString();
+    }
+
+    // ------------------------------------------------------------------------------------- phase 2: the nights that count
+
+    static app.openring.core.SoundNights.Night night(java.time.LocalDateTime start, double hours, String ended, java.time.ZoneId z) {
+        double s = start.atZone(z).toEpochSecond();
+        return new app.openring.core.SoundNights.Night(s, s + hours * 3600, ended, z);
+    }
+
+    static app.openring.core.SleepSounds.Mark mark(double start, double seconds, String kind, boolean sound) {
+        return new app.openring.core.SleepSounds.Mark(start, start + seconds, kind, sound, false);
+    }
+
+    /**
+     * Phase 2 (issue #380): only nights that stopped and listened for an hour count; a day without one is not in the map (a gap,
+     * never 0); gaps are taken off the time listened; a deleted sound still counts; a snoring stretch counts once with its exact
+     * minutes; two nights of one day add up; the day is the start plus 12 hours in the night's own zone.
+     */
+    static void nights2() {
+        java.time.ZoneId zh = java.time.ZoneId.of("Europe/Zurich"), tk = java.time.ZoneId.of("Asia/Tokyo");
+        java.time.LocalDateTime eve = java.time.LocalDateTime.of(2026, 11, 2, 23, 0);
+        app.openring.core.SoundNights.Night full = night(eve, 8, app.openring.core.SleepSounds.ENDED_TIME, zh);
+        full.marks.add(mark(full.start + 3600, 3.2, SoundDetector.TALK, true));
+        full.marks.add(mark(full.start + 7200, 14 * 60 + 30, SoundDetector.SNORE, true));
+        full.marks.add(mark(full.start + 9000, 0.6, SoundDetector.COUGH, false));
+        full.marks.add(mark(full.start + 12000, 4, SoundDetector.TALK, false));
+        full.gaps.add(new app.openring.core.SoundMarks.Gap(full.start + 4 * 3600, full.start + 4 * 3600 + 12 * 60, app.openring.core.SoundMarks.GAP_SILENCE));
+        full.gaps.add(new app.openring.core.SoundMarks.Gap(full.start + 5 * 3600, full.start + 5 * 3600 + 30, app.openring.core.SoundMarks.GAP_SYSTEM));
+        eq("phase 2: listened is start to stop without both kinds of gaps", app.openring.core.SoundNights.listened(full), 8 * 3600.0 - 12 * 60 - 30);
+        check("phase 2: a whole night counts", app.openring.core.SoundNights.counts(full));
+        java.util.List<app.openring.core.SoundNights.Night> l = new ArrayList<app.openring.core.SoundNights.Night>();
+        l.add(full);
+        java.util.TreeMap<java.time.LocalDate, app.openring.core.SoundNights.Total> d = app.openring.core.SoundNights.perDay(l);
+        app.openring.core.SoundNights.Total t = d.get(java.time.LocalDate.of(2026, 11, 3));
+        check("phase 2: the night of 2 Nov 23:00 is the 3rd's (start plus 12 hours)", d.size() == 1 && t != null, d.keySet());
+        eq("phase 2: 4 sounds, deleted sounds counted (their marks stay)", t.sounds, 4);
+        eq("phase 2: one snoring stretch, its exact minutes (not rounded)", t.snoreMin, 14.5);
+        check("phase 2: the kinds counted", t.snores == 1 && t.coughs == 1 && t.talks == 2 && t.nights == 1, t.snores + " " + t.coughs + " " + t.talks);
+        eq("phase 2: minutes listened", t.listenedMin, (8 * 3600.0 - 12 * 60 - 30) / 60);
+        // the hour minimum at its edge, a running night, an unknown stop
+        app.openring.core.SoundNights.Night hour = night(eve.plusDays(1), 1, app.openring.core.SleepSounds.ENDED_HAND, zh);
+        app.openring.core.SoundNights.Night less = night(eve.plusDays(2), 59.0 / 60, app.openring.core.SleepSounds.ENDED_HAND, zh);
+        app.openring.core.SoundNights.Night gapped = night(eve.plusDays(3), 1, app.openring.core.SleepSounds.ENDED_SYSTEM, zh);
+        gapped.gaps.add(new app.openring.core.SoundMarks.Gap(gapped.start + 600, gapped.start + 601, app.openring.core.SoundMarks.GAP_SYSTEM));
+        app.openring.core.SoundNights.Night running = night(eve.plusDays(4), 8, null, zh);
+        running.marks.add(mark(running.start + 60, 3, SoundDetector.TALK, true));
+        app.openring.core.SoundNights.Night unknown = new app.openring.core.SoundNights.Night(eve.plusDays(5).atZone(zh).toEpochSecond(), Double.NaN,
+                app.openring.core.SleepSounds.ENDED_SYSTEM, zh);
+        check("phase 2: exactly an hour counts", app.openring.core.SoundNights.counts(hour));
+        check("phase 2: 59 minutes do not (a night stopped early is no quiet night)", !app.openring.core.SoundNights.counts(less));
+        check("phase 2: an hour with a second not listening does not", !app.openring.core.SoundNights.counts(gapped), app.openring.core.SoundNights.listened(gapped));
+        check("phase 2: a night still running (ended null) does not count yet", !app.openring.core.SoundNights.counts(running));
+        check("phase 2: a night whose stop is unknown listened 0 s", app.openring.core.SoundNights.listened(unknown) == 0 && !app.openring.core.SoundNights.counts(unknown));
+        l.add(hour);
+        l.add(less);
+        l.add(gapped);
+        l.add(running);
+        l.add(unknown);
+        d = app.openring.core.SoundNights.perDay(l);
+        app.openring.core.SoundNights.Total quiet = d.get(java.time.LocalDate.of(2026, 11, 4));
+        check("phase 2: only the counted nights' days are there, the others are gaps (no 0)", d.size() == 2 && d.containsKey(java.time.LocalDate.of(2026, 11, 3))
+                && quiet != null && !d.containsKey(java.time.LocalDate.of(2026, 11, 5)) && !d.containsKey(java.time.LocalDate.of(2026, 11, 7)), d.keySet());
+        check("phase 2: a counted night without a sound is 0 sounds and 0 minutes of snoring", quiet.sounds == 0 && quiet.snoreMin == 0 && quiet.listenedMin == 60,
+                quiet.sounds + " " + quiet.snoreMin + " " + quiet.listenedMin);
+        // two nights of one day add up (stopped by hand and started again)
+        app.openring.core.SoundNights.Night a = night(eve.plusDays(10), 3, app.openring.core.SleepSounds.ENDED_HAND, zh), b2 = night(eve.plusDays(10).plusHours(4), 3, app.openring.core.SleepSounds.ENDED_TIME, zh);
+        a.marks.add(mark(a.start + 100, 600, SoundDetector.SNORE, true));
+        b2.marks.add(mark(b2.start + 100, 300, SoundDetector.SNORE, true));
+        java.util.List<app.openring.core.SoundNights.Night> two = new ArrayList<app.openring.core.SoundNights.Night>(java.util.Arrays.asList(a, b2));
+        app.openring.core.SoundNights.Total sum = app.openring.core.SoundNights.perDay(two).get(java.time.LocalDate.of(2026, 11, 13));
+        check("phase 2: two nights of one day add up", sum != null && sum.nights == 2 && sum.sounds == 2 && sum.snoreMin == 15 && sum.listenedMin == 360,
+                sum == null ? null : sum.nights + " " + sum.snoreMin + " " + sum.listenedMin);
+        // the day in the night's own zone: 13:00 in Zurich is 21:00 in Tokyo, the next morning's there
+        double at = java.time.LocalDateTime.of(2026, 11, 20, 13, 0).atZone(zh).toEpochSecond();
+        app.openring.core.SoundNights.Night inZurich = new app.openring.core.SoundNights.Night(at, at + 8 * 3600, app.openring.core.SleepSounds.ENDED_TIME, zh);
+        app.openring.core.SoundNights.Night inTokyo = new app.openring.core.SoundNights.Night(at, at + 8 * 3600, app.openring.core.SleepSounds.ENDED_TIME, tk);
+        eq("phase 2: started 13:00 in Zurich, that day's", app.openring.core.SoundNights.perDay(java.util.Collections.singletonList(inZurich)).firstKey(),
+                java.time.LocalDate.of(2026, 11, 21));
+        eq("phase 2: the same time in Tokyo (21:00), the next morning's", app.openring.core.SoundNights.perDay(java.util.Collections.singletonList(inTokyo)).firstKey(),
+                java.time.LocalDate.of(2026, 11, 21));
+        double noon = java.time.LocalDateTime.of(2026, 11, 20, 11, 0).atZone(zh).toEpochSecond();
+        app.openring.core.SoundNights.Night z11 = new app.openring.core.SoundNights.Night(noon, noon + 2 * 3600, app.openring.core.SleepSounds.ENDED_TIME, zh);
+        app.openring.core.SoundNights.Night t19 = new app.openring.core.SoundNights.Night(noon, noon + 2 * 3600, app.openring.core.SleepSounds.ENDED_TIME, tk);
+        eq("phase 2: 11:00 in Zurich is that day's", app.openring.core.SoundNights.perDay(java.util.Collections.singletonList(z11)).firstKey(), java.time.LocalDate.of(2026, 11, 20));
+        eq("phase 2: the same moment, 19:00 in Tokyo, is the next day's", app.openring.core.SoundNights.perDay(java.util.Collections.singletonList(t19)).firstKey(),
+                java.time.LocalDate.of(2026, 11, 21));
+        // marks and gaps belong to a night as the screens read it: up to a minute after its stop, never into the next night
+        app.openring.core.SoundNights.Night n1 = night(eve, 2, app.openring.core.SleepSounds.ENDED_HAND, zh), n2 = night(eve.plusMinutes(150), 2, app.openring.core.SleepSounds.ENDED_HAND, zh);
+        java.util.List<app.openring.core.SleepSounds.Mark> ms = new ArrayList<app.openring.core.SleepSounds.Mark>();
+        ms.add(mark(n1.start - 10, 2, SoundDetector.TALK, true));
+        ms.add(mark(n1.start + 5, 2, SoundDetector.TALK, true));
+        ms.add(mark(n1.stop + 59, 2, SoundDetector.COUGH, true));
+        ms.add(mark(n1.stop + 61, 2, SoundDetector.TALK, true));
+        ms.add(mark(n2.start, 2, SoundDetector.TALK, true));
+        ms.add(mark(n2.stop + 30, 2, SoundDetector.TALK, true));
+        java.util.List<app.openring.core.SoundMarks.Gap> gs = new ArrayList<app.openring.core.SoundMarks.Gap>();
+        gs.add(new app.openring.core.SoundMarks.Gap(n1.start + 100, n1.start + 200, app.openring.core.SoundMarks.GAP_SILENCE));
+        gs.add(new app.openring.core.SoundMarks.Gap(n2.start + 100, n2.start + 400, app.openring.core.SoundMarks.GAP_SYSTEM));
+        java.util.List<app.openring.core.SoundNights.Night> both = new ArrayList<app.openring.core.SoundNights.Night>(java.util.Arrays.asList(n1, n2));
+        app.openring.core.SoundNights.assign(both, ms, gs);
+        check("phase 2: each night gets its marks (to a minute after its stop) and gaps, none before its start or of another night",
+                n1.marks.size() == 2 && n1.marks.get(1).kind.equals(SoundDetector.COUGH) && n2.marks.size() == 2 && n1.gaps.size() == 1 && n2.gaps.size() == 1,
+                n1.marks.size() + " " + n2.marks.size() + " " + n1.gaps.size() + " " + n2.gaps.size());
+        eq("phase 2: a night's end is cut at the next one's start", app.openring.core.SoundNights.end(n1, n1.stop + 30), n1.stop + 30);
+        eq("phase 2: a night without a stop reads 13 hours", app.openring.core.SoundNights.end(unknown, Double.POSITIVE_INFINITY), unknown.start + 13 * 3600);
+        eq("phase 2: snoring minutes per day for the life factors", app.openring.core.SoundNights.snoring(app.openring.core.SoundNights.perDay(two)).get(java.time.LocalDate.of(2026, 11, 13)), 15.0);
+        check("phase 2: no nights, no days", app.openring.core.SoundNights.perDay(null).isEmpty() && app.openring.core.SoundNights.snoring(null).isEmpty());
     }
 }
