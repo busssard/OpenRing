@@ -55,6 +55,7 @@ public class RestorePipelineTest {
         restoredIsTheBackup();
         historyNumber();
         sources();
+        charts505();
         PipelineTest.clean254();
         System.out.println("restore: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -667,5 +668,74 @@ public class RestorePipelineTest {
         int n = 0;
         for (int i = s.indexOf(part); i >= 0; i = s.indexOf(part, i + 1)) n++;
         return n;
+    }
+
+    /**
+     * Which device each chart shows (issue #505, phase 1b): the person's choices travel with a backup key by key, never the demo's;
+     * an older backup without them keeps the phone's choices (Main device on a new phone); a tab the backup does not name is Main
+     * device; a broken value keeps only real keys and words; Reset layout puts them back; demo mode keeps its own. Display only:
+     * the history is not touched.
+     */
+    static void charts505() throws Exception {
+        Context c = PipelineTest.freshDb("openring505-charts");
+        app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
+        p.saveKey(app.openring.core.Hex.parseKey("4431967d8bacc2659743142b68391d9a"));
+        long events = app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events");
+        check("#505 charts: Main device everywhere at first", p.charts("body") == null && p.charts("sleep") == null, null);
+        p.setCharts("body", app.openring.core.ChartDevices.set(p.charts("body"), "heart rate today", app.openring.core.ChartDevices.BOTH));
+        p.setCharts("sleep", app.openring.core.ChartDevices.set(p.charts("sleep"), "heart rate", app.openring.core.ChartDevices.WATCH));
+        // demo mode keeps its own choices, the person's stay
+        p.setDemo(true);
+        check("#505 charts: demo mode starts on Main device", p.charts("body") == null, p.charts("body"));
+        p.setCharts("body", app.openring.core.ChartDevices.set(null, "heart rate today", app.openring.core.ChartDevices.RING));
+        p.setDemo(false);
+        check("#505 charts: the person's choices are back after the demo", "heart rate today=both".equals(p.charts("body")) && "heart rate=watch".equals(p.charts("sleep")), p.charts("body"));
+        java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
+        Backup.write(c, ko, false);
+        String json = new String(PipelineTest.zipEntry(ko.toByteArray(), "openring-backup.json"), "UTF-8");
+        org.json.JSONObject charts = new org.json.JSONObject(json).optJSONObject("charts");
+        check("#505 charts: the backup holds them key by key, not the demo's", charts != null && "both".equals(charts.getJSONObject("body").optString("heart rate today"))
+                && "watch".equals(charts.getJSONObject("sleep").optString("heart rate")) && !charts.toString().contains("\"ring\"") && !charts.has("today"), json.length());
+        // a new phone
+        Context b = PipelineTest.freshDb("openring505-charts-restore");
+        app.openring.data.Prefs pb = app.openring.data.Prefs.of(b);
+        Backup.Result r = Backup.read(b, new java.io.ByteArrayInputStream(ko.toByteArray()));
+        check("#505 charts: a restore on a new phone brings the choices", r.ok && "heart rate today=both".equals(pb.charts("body")) && "heart rate=watch".equals(pb.charts("sleep"))
+                && pb.charts("today") == null, r.message);
+        // an older backup without them on a new phone: Main device everywhere
+        String old = PipelineTest.removeKey(json, "charts");
+        Context n = PipelineTest.freshDb("openring505-charts-old");
+        app.openring.data.Prefs pn = app.openring.data.Prefs.of(n);
+        Backup.Result r2 = Backup.read(n, new java.io.ByteArrayInputStream(PipelineTest.zipJson(old)));
+        boolean allMain = true;
+        for (String tab : app.openring.core.Layout.TABS) allMain &= pn.charts(tab) == null && pn.chartsReal(tab) == null;
+        check("#505 charts: an older backup without them restores as Main device on a new phone", r2.ok && !old.contains("\"charts\"") && allMain, r2.message);
+        // an older backup on a phone with choices: the phone keeps its own (as main_device and the layout do)
+        pb.setCharts("body", app.openring.core.ChartDevices.set(null, "heart rate today", app.openring.core.ChartDevices.RING));
+        Backup.Result r3 = Backup.read(b, new java.io.ByteArrayInputStream(PipelineTest.zipJson(old)));
+        check("#505 charts: an older backup keeps the phone's choices", r3.ok && "heart rate today=ring".equals(pb.charts("body")) && "heart rate=watch".equals(pb.charts("sleep")), r3.message);
+        // a backup with Main device everywhere puts the phone back to Main device (an empty object)
+        p.resetTiles(null);
+        check("#505 charts: Reset layout puts every chart on Main device", p.charts("body") == null && p.charts("sleep") == null, p.charts("body"));
+        p.setDemo(true);
+        check("#505 charts: Reset layout outside the demo leaves the demo's own", "heart rate today=ring".equals(p.charts("body")), p.charts("body"));
+        p.resetTiles(null);
+        check("#505 charts: Reset layout in demo mode clears only the demo's", p.charts("body") == null, null);
+        p.setDemo(false);
+        java.io.ByteArrayOutputStream std = new java.io.ByteArrayOutputStream();
+        Backup.write(c, std, false);
+        String stdJson = new String(PipelineTest.zipEntry(std.toByteArray(), "openring-backup.json"), "UTF-8");
+        Backup.read(b, new java.io.ByteArrayInputStream(std.toByteArray()));
+        check("#505 charts: a backup with every chart on Main device restores Main device", stdJson.contains("\"charts\":{}") && pb.charts("body") == null && pb.charts("sleep") == null, stdJson.length());
+        // a broken value: only real keys with known words, nothing fails
+        org.json.JSONObject o = new org.json.JSONObject(json);
+        org.json.JSONObject bad = new org.json.JSONObject();
+        bad.put("body", new org.json.JSONObject().put("Heart Rate", "both").put("heart rate today", "sideways").put("x", "ring").put("y", 5).put("z", "main"));
+        bad.put("sleep", "watch");
+        bad.put("nonsense", new org.json.JSONObject().put("a", "both"));
+        o.put("charts", bad);
+        Backup.Result r4 = Backup.read(b, new java.io.ByteArrayInputStream(PipelineTest.zipJson(o.toString())));
+        check("#505 charts: a broken value keeps only real keys with known words", r4.ok && "x=ring".equals(pb.charts("body")) && pb.charts("sleep") == null, r4.message + " " + pb.charts("body"));
+        check("#505 charts: the choices change nothing of the history", app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events") == events, events);
     }
 }

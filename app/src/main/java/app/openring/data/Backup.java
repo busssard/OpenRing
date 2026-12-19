@@ -190,6 +190,17 @@ public final class Backup {
             Json.put(layout, tab, t);
         }
         Json.put(o, "layout", layout);
+        // which device each chart shows (issue #505, phase 1b): the person's own, key by key, never the demo's; a tab with every
+        // chart on Main device is left out, an empty object means Main device everywhere
+        JSONObject charts = new JSONObject();
+        for (String tab : app.openring.core.Layout.TABS) {
+            java.util.Map<String, Integer> m = app.openring.core.ChartDevices.parse(p.chartsReal(tab));
+            if (m.isEmpty()) continue;
+            JSONObject t = new JSONObject();
+            for (java.util.Map.Entry<String, Integer> e : m.entrySet()) Json.put(t, e.getKey(), app.openring.core.ChartDevices.word(e.getValue()));
+            Json.put(charts, tab, t);
+        }
+        Json.put(o, "charts", charts);
         ZipOutputStream z = new ZipOutputStream(os);
         // the fastest level (issue #222): packs about three times faster than the default for a file about a tenth larger;
         // any zip reader, also every older version, reads it the same
@@ -613,6 +624,26 @@ public final class Backup {
                 String order = t == null ? null : app.openring.core.Layout.join(app.openring.core.Layout.parse(t.optString("order", null)));
                 String folds = t == null ? null : app.openring.core.Layout.joinFolds(app.openring.core.Layout.folds(t.optString("folds", null)));
                 p.setTilesReal(tab, order, folds);
+            }
+        }
+        // which device each chart shows (issue #505, phase 1b): an older backup has none and keeps the phone's choices (Main
+        // device on a new phone); a tab the backup does not name is Main device everywhere; an unknown key or word is left out
+        JSONObject charts = o.optJSONObject("charts");
+        if (charts != null) {
+            for (String tab : app.openring.core.Layout.TABS) {
+                JSONObject t = charts.optJSONObject(tab);
+                String saved = null;
+                if (t != null) {
+                    java.util.Map<String, Integer> m = new java.util.LinkedHashMap<String, Integer>();
+                    java.util.Iterator<String> it = t.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        int v = app.openring.core.ChartDevices.of(t.optString(k, null));
+                        if (app.openring.core.Layout.valid(k) && v > app.openring.core.ChartDevices.MAIN) m.put(k, v);
+                    }
+                    saved = app.openring.core.ChartDevices.join(m);
+                }
+                p.setChartsReal(tab, saved);
             }
         }
     }

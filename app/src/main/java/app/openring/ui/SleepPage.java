@@ -63,6 +63,40 @@ final class SleepPage {
         return card;
     }
 
+    /** The night's heart rate card's tile key ({@code core/Layout.key} of its caption), the key of its chart's device choice (issue #505). */
+    static final String HEART_KEY = "heart rate";
+
+    /**
+     * The ring night's heart rate: its line, the lowest under it. When the watch's own night pairs with it and has readings
+     * (issue #505, phase 1b) the chips Main device, Ring, Watch and Both show above the chart; Watch and Both draw on an axis
+     * over both nights, each as measured. The line under the chart stays the ring night's lowest, whatever is picked.
+     */
+    static View heartCard(final Context c, DayData d, JSONObject n, final java.time.ZoneId nz, final List<app.openring.core.LifeTimes.Band> nightLife) {
+        final double s = Json.d(n, "start"), e = Json.d(n, "end");
+        final app.openring.core.analysis.TS ring = Json.series(n.optJSONArray("hr_series"));
+        app.openring.core.withings.WatchDays.Night wn = d.merged == null ? null : d.merged.otherNight;
+        app.openring.core.withings.WatchDays.NightHeart wh = d.merged == null ? null : d.merged.otherNightHeart;
+        boolean both = app.openring.core.BothDevices.bothNightHeart(s, e, wn, wh);
+        final double[] span = both ? app.openring.core.BothDevices.span(s, e, wn.start, wn.end) : new double[] {s, e};
+        LinearLayout card = Ui.card(c);
+        card.addView(Ui.caption(c, "Heart rate"));
+        card.addView(Ui.gap(c, 8));
+        card.addView(BothViews.chooser(c, card, Pages.SLEEP, HEART_KEY, both, ring, ring, app.openring.core.BothDevices.readings(wh), 140, new BothViews.Draw() {
+            @Override
+            public View chart(app.openring.core.BothDevices.Lines l) {
+                if (l.deviceA < 0) {
+                    return new Charts.LineChart(c, ring, s, e, Ui.HEART).markMin().unit(" bpm").zone(nz).nearestMinute().life(nightLife);
+                }
+                // Ring, Watch or Both: one axis over both nights, so neither is cut
+                return BothViews.heart(c, l, span[0], span[1]).zone(nz).nearestMinute().life(nightLife);
+            }
+        }), Ui.matchWrap());
+        card.addView(Ui.gap(c, 6));
+        card.addView(Ui.text(c, "Lowest " + Ui.fmt(Json.d(n, "lowest_hr"), 0) + " bpm at " + (Double.isNaN(Json.d(n, "lowest_hr_time")) ? "--" : PageParts.minute(Json.d(n, "lowest_hr_time"), nz)
+                + app.openring.core.analysis.ClockChange.repeatNote(nz, WakeUps.roundMin(Json.d(n, "lowest_hr_time")))), 12, Ui.TEXT_2, Ui.REGULAR));
+        return card;
+    }
+
     /** The line under Wake ups; names the level's rule when it folds short wake ups (Calm). */
     static String wakeUpsLine(JSONObject n) {
         return "Awake " + WakeUps.rule(n.optInt("stage_detail", 0)) + ", each one is in the timeline";
@@ -237,10 +271,7 @@ final class SleepPage {
         root.addView(stats);
 
         double s = Json.d(n, "start"), e = Json.d(n, "end");
-        root.addView(PageParts.chartCard(c, "Heart rate", new Charts.LineChart(c, Json.series(n.optJSONArray("hr_series")), s, e, Ui.HEART).markMin().unit(" bpm").zone(nz).nearestMinute()
-                        .life(nightLife),
-                "Lowest " + Ui.fmt(Json.d(n, "lowest_hr"), 0) + " bpm at " + (Double.isNaN(Json.d(n, "lowest_hr_time")) ? "--" : PageParts.minute(Json.d(n, "lowest_hr_time"), nz)
-                        + app.openring.core.analysis.ClockChange.repeatNote(nz, WakeUps.roundMin(Json.d(n, "lowest_hr_time"))))));
+        root.addView(heartCard(c, d, n, nz, nightLife));
         root.addView(PageParts.chartCard(c, "Heart rate variability", new Charts.LineChart(c, Json.series(n.optJSONArray("hrv_series")), s, e, Ui.READY).unit(" ms").zone(nz).nearestMinute()
                         .life(nightLife),
                 "Average " + Ui.fmt(Json.d(n, "avg_hrv"), 0) + " ms, highest " + Ui.fmt(Json.d(n, "max_hrv"), 0) + " ms"));
