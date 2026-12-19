@@ -934,6 +934,19 @@ public final class Charts {
             return lifeAt(life, t, (to - from) / (w - left) * Ui.dp(getContext(), 6), zone);
         }
 
+        /**
+         * As {@link #lifeAtT} for a Both readout (review of #547): only the bands that hold the own time of each value read
+         * ({@code ta}, {@code tb}, NaN for none), never the touched moment, since a value can be up to 30 minutes from it.
+         */
+        private String lifeOfBoth(double ta, double tb, float left, float w) {
+            if (life.isEmpty() || daily || !(to > from) || w <= left) return "";
+            StringBuilder b = new StringBuilder();
+            for (app.openring.core.LifeTimes.Band band : app.openring.core.BothDevices.bandsOf(life, (to - from) / (w - left) * Ui.dp(getContext(), 6), ta, tb)) {
+                b.append('\n').append(app.openring.core.LifeTimes.tip(band, zone));
+            }
+            return b.toString();
+        }
+
         /** Times left out because someone else wore the ring (issue #254), each {start, stop}: grey bands, read by touch. */
         private java.util.List<double[]> bands = java.util.Collections.emptyList();
         private final Paint bandPaint = new Paint();
@@ -1229,7 +1242,8 @@ public final class Charts {
                 if (ib >= 0 && ib < xs2.length && !Float.isNaN(xs2[ib])) cv.drawCircle(xs2[ib], ys2[ib], Ui.dp(getContext(), 4.5f), dot2);
                 String when = clock(t) + app.openring.core.analysis.ClockChange.repeatNote(zone, nearestMinute ? app.openring.core.analysis.WakeUps.roundMin(t) : t);
                 drawTip(cv, scrubX, Ui.dp(getContext(), 22), bottom, app.openring.core.BothDevices.tip(when, deviceA, ia >= 0 ? series.v(ia) : Double.NaN,
-                        band != null, deviceB, ib >= 0 ? second.v(ib) : Double.NaN, false, unit) + lifeAtT(t, left, w));
+                        band != null, deviceB, ib >= 0 ? second.v(ib) : Double.NaN, false, unit)
+                        + lifeOfBoth(ia >= 0 ? series.t(ia) : Double.NaN, ib >= 0 ? second.t(ib) : Double.NaN, left, w));
             } else if (band != null) {
                 // a touch on a left out time reads it, not the nearest value outside it (issue #254)
                 drawTip(cv, scrubX, Ui.dp(getContext(), 22), bottom, app.openring.core.analysis.LeftOut.bandTip(Math.max(from, band[0]), Math.min(to, band[1]), zone));

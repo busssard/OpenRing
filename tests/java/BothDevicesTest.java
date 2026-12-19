@@ -67,6 +67,7 @@ public class BothDevicesTest {
         dayHeart1b();
         nightHeart1b();
         tips1b();
+        review547();
         System.out.println("both devices: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -586,5 +587,32 @@ public class BothDevicesTest {
         for (String x : ChartDevices.texts()) plainAll &= plain(x) && x.length() >= 4;
         check("#505 1b texts are plain (no dashes)", plainAll && plain(BothDevices.tip("14:05", R, 62, true, W, 65, false, " bpm")));
         eq("#505 1b chips", ChartDevices.chip(0) + "|" + ChartDevices.chip(1) + "|" + ChartDevices.chip(2) + "|" + ChartDevices.chip(3), "Main device|Ring|Watch|Both");
+    }
+
+    /** The independent review of #547: life factor bands of a Both readout, and the cards' numbers read from the main line. */
+    static void review547() throws Exception {
+        app.openring.core.LifeTimes.Band sauna = app.openring.core.LifeTimes.band(DAY, "sauna", "Sauna", "19:00", 45, Z);
+        app.openring.core.LifeTimes.Band coffee = app.openring.core.LifeTimes.band(DAY, "coffee", "Coffee", "19:30", null, Z);
+        List<app.openring.core.LifeTimes.Band> life = Arrays.asList(sauna, coffee);
+        double in = at(DAY, 19.25, Z), before = at(DAY, 18.75, Z), after = at(DAY, 19.9, Z);
+        eq("#547 bands: both values inside the sauna name it", BothDevices.bandsOf(life, 60, in, at(DAY, 19.5, Z)).size(), 1);
+        check("#547 bands: one value 15 minutes before it, the other inside: not named (only each value's own time counts)",
+                BothDevices.bandsOf(life, 60, before, in).isEmpty());
+        check("#547 bands: a value after it and none from the other device: not named", BothDevices.bandsOf(life, 60, after, Double.NaN).isEmpty());
+        check("#547 bands: one value inside, the other device without a value: named", BothDevices.bandsOf(life, 60, Double.NaN, in).contains(sauna));
+        check("#547 bands: no value read, nothing named", BothDevices.bandsOf(life, 60, Double.NaN, Double.NaN).isEmpty() && BothDevices.bandsOf(null, 60, in).isEmpty());
+        List<app.openring.core.LifeTimes.Band> both = BothDevices.bandsOf(life, 60, at(DAY, 19.5, Z), at(DAY, 19.5, Z) + 30);
+        check("#547 bands: a time without a length is named only near both values", both.contains(coffee) && both.contains(sauna)
+                && !BothDevices.bandsOf(life, 60, at(DAY, 19.5, Z), at(DAY, 19.5, Z) + 600).contains(coffee));
+        // the cards' numbers come from the main line, never from the lines a choice draws (pinned in the source)
+        String body = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/BodyPage.java")), "UTF-8");
+        String sleep = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/SleepPage.java")), "UTF-8");
+        String charts = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/Charts.java")), "UTF-8");
+        check("#547 Body: Lowest, Average, Highest and the life factors' values read the main line", body.contains("DayHeart.of(line, ds, de)")
+                && body.contains("LifeCard.during(c, d, line, dayLife, dh.avg)") && body.contains("new Charts.LineChart(c, fline, fds, fde, Ui.HEART)"));
+        check("#547 Sleep: the line under the chart reads the ring night's own lowest", sleep.contains("\"Lowest \" + Ui.fmt(Json.d(n, \"lowest_hr\"), 0)")
+                && sleep.contains("if (l.deviceA == app.openring.core.MainDevice.RING) ch.markMin();"));
+        check("#547 the Both readout names bands by each value's own time, not the touched moment", charts.contains("lifeOfBoth(ia >= 0 ? series.t(ia) : Double.NaN, ib >= 0 ? second.t(ib) : Double.NaN, left, w)")
+                && !charts.contains("unit) + lifeAtT(t, left, w)"));
     }
 }

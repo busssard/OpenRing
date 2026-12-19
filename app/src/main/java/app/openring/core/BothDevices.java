@@ -312,6 +312,26 @@ public final class BothDevices {
         return clock + " " + sa + ", " + sb;
     }
 
+    /**
+     * The logged life factor times a Both readout names (review of #547, as the code review of #444 asked for one line): only
+     * the bands that hold the own time of every value read ({@code times}, NaN for a device without a value), so a reading
+     * from up to 30 minutes before or after a sauna never reads as measured during it. None when no value was read.
+     * {@code near}: how close a time without a length counts ({@link LifeTimes.Band#holds}).
+     */
+    public static java.util.List<LifeTimes.Band> bandsOf(java.util.List<LifeTimes.Band> bands, double near, double... times) {
+        java.util.List<LifeTimes.Band> out = new java.util.ArrayList<LifeTimes.Band>();
+        if (bands == null) return out;
+        boolean any = false;
+        for (double t : times) any |= !Double.isNaN(t);
+        if (!any) return out;
+        for (LifeTimes.Band b : bands) {
+            boolean all = true;
+            for (double t : times) if (!Double.isNaN(t) && !b.holds(t, near)) all = false;
+            if (all) out.add(b);
+        }
+        return out;
+    }
+
     /** The Data check's line (counts only): "Days with ring and watch: 5, nights paired: 4". */
     public static String checkLine(int days, int nights) {
         return "Days with ring and watch: " + days + ", nights paired: " + nights;

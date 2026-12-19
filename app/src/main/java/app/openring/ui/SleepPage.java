@@ -68,8 +68,9 @@ final class SleepPage {
 
     /**
      * The ring night's heart rate: its line, the lowest under it. When the watch's own night pairs with it and has readings
-     * (issue #505, phase 1b) the chips Main device, Ring, Watch and Both show above the chart; Watch and Both draw on an axis
-     * over both nights, each as measured. The line under the chart stays the ring night's lowest, whatever is picked.
+     * (issue #505, phase 1b) the chips Main device, Ring, Watch and Both show above the chart; Ring alone draws on the ring
+     * night's own axis, Watch and Both on an axis over both nights, each as measured, the ring's lowest marked wherever its
+     * line is drawn. The line under the chart stays the ring night's lowest, whatever is picked.
      */
     static View heartCard(final Context c, DayData d, JSONObject n, final java.time.ZoneId nz, final List<app.openring.core.LifeTimes.Band> nightLife) {
         final double s = Json.d(n, "start"), e = Json.d(n, "end");
@@ -87,8 +88,12 @@ final class SleepPage {
                 if (l.deviceA < 0) {
                     return new Charts.LineChart(c, ring, s, e, Ui.HEART).markMin().unit(" bpm").zone(nz).nearestMinute().life(nightLife);
                 }
-                // Ring, Watch or Both: one axis over both nights, so neither is cut
-                return BothViews.heart(c, l, span[0], span[1]).zone(nz).nearestMinute().life(nightLife);
+                // Ring alone on its own night's axis; Watch and Both on one axis over both nights, so neither is cut (review of #547)
+                boolean ringAlone = l.deviceA == app.openring.core.MainDevice.RING && !l.both();
+                Charts.LineChart ch = BothViews.heart(c, l, ringAlone ? s : span[0], ringAlone ? e : span[1]).zone(nz).nearestMinute().life(nightLife);
+                // the ring's lowest marked, as the line under the chart names it
+                if (l.deviceA == app.openring.core.MainDevice.RING) ch.markMin();
+                return ch;
             }
         }), Ui.matchWrap());
         card.addView(Ui.gap(c, 6));

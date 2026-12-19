@@ -50,7 +50,16 @@ final class BothViews {
         box.addView(Ui.gap(c, 4));
         LinearLayout row = Ui.hbox(c);
         final TextView[] chips = new TextView[ChartDevices.count()];
-        final TextView note = Ui.text(c, "", 11, Ui.TEXT_3, Ui.REGULAR);
+        // every choice's line in one cell, only the picked one visible: the cell keeps the height of the longest, so the chart
+        // and the card below do not move when another chip is picked (review of #547)
+        final android.widget.FrameLayout note = new android.widget.FrameLayout(c);
+        final TextView[] notes = new TextView[ChartDevices.count()];
+        for (int i = 0; i < notes.length; i++) {
+            notes[i] = Ui.text(c, ChartDevices.note(i), 11, Ui.TEXT_3, Ui.REGULAR);
+            note.addView(notes[i], new android.widget.FrameLayout.LayoutParams(-1, -2));
+        }
+        // the legend keeps its room under every choice, shown only for Both (the two lines' colours)
+        final View legend = legend(c, MainDevice.RING, MainDevice.WATCH);
         final Runnable[] show = new Runnable[1];
         show[0] = new Runnable() {
             @Override
@@ -60,11 +69,11 @@ final class BothViews {
                     Ui.outline(c, chips[j], j == k ? Ui.SLEEP : Ui.TEXT_3);
                     chips[j].setSelected(j == k);
                 }
-                note.setText(ChartDevices.note(k));
+                for (int j = 0; j < notes.length; j++) notes[j].setVisibility(j == k ? View.VISIBLE : View.INVISIBLE);
                 holder.removeAllViews();
                 BothDevices.Lines l = BothDevices.lines(k, true, main, ring, watch);
                 holder.addView(draw.chart(l), Ui.sized(c, -1, heightDp));
-                if (l.both()) holder.addView(legend(c, l.deviceA, l.deviceB));
+                legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE);
             }
         };
         for (int i = 0; i < chips.length; i++) {
@@ -92,9 +101,10 @@ final class BothViews {
         }
         box.addView(row, Ui.matchWrap());
         box.addView(Ui.gap(c, 4));
-        box.addView(note);
+        box.addView(note, Ui.matchWrap());
         box.addView(Ui.gap(c, 6));
         box.addView(holder, Ui.matchWrap());
+        box.addView(legend);
         show[0].run();
         // the layout editor's toggle of the devices: the tile menu picks the same choice (owner's answer 3 of 8 December)
         Tiles.spec(card).chart = new Tiles.Chart() {
