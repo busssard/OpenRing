@@ -1106,8 +1106,8 @@ public final class Cycles {
     public static final int ASK_AGE = 40;
     /** It needs at least this many days without a logged bleeding day, and "Not yet" waits this long before asking again. */
     public static final int ASK_DAYS = 60;
-    /** A year without a period: how menopause is usually defined. */
-    public static final int YEAR_DAYS = 365;
+    /** A year without a period (how menopause is usually defined), in calendar months, so a 29 February in it counts too. */
+    public static final int YEAR_MONTHS = 12;
 
     /** Days since the last logged bleeding day, -1 without any. */
     public int daysWithout() {
@@ -1139,9 +1139,19 @@ public final class Cycles {
     public static final String STOPPED_NOTE = "You said your periods have stopped, so there is no estimate and no reminder. "
             + "Your past cycles stay below. Logging a period day turns this off by itself.";
 
-    /** After a year without a period while it is said to have stopped, plainly; else null. */
+    /**
+     * The day a year without a period is complete: {@link #YEAR_MONTHS} calendar months after the last logged bleeding day
+     * (3 Mar 2026 gives 3 Mar 2027, 29 Feb 2028 gives 28 Feb 2029); null without any period. The card's line and the badge
+     * ({@code Badges.yearWithoutPeriod}) both go by it.
+     */
+    public LocalDate yearDate() {
+        if (periods.isEmpty()) return null;
+        return periods.get(periods.size() - 1).last.plusMonths(YEAR_MONTHS);
+    }
+
+    /** After a year without a period ({@link #yearDate}) while it is said to have stopped, plainly; else null. */
     public String yearLine(Locale loc) {
-        if (!stopped || daysWithout() < YEAR_DAYS) return null;
+        if (!stopped || periods.isEmpty() || today.isBefore(yearDate())) return null;
         return "A year without a period now (the last one ended " + date(periods.get(periods.size() - 1).last, loc)
                 + "). Twelve months without a period is how menopause is usually defined.";
     }

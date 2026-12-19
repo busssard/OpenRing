@@ -23,7 +23,7 @@ final class BadgeViews {
     /** kv key: the newest badge date already seen; badges after it are marked New. */
     static final String SEEN = "badges_seen";
 
-    /** The tab that shows a badge's numbers: Sleep, Readiness, Screen or Activity. */
+    /** The tab that shows a badge's numbers: Sleep, Readiness, Screen, Activity, or Body for the period tracker's. */
     static int tab(int kind) {
         switch (kind) {
             case Badges.BEST_NIGHT:
@@ -34,6 +34,8 @@ final class BadgeViews {
             case Badges.PHONE_FREE:
             case Badges.CALM_SCREEN:
                 return Pages.SCREEN;
+            case Badges.YEAR_NO_PERIOD:
+                return Pages.BODY;
             default:
                 return Pages.ACTIVITY;
         }

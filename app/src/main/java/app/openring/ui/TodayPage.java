@@ -353,7 +353,8 @@ final class TodayPage {
             if (d.screen.day != null) f.screenMin = d.screen.day.totalMin;
         }
         for (app.openring.core.analysis.Badges.Badge b : d.badges) {
-            if (b.date.equals(d.date)) {
+            // the year without a period stays out of this line, the first thing on Today (issue #252: sensitive)
+            if (b.date.equals(d.date) && app.openring.core.analysis.Badges.inDayLine(b.kind)) {
                 f.badge = app.openring.core.analysis.Badges.NAMES[b.kind];
                 break;
             }

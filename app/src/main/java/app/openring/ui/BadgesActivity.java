@@ -86,6 +86,11 @@ public final class BadgesActivity extends Activity {
         boolean failed;
         /** The device whose days stand in without a ring ({@code DeviceHistory.device}), -1 with a ring: the rules' texts follow it (issue #329). */
         int device = -1;
+        /**
+         * The period tracker shows and the person said the periods stopped: the year without a period is listed under Each badge
+         * also before it is earned (issue #252). Otherwise only once earned, so nobody else sees a chip about periods.
+         */
+        boolean periodListed;
     }
 
     void load() {
@@ -103,7 +108,11 @@ public final class BadgesActivity extends Activity {
                     // the nights and, without a ring, the days of the watch or the phone, as Today's badges (owner's report of 14 November)
                     app.openring.data.ShownNights.Devices dev = DayData.shownNow(ctx);
                     l.device = dev.history;
-                    l.history = BadgeDays.all(db, p.targetKcal(), p.screenExcluded(), l.today, System.currentTimeMillis() / 1000.0, dev);
+                    BadgeDays.History h = BadgeDays.all(db, p.targetKcal(), p.screenExcluded(), l.today, System.currentTimeMillis() / 1000.0, dev);
+                    // the year without a period (issue #252), from the period log beside the days
+                    boolean shown = app.openring.core.analysis.Cycles.shown(p.periodChoice(), p.sex(), p.demo());
+                    l.periodListed = shown && app.openring.core.analysis.Cycles.day(p.periodStopped()) != null;
+                    l.history = h.with(DayData.yearWithoutPeriod(ctx, db, shown, p));
                     l.seen = BadgeViews.seen(db);
                     // opening the page marks every badge as seen; written here, before Today can load again
                     BadgeViews.writeSeen(db, Badges.newest(l.history.badges));
@@ -224,7 +233,7 @@ public final class BadgesActivity extends Activity {
         cal.addView(Ui.gap(this, 6));
         cal.addView(view, Ui.matchWrap());
         cal.addView(Ui.gap(this, 6));
-        cal.addView(legend());
+        cal.addView(legend(all));
         cal.addView(Ui.gap(this, 8));
         cal.addView(readout);
         body.addView(cal);
@@ -253,6 +262,7 @@ public final class BadgesActivity extends Activity {
                 n++;
                 if (last == null || b.date.isAfter(last)) last = b.date;
             }
+            if (k == Badges.YEAR_NO_PERIOD && last == null && !l.periodListed) continue;
             counts[k] = Explain.badgeCount(n, last, today);
             rules[k] = Explain.badgeRule(k, l.device);
             lasts[k] = last;
@@ -296,19 +306,24 @@ public final class BadgesActivity extends Activity {
 
     /** Marks the touched kind's chip and shows its count and rule under the grid; Open that day only for a kind earned. */
     void pick(LinearLayout[] chips, int[] levels, int k, TextView rule, String[] counts, String[] rules, LocalDate[] lasts, TextView openDay) {
-        for (int i = 0; i < chips.length; i++) chips[i].setBackground(BadgeViews.frame(this, i, levels[i], i == k));
+        for (int i = 0; i < chips.length; i++) if (chips[i] != null) chips[i].setBackground(BadgeViews.frame(this, i, levels[i], i == k));
         rule.setText(Badges.NAMES[k] + ": " + (lasts[k] == null ? "not earned yet" : counts[k]) + ". " + rules[k]);
         openDay.setVisibility(lasts[k] == null ? View.GONE : View.VISIBLE);
     }
 
-    /** One line under the calendar: a dot in each colour the badges have, with its tab's name (Sleep, Readiness, ...). */
-    View legend() {
+    /**
+     * One line under the calendar: a dot in each colour the badges have, with its tab's name (Sleep, Readiness, ...); Period only
+     * when a year without a period is among {@code all} (issue #252).
+     */
+    View legend(List<Badges.Badge> all) {
         LinearLayout row = Ui.hbox(this);
         row.setGravity(Gravity.CENTER);
         boolean[] done = new boolean[Badges.GROUPS];
+        boolean period = false;
+        for (Badges.Badge b : all) period |= b.kind == Badges.YEAR_NO_PERIOD;
         for (int k = 0; k < Badges.KINDS; k++) {
             int g = Badges.group(k);
-            if (done[g]) continue;
+            if (done[g] || k == Badges.YEAR_NO_PERIOD && !period) continue;
             done[g] = true;
             View dot = new View(this);
             dot.setBackground(Ui.rounded(BadgeViews.color(k), Ui.dp(this, 3)));

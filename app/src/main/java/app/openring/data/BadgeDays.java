@@ -61,6 +61,17 @@ public final class BadgeDays {
         }, from, to, first(db, today, dev), today);
     }
 
+    /**
+     * The year without a period (issue #252) from the period log of {@code db} ({@link Badges#yearWithoutPeriod}), added beside
+     * the day badges with {@link Badges#with}: it comes from the log, so the days the other badges read stay as they are (#536).
+     * {@code periodStopped}: the day the person said "My periods have stopped", null when not or while the period tracker is
+     * hidden; then nothing is read and the answer is null. Reads only.
+     */
+    public static Badges.Badge yearWithoutPeriod(Db db, LocalDate periodStopped, LocalDate today) {
+        if (periodStopped == null) return null;
+        return Badges.yearWithoutPeriod(Periods.cycles(db, today, periodStopped));
+    }
+
     /** The Badges page's history: every badge, and how many nights with a sleep score there are. */
     public static final class History {
         public final List<Badges.Badge> badges;
@@ -72,6 +83,11 @@ public final class BadgeDays {
             this.badges = badges;
             this.nights = nights;
             this.stepDays = stepDays;
+        }
+
+        /** The same history with {@code extra} among its badges ({@link Badges#with}), for the year without a period (issue #252). */
+        public History with(Badges.Badge extra) {
+            return new History(Badges.with(badges, extra), nights, stepDays);
         }
     }
 

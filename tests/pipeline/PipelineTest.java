@@ -959,6 +959,7 @@ public class PipelineTest {
         watchOnlyBackupReview();
         phoneWriteLockReview();
         badges265();
+        yearBadge252();
         tilesLayout();
         phase1a2_252();
         methods383();
@@ -3384,7 +3385,7 @@ public class PipelineTest {
         }
         check("#265 demo: BadgeDays takes the stored day fields", fields && days.size() == (int) java.time.temporal.ChronoUnit.DAYS.between(first, today) + 1, days.size());
         List<app.openring.core.analysis.Badges.Badge> got = app.openring.core.analysis.Badges.of(days, today);
-        int[] per = new int[app.openring.core.analysis.Badges.KINDS];
+        int[] per = new int[app.openring.core.analysis.Badges.DAY_KINDS]; // the year without a period comes from the period log (issue #252)
         StringBuilder sb = new StringBuilder();
         for (app.openring.core.analysis.Badges.Badge b : got) {
             per[b.kind]++;
@@ -13145,7 +13146,7 @@ public class PipelineTest {
         long t0 = System.currentTimeMillis();
         app.openring.data.BadgeDays.History h = app.openring.data.BadgeDays.all(db, 0, excluded, today, now);
         long ms = System.currentTimeMillis() - t0;
-        int[] per = new int[app.openring.core.analysis.Badges.KINDS];
+        int[] per = new int[app.openring.core.analysis.Badges.DAY_KINDS]; // the year without a period comes from the period log (issue #252)
         for (app.openring.core.analysis.Badges.Badge x : h.badges) per[x.kind]++;
         check("#265 3 years of days read in one pass, quickly", ms < 10000 && h.nights >= 3 * 365 - 1, ms + " ms, " + h.nights + " nights");
         boolean every = true;
@@ -13239,6 +13240,45 @@ public class PipelineTest {
         check("#265 a stray day 1900 does not make the page read 120 years (at most 20, quickly)", stray.badges.isEmpty() && stMs < 5000
                 && LocalDate.parse(edb.firstDay()).isBefore(oldest), stMs + " ms");
         rmTree(e.dir);
+        rmTree(c.dir);
+    }
+
+    /**
+     * The year without a period badge from a stored period log (issue #252, in the badge system of #265): {@code BadgeDays}
+     * reads it beside the day badges for Today's 7 days and the Badges page, only with the answer "My periods have stopped",
+     * none after a period logged later, the day badges as before, nothing stored changed by reading.
+     */
+    static void yearBadge252() throws Exception {
+        Context c = freshDb("openring252-year");
+        Db db = Db.get(c);
+        LocalDate today = LocalDate.of(2027, 5, 20), said = LocalDate.of(2026, 6, 1), year = LocalDate.of(2027, 3, 7);
+        for (LocalDate s : new LocalDate[] {LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 2), LocalDate.of(2026, 3, 3)}) {
+            for (int i = 0; i < 5; i++) app.openring.data.Periods.setFlow(db, s.plusDays(i).toString(), app.openring.data.Periods.MEDIUM);
+        }
+        // a removal mark after the last period is no period, as everywhere in the tracker
+        app.openring.data.Periods.setFlow(db, "2026-08-08", app.openring.data.Periods.REMOVED);
+        ZoneId z = ZoneId.systemDefault();
+        double now = today.atStartOfDay(z).toEpochSecond() + 12 * 3600;
+        java.util.Set<String> none = new java.util.HashSet<String>();
+        String rows = allRows257(db);
+        app.openring.core.analysis.Badges.Badge y = app.openring.data.BadgeDays.yearWithoutPeriod(db, said, today);
+        check("#252y from the stored log: the badge 12 months after the last period day", y != null && y.date.equals(year)
+                && y.kind == app.openring.core.analysis.Badges.YEAR_NO_PERIOD && LocalDate.of(2026, 3, 7).equals(y.before), y);
+        check("#252y without the answer no badge", app.openring.data.BadgeDays.yearWithoutPeriod(db, null, today) == null, null);
+        app.openring.data.BadgeDays.History h = app.openring.data.BadgeDays.all(db, 0, none, today, now);
+        app.openring.data.BadgeDays.History hy = h.with(y);
+        check("#252y the Badges page: the day badges and the year, nights and step days as before", hy.badges.size() == h.badges.size() + 1
+                && hy.nights == h.nights && hy.stepDays == h.stepDays && hy.badges.contains(y) && !h.badges.contains(y), hy.badges.size());
+        List<app.openring.core.analysis.Badges.Badge> week = app.openring.data.BadgeDays.badges(db, year.minusDays(3), year.plusDays(3), 0, none, today, now);
+        List<app.openring.core.analysis.Badges.Badge> row = app.openring.core.analysis.Badges.with(week, y, year.minusDays(3), year.plusDays(3));
+        check("#252y Today's 7 days around it: the year among them", row.size() == week.size() + 1 && row.contains(y), row.size());
+        List<app.openring.core.analysis.Badges.Badge> lateRow = app.openring.core.analysis.Badges.with(
+                app.openring.data.BadgeDays.badges(db, today.minusDays(6), today, 0, none, today, now), y, today.minusDays(6), today);
+        check("#252y ... a later week: not there", !lateRow.contains(y), lateRow.size());
+        check("#252y reading changes nothing stored", allRows257(db).equals(rows), null);
+        // a period logged later ends "stopped" (the card's write clears the answer too): no badge from the log
+        app.openring.data.Periods.setFlow(db, "2027-05-01", app.openring.data.Periods.LIGHT);
+        check("#252y a period logged after it: no badge", app.openring.data.BadgeDays.yearWithoutPeriod(db, said, today) == null, null);
         rmTree(c.dir);
     }
 
