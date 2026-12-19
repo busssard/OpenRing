@@ -296,11 +296,15 @@ public final class DayData {
     /**
      * The year without a period badge (issue #252) for Today's row and the Badges page, or null: only while the period tracker
      * shows ({@code shown}) and the person said "My periods have stopped". A log that cannot be read leaves only this badge out
-     * and writes the error's kind to the log, never a date (as every read of the period log, issue #252). Off the main thread.
+     * and writes the error's kind to the log, never a date (as every read of the period log, issue #252). {@code known}: the
+     * estimate the day load already made (null when none); with the same answer it is used, so the log is not read twice.
+     * Off the main thread.
      */
-    static app.openring.core.analysis.Badges.Badge yearWithoutPeriod(Context c, Db db, boolean shown, app.openring.data.Prefs p) {
+    static app.openring.core.analysis.Badges.Badge yearWithoutPeriod(Context c, Db db, boolean shown, app.openring.data.Prefs p,
+            app.openring.core.analysis.Cycles known) {
         LocalDate stopped = shown ? app.openring.core.analysis.Cycles.day(p.periodStopped()) : null;
         if (stopped == null) return null;
+        if (known != null && stopped.equals(known.stoppedSince)) return app.openring.core.analysis.Badges.yearWithoutPeriod(known);
         try {
             return app.openring.data.BadgeDays.yearWithoutPeriod(db, stopped, LocalDate.now());
         } catch (RuntimeException e) {
@@ -499,7 +503,7 @@ public final class DayData {
                 LocalDate from = date.minusDays(app.openring.core.analysis.Badges.WEEK - 1);
                 List<app.openring.core.analysis.Badges.Badge> got = app.openring.data.BadgeDays.badges(db, from, date,
                         p.targetKcal(), p.screenExcluded(), LocalDate.now(), System.currentTimeMillis() / 1000.0, d.shown);
-                d.badges.addAll(app.openring.core.analysis.Badges.with(got, yearWithoutPeriod(c, db, d.periodShown, p), from, date));
+                d.badges.addAll(app.openring.core.analysis.Badges.with(got, yearWithoutPeriod(c, db, d.periodShown, p, d.periods), from, date));
                 d.badgesSeen = BadgeViews.seen(db);
             }
         } catch (RuntimeException e) {

@@ -660,7 +660,7 @@ public final class Explain {
 
     // the badge screens (issue #265, phase 1b)
     public static final String BADGES_ROW = "Recent badges";
-    public static final String BADGES_ROW_NOTE = "Good days and nights of the last " + Badges.WEEK + " days, compared with your own usual. "
+    public static final String BADGES_ROW_NOTE = "Good days and nights of the last " + Badges.WEEK + " days, most compared with your own usual. "
             + "Touch one to read it.";
     public static final String BADGES_OPEN = "Open that day";
     public static final String BADGES_NEW = "New";

@@ -112,7 +112,7 @@ public final class BadgesActivity extends Activity {
                     // the year without a period (issue #252), from the period log beside the days
                     boolean shown = app.openring.core.analysis.Cycles.shown(p.periodChoice(), p.sex(), p.demo());
                     l.periodListed = shown && app.openring.core.analysis.Cycles.day(p.periodStopped()) != null;
-                    l.history = h.with(DayData.yearWithoutPeriod(ctx, db, shown, p));
+                    l.history = h.with(DayData.yearWithoutPeriod(ctx, db, shown, p, null));
                     l.seen = BadgeViews.seen(db);
                     // opening the page marks every badge as seen; written here, before Today can load again
                     BadgeViews.writeSeen(db, Badges.newest(l.history.badges));

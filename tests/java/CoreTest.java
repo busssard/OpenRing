@@ -3049,6 +3049,11 @@ public class CoreTest {
         java.time.LocalDate late = year.plusDays(55);
         Badges.Badge l = Badges.yearWithoutPeriod(Cycles.of(log, null, late, late));
         check("#252y said only after the year: dated on the day it was said", l != null && l.date.equals(late) && l.count == 365 + 55, l);
+        // known behaviour: "My periods have stopped" switched off and on again after the year stores the new day, so the badge
+        // moves to that day (and shows as New again); nothing older is stored to keep the first date
+        Badges.Badge again2 = Badges.yearWithoutPeriod(Cycles.of(log, null, year.plusDays(90), year.plusDays(90)));
+        check("#252y the answer switched off and on after the year: the badge moves to the new answer day", again2 != null
+                && again2.date.equals(year.plusDays(90)) && !again2.date.equals(b.date) && again2.text.equals(b.text), again2);
         check("#252y an answer dated after today (a wrong clock): no badge yet", Badges.yearWithoutPeriod(Cycles.of(log, null, late.minusDays(1), late)) == null);
         // a period logged after the answer ends "stopped" (the card's write also clears the answer), so the badge goes too
         Map<java.time.LocalDate, Integer> again = new HashMap<java.time.LocalDate, Integer>(log);
