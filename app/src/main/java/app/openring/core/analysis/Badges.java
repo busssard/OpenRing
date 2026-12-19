@@ -43,6 +43,9 @@ import app.openring.core.Texts;
  * "Meet daily targets" does.</li>
  * <li><b>Calm screen day</b>: screen time (left out apps not counted, the day fully read) at least {@link #CALM_UNDER}
  * under its mean of the last 28 days, with at least {@link #MIN_DAYS} fully read days in them.</li>
+ * <li><b>Year without a period</b> (issue #252, the owner's wish of 30 October): 12 calendar months without a logged
+ * period day while the person has said the periods stopped ({@link #yearWithoutPeriod}). It comes from the period log, not
+ * from the days, so it is added beside them ({@link #with}).</li>
  * </ul>
  *
  * <p>Night badges (best night, restful week, recovered, phone free evening) go to the date of the main night (the day it
@@ -55,15 +58,18 @@ public final class Badges {
     private Badges() {}
 
     /** The kinds, in the order the screens list them. */
-    public static final int BEST_NIGHT = 0, RESTFUL_WEEK = 1, RECOVERED = 2, PHONE_FREE = 3, ABOVE_USUAL = 4, GOAL = 5, CALM_SCREEN = 6;
-    public static final int KINDS = 7;
+    public static final int BEST_NIGHT = 0, RESTFUL_WEEK = 1, RECOVERED = 2, PHONE_FREE = 3, ABOVE_USUAL = 4, GOAL = 5, CALM_SCREEN = 6,
+            YEAR_NO_PERIOD = 7;
+    public static final int KINDS = 8;
+    /** The kinds worked out from the days ({@link #of}): all but {@link #YEAR_NO_PERIOD}, which comes from the period log. */
+    public static final int DAY_KINDS = 7;
     public static final String[] NAMES = {"Best night", "Restful week", "Recovered", "Phone free evening", "Above your usual",
-        "Goal reached", "Calm screen day"};
+        "Goal reached", "Calm screen day", "Year without a period"};
 
     /**
      * What a badge is about, so the screens give it the colour of that tab (owner's wish of 12 November): the groups
-     * follow the app's tabs. Body and Period have no badge yet; a new kind goes into the group of the tab that shows
-     * its numbers, Other only when none fits.
+     * follow the app's tabs. Body has no badge yet; a new kind goes into the group of the tab that shows its numbers,
+     * Other only when none fits.
      */
     public static final int SLEEP = 0, READINESS = 1, ACTIVITY = 2, BODY = 3, SCREEN = 4, PERIOD = 5, OTHER = 6;
     public static final int GROUPS = 7;
@@ -83,6 +89,8 @@ public final class Badges {
             case PHONE_FREE:
             case CALM_SCREEN:
                 return SCREEN;
+            case YEAR_NO_PERIOD:
+                return PERIOD;
             default:
                 return OTHER;
         }
@@ -238,7 +246,7 @@ public final class Badges {
         List<Badge> out = new ArrayList<Badge>();
         Day[] at = grid(days, today);
         Badge[][] got = run(at, true);
-        for (int i = 0; i < at.length; i++) for (int k = 0; k < KINDS; k++) if (got[i][k] != null) out.add(got[i][k]);
+        for (int i = 0; i < at.length; i++) for (int k = 0; k < DAY_KINDS; k++) if (got[i][k] != null) out.add(got[i][k]);
         return out;
     }
 
@@ -259,7 +267,7 @@ public final class Badges {
     /** Every rule over the grid; {@code pause}: with "at most once in 7 days" (without it: where a rule would fire at all). */
     private static Badge[][] run(Day[] at, boolean pause) {
         int n = at.length;
-        Badge[][] got = new Badge[n][KINDS];
+        Badge[][] got = new Badge[n][DAY_KINDS];
         // above your usual: the steps of the newest worn days before i (at most 28), kept as the dates move on
         double[] usual = new double[USUAL_DAYS];
         int usualN = 0, usualHead = 0;
@@ -374,6 +382,51 @@ public final class Badges {
             }
             back *= 2;
         }
+    }
+
+    // ---------------------------------------------------------------- the year without a period (issue #252)
+
+    /**
+     * The badge for a year without a period, or null: the person has said "My periods have stopped" and it is still in force
+     * ({@link Cycles#stopped}: no period logged on that day or later), at least one period is logged, and
+     * {@link Cycles#yearDate} (12 calendar months after the last period day) has come. Its date is that day, or the day the
+     * person said so when that came later, so it is never dated before their own answer; never after {@code c.today}. One
+     * badge at most: it comes from the log as it is now, so a period logged later (which ends "stopped") takes it away, as it
+     * takes away the card's line. Spotting is no period, as everywhere in the tracker.
+     */
+    public static Badge yearWithoutPeriod(Cycles c) {
+        if (c == null || !c.stopped || c.stoppedSince == null || c.periods.isEmpty()) return null;
+        LocalDate year = c.yearDate();
+        LocalDate on = c.stoppedSince.isAfter(year) ? c.stoppedSince : year;
+        if (on.isAfter(c.today)) return null;
+        LocalDate last = c.periods.get(c.periods.size() - 1).last;
+        int days = (int) ChronoUnit.DAYS.between(last, on);
+        String text = Cycles.YEAR_MONTHS + " months without a period in your log (the last one ended " + date(last, on)
+                + "), and you said your periods have stopped";
+        return new Badge(on, YEAR_NO_PERIOD, days, Double.NaN, days, last, text);
+    }
+
+    /** {@link #with(List, Badge, LocalDate, LocalDate)} for every date (the Badges page). */
+    public static List<Badge> with(List<Badge> badges, Badge extra) {
+        return with(badges, extra, null, null);
+    }
+
+    /**
+     * {@code badges} (by date, then kind, as {@link #of} gives them) with {@code extra} in its place when it is not null and its
+     * date lies from {@code from} to {@code to} (null: no limit); a new list, {@code badges} stays as it is. Never two of one
+     * kind on one date.
+     */
+    public static List<Badge> with(List<Badge> badges, Badge extra, LocalDate from, LocalDate to) {
+        List<Badge> out = new ArrayList<Badge>(badges);
+        if (extra == null || from != null && extra.date.isBefore(from) || to != null && extra.date.isAfter(to)) return out;
+        int at = 0;
+        for (Badge b : out) {
+            if (b.date.isAfter(extra.date) || b.date.equals(extra.date) && b.kind > extra.kind) break;
+            if (b.date.equals(extra.date) && b.kind == extra.kind) return out;
+            at++;
+        }
+        out.add(at, extra);
+        return out;
     }
 
     // ---------------------------------------------------------------- the rules
@@ -620,6 +673,14 @@ public final class Badges {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH),
             DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    /**
+     * Whether Today's Your day line may name this kind when it was earned on the day shown: every kind but the year without a
+     * period (issue #252), which is sensitive and stays on the badge row and the Badges page.
+     */
+    public static boolean inDayLine(int kind) {
+        return kind >= 0 && kind < DAY_KINDS;
+    }
 
     /** Badges from the night (sleep, readiness, the evening before), shown with the night; the others with the day. */
     public static boolean fromNight(int kind) {

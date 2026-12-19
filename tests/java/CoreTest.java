@@ -1525,6 +1525,7 @@ public class CoreTest {
         badgeScreens265();
         recent265();
         lookBack265();
+        yearBadge252();
         connectPlan195();
         watchSetupWayBack351();
         start373();
@@ -2828,7 +2829,8 @@ public class CoreTest {
         check("#265 badges come by date", ordered);
         check("#265 every badge text is plain, no dash as punctuation", plain);
         boolean everyKind = true;
-        for (int k = 0; k < Badges.KINDS; k++) everyKind &= per[k] > 0;
+        for (int k = 0; k < Badges.DAY_KINDS; k++) everyKind &= per[k] > 0;
+        everyKind &= per[Badges.YEAR_NO_PERIOD] == 0; // it comes from the period log, never from the days (issue #252)
         check("#265 the made up years earn every kind " + Arrays.toString(per), everyKind);
         check("#265 a left out day never has a badge", noneOnLeftOut265(years, all));
 
@@ -2854,10 +2856,10 @@ public class CoreTest {
         boolean all = Badges.NAMES.length == Badges.KINDS && Badges.GROUP_NAMES.length == Badges.GROUPS;
         for (int k = 0; k < Badges.KINDS; k++) all &= Badges.group(k) >= 0 && Badges.group(k) < Badges.GROUPS && Badges.group(k) != Badges.OTHER;
         check("#265 every badge kind has a group of its own tab, none is Other", all);
-        int[] want = {Badges.SLEEP, Badges.SLEEP, Badges.READINESS, Badges.SCREEN, Badges.ACTIVITY, Badges.ACTIVITY, Badges.SCREEN};
+        int[] want = {Badges.SLEEP, Badges.SLEEP, Badges.READINESS, Badges.SCREEN, Badges.ACTIVITY, Badges.ACTIVITY, Badges.SCREEN, Badges.PERIOD};
         int[] got = new int[Badges.KINDS];
         for (int k = 0; k < Badges.KINDS; k++) got[k] = Badges.group(k);
-        eq("#265 groups: best night and restful week sleep, recovered readiness, steps and goal activity, evenings and calm days screen",
+        eq("#265 groups: best night and restful week sleep, recovered readiness, steps and goal activity, evenings and calm days screen, the year without a period period",
                 Arrays.toString(got), Arrays.toString(want));
         check("#265 a number that is no kind is Other", Badges.group(-1) == Badges.OTHER && Badges.group(Badges.KINDS) == Badges.OTHER);
         eq("#265 group names follow the tabs", Arrays.asList(Badges.GROUP_NAMES), Arrays.asList("Sleep", "Readiness", "Activity", "Body", "Screen", "Period", "Other"));
@@ -3010,6 +3012,143 @@ public class CoreTest {
             out.add(x);
         }
         return out;
+    }
+
+    /** A period log of 5 days a period, each start given; every day {@code Cycles.MEDIUM}. */
+    static Map<java.time.LocalDate, Integer> log252y(java.time.LocalDate... starts) {
+        Map<java.time.LocalDate, Integer> m = new HashMap<java.time.LocalDate, Integer>();
+        for (java.time.LocalDate s : starts) for (int i = 0; i < 5; i++) m.put(s.plusDays(i), Cycles.MEDIUM);
+        return m;
+    }
+
+    /**
+     * The year without a period badge (issue #252, the owner's wish of 30 October, built in the badge system of #265): earned once
+     * on the day 12 calendar months after the last period day, only while the person says the periods stopped, never before
+     * that answer, gone with a period logged later, across leap years, beside the day badges of Today's 7 days.
+     */
+    static void yearBadge252() {
+        java.time.LocalDate s1 = java.time.LocalDate.of(2026, 1, 5), s2 = java.time.LocalDate.of(2026, 2, 2), s3 = java.time.LocalDate.of(2026, 3, 3);
+        Map<java.time.LocalDate, Integer> log = log252y(s1, s2, s3);
+        java.time.LocalDate last = s3.plusDays(4), said = java.time.LocalDate.of(2026, 6, 1), year = java.time.LocalDate.of(2027, 3, 7);
+        eq("#252y the last period day", last, java.time.LocalDate.of(2026, 3, 7));
+        eq("#252y the year is complete 12 calendar months after it", Cycles.of(log, null, year, said).yearDate(), year);
+        check("#252y the day before: no badge, no card line", Badges.yearWithoutPeriod(Cycles.of(log, null, year.minusDays(1), said)) == null
+                && Cycles.of(log, null, year.minusDays(1), said).yearLine(Locale.ENGLISH) == null);
+        Badges.Badge b = Badges.yearWithoutPeriod(Cycles.of(log, null, year, said));
+        check("#252y on the day: the badge, its kind, the last period day", b != null && b.date.equals(year) && b.kind == Badges.YEAR_NO_PERIOD
+                && last.equals(b.before) && b.count == 365, b);
+        eq("#252y its text", b.text, "12 months without a period in your log (the last one ended 7 Mar 2026), and you said your periods have stopped");
+        check("#252y the card says so on the same day", Cycles.of(log, null, year, said).yearLine(Locale.ENGLISH) != null);
+        Badges.Badge later = Badges.yearWithoutPeriod(Cycles.of(log, null, year.plusDays(300), said));
+        check("#252y earned once: months later still the one badge on the same date", later != null && later.date.equals(year) && later.text.equals(b.text));
+        check("#252y without the answer: no badge", Badges.yearWithoutPeriod(Cycles.of(log, null, year.plusDays(30), null)) == null);
+        check("#252y no period logged at all: no badge, also with the answer", Badges.yearWithoutPeriod(Cycles.of(null, null, year, said)) == null
+                && Badges.yearWithoutPeriod(Cycles.of(new HashMap<java.time.LocalDate, Integer>(), null, year.plusYears(3), said)) == null);
+        check("#252y no estimate: no badge", Badges.yearWithoutPeriod(null) == null);
+        // the answer came after the year: the badge is dated on the answer, never before it
+        java.time.LocalDate late = year.plusDays(55);
+        Badges.Badge l = Badges.yearWithoutPeriod(Cycles.of(log, null, late, late));
+        check("#252y said only after the year: dated on the day it was said", l != null && l.date.equals(late) && l.count == 365 + 55, l);
+        // known behaviour: "My periods have stopped" switched off and on again after the year stores the new day, so the badge
+        // moves to that day (and shows as New again); nothing older is stored to keep the first date
+        Badges.Badge again2 = Badges.yearWithoutPeriod(Cycles.of(log, null, year.plusDays(90), year.plusDays(90)));
+        check("#252y the answer switched off and on after the year: the badge moves to the new answer day", again2 != null
+                && again2.date.equals(year.plusDays(90)) && !again2.date.equals(b.date) && again2.text.equals(b.text), again2);
+        check("#252y an answer dated after today (a wrong clock): no badge yet", Badges.yearWithoutPeriod(Cycles.of(log, null, late.minusDays(1), late)) == null);
+        // a period logged after the answer ends "stopped" (the card's write also clears the answer), so the badge goes too
+        Map<java.time.LocalDate, Integer> again = new HashMap<java.time.LocalDate, Integer>(log);
+        again.put(year.plusDays(20), Cycles.LIGHT);
+        check("#252y a period logged after it: no badge, no card line", Badges.yearWithoutPeriod(Cycles.of(again, null, year.plusDays(21), said)) == null
+                && Cycles.of(again, null, year.plusDays(21), said).yearLine(Locale.ENGLISH) == null);
+        Map<java.time.LocalDate, Integer> before = new HashMap<java.time.LocalDate, Integer>(log);
+        before.put(java.time.LocalDate.of(2026, 12, 1), Cycles.HEAVY);
+        check("#252y a period logged before the year was full (after the answer): no badge", Badges.yearWithoutPeriod(Cycles.of(before, null, year, said)) == null);
+        Map<java.time.LocalDate, Integer> forgot = new HashMap<java.time.LocalDate, Integer>(log);
+        forgot.put(java.time.LocalDate.of(2026, 4, 2), Cycles.LIGHT); // a forgotten day before the answer moves the year
+        Badges.Badge moved = Badges.yearWithoutPeriod(Cycles.of(forgot, null, java.time.LocalDate.of(2027, 4, 2), said));
+        check("#252y a forgotten period day logged before the answer moves the year", moved != null && moved.date.equals(java.time.LocalDate.of(2027, 4, 2))
+                && Badges.yearWithoutPeriod(Cycles.of(forgot, null, java.time.LocalDate.of(2027, 4, 1), said)) == null, moved);
+        Map<java.time.LocalDate, Integer> spot = new HashMap<java.time.LocalDate, Integer>(log);
+        spot.put(java.time.LocalDate.of(2026, 9, 9), Cycles.SPOTTING);
+        Badges.Badge sp = Badges.yearWithoutPeriod(Cycles.of(spot, null, year, said));
+        check("#252y spotting is no period: the badge on the same day", sp != null && sp.date.equals(year));
+
+        // ---- leap years: 12 calendar months, the card's line on the same day ----
+        Map<java.time.LocalDate, Integer> mar = log252y(java.time.LocalDate.of(2027, 2, 25)); // last day 1 Mar 2027
+        java.time.LocalDate saidMar = java.time.LocalDate.of(2027, 6, 1), y28 = java.time.LocalDate.of(2028, 3, 1);
+        Badges.Badge leap = Badges.yearWithoutPeriod(Cycles.of(mar, null, y28, saidMar));
+        check("#252y a 29 February in the year: not on 29 Feb 2028 (365 days), on 1 Mar 2028 (366)",
+                Badges.yearWithoutPeriod(Cycles.of(mar, null, y28.minusDays(1), saidMar)) == null && leap != null && leap.date.equals(y28) && leap.count == 366, leap);
+        check("#252y ... the card's line on the same day", Cycles.of(mar, null, y28.minusDays(1), saidMar).yearLine(Locale.ENGLISH) == null
+                && Cycles.of(mar, null, y28, saidMar).yearLine(Locale.ENGLISH) != null);
+        Map<java.time.LocalDate, Integer> feb29 = log252y(java.time.LocalDate.of(2028, 2, 25)); // last day 29 Feb 2028
+        Badges.Badge f29 = Badges.yearWithoutPeriod(Cycles.of(feb29, null, java.time.LocalDate.of(2029, 2, 28), java.time.LocalDate.of(2028, 6, 1)));
+        check("#252y last period day 29 Feb 2028: the year is full on 28 Feb 2029", f29 != null && f29.date.equals(java.time.LocalDate.of(2029, 2, 28))
+                && Badges.yearWithoutPeriod(Cycles.of(feb29, null, java.time.LocalDate.of(2029, 2, 27), java.time.LocalDate.of(2028, 6, 1))) == null, f29);
+
+        // ---- beside the day badges: Today's 7 days and the whole history ----
+        List<Badges.Day> d = new ArrayList<Badges.Day>();
+        java.time.LocalDate first = year.minusDays(40);
+        for (int i = 0; i <= 45; i++) {
+            Badges.Day x = new Badges.Day(first.plusDays(i));
+            x.sleepScore = i == 40 ? 95 : i == 43 ? 96 : 80; // best nights on the year's day and 3 days after
+            d.add(x);
+        }
+        java.time.LocalDate today = first.plusDays(45);
+        List<Badges.Badge> days = Badges.of(d, today);
+        List<String> plainDays = new ArrayList<String>();
+        for (Badges.Badge x : days) plainDays.add(x.toString());
+        Badges.Badge y = Badges.yearWithoutPeriod(Cycles.of(log, null, today, said));
+        List<Badges.Badge> all = Badges.with(days, y);
+        List<String> order = new ArrayList<String>();
+        for (Badges.Badge x : all) order.add(x.date + " " + x.kind);
+        eq("#252y beside the day badges: by date, then kind", order, Arrays.asList(year + " " + Badges.BEST_NIGHT, year + " " + Badges.YEAR_NO_PERIOD,
+                year.plusDays(3) + " " + Badges.BEST_NIGHT));
+        List<String> after = new ArrayList<String>();
+        for (Badges.Badge x : days) after.add(x.toString());
+        check("#252y the day badges' list is not changed", after.equals(plainDays));
+        check("#252y Today's 7 days with the year's day: in", Badges.with(days, y, year.minusDays(3), year.plusDays(3)).size() == days.size() + 1);
+        check("#252y ... a week after it: out", Badges.with(days, y, year.plusDays(4), year.plusDays(10)).size() == days.size()
+                && Badges.with(days, y, year.minusDays(10), year.minusDays(1)).size() == days.size());
+        check("#252y never two of one kind on a date, nothing for no badge", Badges.with(all, y).size() == all.size() && Badges.with(days, null).size() == days.size());
+        // the look back (#536) reads the days as before: the year badge needs none of them
+        final List<Badges.Day> dd = d;
+        final int[] reads = {0};
+        Badges.Reader reader = new Badges.Reader() {
+            @Override
+            public List<Badges.Day> from(java.time.LocalDate start) {
+                reads[0]++;
+                List<Badges.Day> out = new ArrayList<Badges.Day>();
+                for (Badges.Day x : dd) if (!x.date.isBefore(start)) out.add(x);
+                return out;
+            }
+        };
+        List<Badges.Badge> week = Badges.with(Badges.recent(reader, today.minusDays(1), today, first, today), y, today.minusDays(1), today);
+        List<Badges.Badge> week2 = Badges.with(Badges.recent(reader, year.minusDays(2), year.plusDays(4), first, today), y, year.minusDays(2), year.plusDays(4));
+        List<String> want = new ArrayList<String>(), got = new ArrayList<String>();
+        for (Badges.Badge x : all) if (!x.date.isBefore(year.minusDays(2)) && !x.date.isAfter(year.plusDays(4))) want.add(x.toString());
+        for (Badges.Badge x : week2) got.add(x.toString());
+        check("#252y Today's row: exactly the whole history's badges of its days, the year among them", got.equals(want) && got.size() == 3, got);
+        check("#252y ... and none on days without it", week.isEmpty() && reads[0] > 0);
+        List<Badges.Badge> none = Badges.with(Badges.recent(new Badges.Reader() {
+            @Override
+            public List<Badges.Day> from(java.time.LocalDate start) {
+                return new ArrayList<Badges.Day>();
+            }
+        }, year.minusDays(6), year, null, year), y, year.minusDays(6), year);
+        check("#252y without any day history the year still shows", none.size() == 1 && none.get(0).kind == Badges.YEAR_NO_PERIOD);
+
+        // ---- its place, colour group and texts ----
+        check("#252y the group is Period, a day badge, kept out of the Your day line", Badges.group(Badges.YEAR_NO_PERIOD) == Badges.PERIOD
+                && !Badges.fromNight(Badges.YEAR_NO_PERIOD) && !Badges.inDayLine(Badges.YEAR_NO_PERIOD) && Badges.inDayLine(Badges.BEST_NIGHT)
+                && Badges.inDayLine(Badges.CALM_SCREEN) && !Badges.inDayLine(-1) && !Badges.inDayLine(Badges.KINDS));
+        eq("#252y its name", Badges.NAMES[Badges.YEAR_NO_PERIOD], "Year without a period");
+        String ex = app.openring.ui.Explain.badge(Badges.YEAR_NO_PERIOD);
+        check("#252y its Explain line: the 12 months, the answer, only the log, no medical finding, plain", plain265(ex) && plain265(b.text)
+                && ex.contains("12 months") && ex.contains("said that your periods have stopped") && ex.contains("not a medical finding")
+                && ex.equals(app.openring.ui.Explain.badge(Badges.YEAR_NO_PERIOD, MainDevice.PHONE)), ex);
+        check("#252y the badge's own text makes no medical statement", !b.text.toLowerCase(Locale.ROOT).contains("menopause")
+                && !ex.toLowerCase(Locale.ROOT).contains("menopause"));
     }
 
     /**

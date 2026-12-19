@@ -660,7 +660,7 @@ public final class Explain {
 
     // the badge screens (issue #265, phase 1b)
     public static final String BADGES_ROW = "Recent badges";
-    public static final String BADGES_ROW_NOTE = "Good days and nights of the last " + Badges.WEEK + " days, compared with your own usual. "
+    public static final String BADGES_ROW_NOTE = "Good days and nights of the last " + Badges.WEEK + " days, most compared with your own usual. "
             + "Touch one to read it.";
     public static final String BADGES_OPEN = "Open that day";
     public static final String BADGES_NEW = "New";
@@ -825,6 +825,10 @@ public final class Explain {
                 return "Calm screen day: at least " + Math.round(Badges.CALM_UNDER * 100) + "% less screen time than your usual (your average "
                         + "over the last " + weeks + ", at least " + Badges.MIN_DAYS + " fully read days). Counted as on the Screen tab: apps "
                         + "you left out do not count, and only days whose phone log was read completely.";
+            case Badges.YEAR_NO_PERIOD:
+                return "Year without a period: no period logged for " + app.openring.core.analysis.Cycles.YEAR_MONTHS + " months, counted "
+                        + "from your last period day, once you have said that your periods have stopped (Period card or Settings). "
+                        + "It only counts your own log and is not a medical finding. Logging a period day again takes it away.";
             default:
                 return null;
         }

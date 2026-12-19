@@ -294,6 +294,26 @@ public final class DayData {
     }
 
     /**
+     * The year without a period badge (issue #252) for Today's row and the Badges page, or null: only while the period tracker
+     * shows ({@code shown}) and the person said "My periods have stopped". A log that cannot be read leaves only this badge out
+     * and writes the error's kind to the log, never a date (as every read of the period log, issue #252). {@code known}: the
+     * estimate the day load already made (null when none); with the same answer it is used, so the log is not read twice.
+     * Off the main thread.
+     */
+    static app.openring.core.analysis.Badges.Badge yearWithoutPeriod(Context c, Db db, boolean shown, app.openring.data.Prefs p,
+            app.openring.core.analysis.Cycles known) {
+        LocalDate stopped = shown ? app.openring.core.analysis.Cycles.day(p.periodStopped()) : null;
+        if (stopped == null) return null;
+        if (known != null && stopped.equals(known.stoppedSince)) return app.openring.core.analysis.Badges.yearWithoutPeriod(known);
+        try {
+            return app.openring.data.BadgeDays.yearWithoutPeriod(db, stopped, LocalDate.now());
+        } catch (RuntimeException e) {
+            app.openring.ble.RingManager.get(c).log("badges: the period log could not be read: " + e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /**
      * Notes a part of loading {@code date} that failed and kept its fallback (issue #235): a warning in Android's log
      * with the stack trace, a line with the full error in the app's Log tab, and for the data check
      * {@link app.openring.data.DataCheck#LOAD_ERROR}, a {@link app.openring.core.LoadNote} line without the error's
@@ -476,11 +496,14 @@ public final class DayData {
             }
         }
         try {
-            // the Recent badges row on Today (issue #265): one read of the 7 days and the weeks before them
+            // the Recent badges row on Today (issue #265): one read of the 7 days and the weeks before them; the year without a
+            // period (issue #252) only while the tracker shows and the person said the periods stopped
             app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
             if (p.badgesOn()) {
-                d.badges.addAll(app.openring.data.BadgeDays.badges(db, date.minusDays(app.openring.core.analysis.Badges.WEEK - 1), date,
-                        p.targetKcal(), p.screenExcluded(), LocalDate.now(), System.currentTimeMillis() / 1000.0, d.shown));
+                LocalDate from = date.minusDays(app.openring.core.analysis.Badges.WEEK - 1);
+                List<app.openring.core.analysis.Badges.Badge> got = app.openring.data.BadgeDays.badges(db, from, date,
+                        p.targetKcal(), p.screenExcluded(), LocalDate.now(), System.currentTimeMillis() / 1000.0, d.shown);
+                d.badges.addAll(app.openring.core.analysis.Badges.with(got, yearWithoutPeriod(c, db, d.periodShown, p, d.periods), from, date));
                 d.badgesSeen = BadgeViews.seen(db);
             }
         } catch (RuntimeException e) {
