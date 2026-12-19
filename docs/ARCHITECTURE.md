@@ -1310,6 +1310,21 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   point within 30 minutes, none in a left out time, #254) for phase 1b's charts. The Data check counts the days with both and
   the paired nights of 14 days (`ShownNights.bothLine`, counts only). The Steps tile's note names the device the day's steps
   come from (`Day.base`, #370), not the main device setting.
+* **Charts with Main device, Ring, Watch or Both** (issue #505, phase 1b1, `core/ChartDevices`, `ui/BothViews`): Body's "Heart
+  rate today" and Sleep's "Heart rate" of the ring's night get the chips "Main device, Ring, Watch, Both", only on a day where
+  both devices have data for that chart (`BothDevices.bothDayHeart`: each device's own line, `Source.line()`, has a point;
+  `BothDevices.bothNightHeart`: the watch's own night pairs with the ring's by overlap and has readings,
+  `Day.otherNightHeart`). Main device is the chart as before; Ring and Watch draw one device alone, its gaps empty; Both draws
+  the ring's line (violet, no fill) and the watch's (blue) on one axis (on Sleep over both nights, `BothDevices.span`), and
+  touch reads both at the touched minute, each its nearest reading within 30 minutes (`BothDevices.nearest`, `tip`: "14:05
+  ring 62, watch 65 bpm", "no reading", "left out" in a left out time of the ring). What each choice draws is
+  `BothDevices.lines`; the numbers on the card always come from the main line (JVM test on WatchTest's days). The choice is
+  saved per chart by its tile key, per tab (`Prefs.charts`, `charts_<tab>`, demo mode its own), as "key=word" entries
+  (`ChartDevices.parse`, `set`: Main device saves nothing). In Rearrange tiles the chips and the tile menu ("Show main device"
+  .. "Show both", `Tiles.Chart`) write the session's draft (`LayoutDraft.loadCharts`), saved with Save; Reset and Settings'
+  Reset layout put every chart on Main device, and Settings' count counts a tab with a choice. The backup writes the person's
+  own choices key by key (`"charts": {"body": {"heart rate today": "both"}}`); a restore sets every tab from it, an older
+  backup without `charts` keeps the phone's choices. Phase 1b2 adds the two stage rows of the night chart.
 * **Statistics without a ring** (`core/DeviceHistory`, `ui/HistoryViews`, `data/WatchHistory`; owner's report of 13 November):
   with only the watch (or only the phone) each tab gets the statistics a ring has, worked out on each day load from the stored
   rows (`DeviceHistory.range`: 30 days before the shown day, the strip's oldest night, to 30 after it, at most today, plus the 35

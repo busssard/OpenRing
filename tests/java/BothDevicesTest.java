@@ -1,4 +1,5 @@
 import app.openring.core.BothDevices;
+import app.openring.core.ChartDevices;
 import app.openring.core.MainDevice;
 import app.openring.core.analysis.LeftOut;
 import app.openring.core.analysis.TS;
@@ -61,6 +62,12 @@ public class BothDevicesTest {
         valueAt();
         notes370();
         texts();
+        lines1b();
+        numbersStay1b();
+        dayHeart1b();
+        nightHeart1b();
+        tips1b();
+        review547();
         System.out.println("both devices: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -435,5 +442,177 @@ public class BothDevicesTest {
                 + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.");
         check("#505 texts are plain (no dashes)", plain(app.openring.ui.Explain.BOTH_LINE) && plain(BothDevices.checkLine(1, 0))
                 && plain("Ring 8,410, watch 9,120 (watch worn 6 of 24 hours)"));
+    }
+
+    // ---------------------------------------------------------------- phase 1b: the charts with Main device, Ring, Watch or Both
+
+    static TS ts(double... tv) {
+        TS s = new TS();
+        for (int i = 0; i + 1 < tv.length; i += 2) s.add(tv[i], tv[i + 1]);
+        return s;
+    }
+
+    static void lines1b() {
+        TS main = ts(1, 60), ring = ts(1, 61), watch = ts(1, 62);
+        int[] choices = {ChartDevices.MAIN, ChartDevices.RING, ChartDevices.WATCH, ChartDevices.BOTH};
+        BothDevices.Lines m = BothDevices.lines(ChartDevices.MAIN, true, main, ring, watch);
+        check("#505 1b lines: Main device draws the main line alone, today's chart", m.a == main && m.b == null && m.deviceA == -1 && !m.both() && m.shown == ChartDevices.MAIN);
+        BothDevices.Lines r = BothDevices.lines(ChartDevices.RING, true, main, ring, watch);
+        check("#505 1b lines: Ring draws the ring's own line", r.a == ring && r.b == null && r.deviceA == MainDevice.RING && r.shown == ChartDevices.RING);
+        BothDevices.Lines w = BothDevices.lines(ChartDevices.WATCH, true, main, ring, watch);
+        check("#505 1b lines: Watch draws the watch's own line", w.a == watch && w.b == null && w.deviceA == MainDevice.WATCH);
+        BothDevices.Lines b = BothDevices.lines(ChartDevices.BOTH, true, main, ring, watch);
+        check("#505 1b lines: Both draws the ring's and the watch's, the ring first", b.both() && b.a == ring && b.b == watch
+                && b.deviceA == MainDevice.RING && b.deviceB == MainDevice.WATCH);
+        boolean alwaysMain = true;
+        for (int c : choices) {
+            BothDevices.Lines x = BothDevices.lines(c, false, main, ring, watch);
+            alwaysMain &= x.a == main && x.b == null && x.deviceA == -1 && x.shown == ChartDevices.MAIN;
+        }
+        check("#505 1b lines: without data from both every choice draws Main device (one device sees nothing new)", alwaysMain);
+        BothDevices.Lines unknown = BothDevices.lines(9, true, main, ring, watch);
+        check("#505 1b lines: an unknown choice is Main device", unknown.a == main && unknown.shown == ChartDevices.MAIN);
+        BothDevices.Lines empty = BothDevices.lines(ChartDevices.BOTH, true, null, null, null);
+        check("#505 1b lines: a missing line is an empty one, never null", empty.a != null && empty.b != null && empty.a.size() == 0 && empty.b.size() == 0);
+    }
+
+    /** The choice never changes a number: on WatchTest's 30 made up days the day and its heart rate numbers are the same for every choice. */
+    static void numbersStay1b() throws Exception {
+        boolean same = true;
+        int days = 0, both = 0;
+        for (Object[] c : WatchTest.srcCases()) {
+            LocalDate d = (LocalDate) c[1];
+            double f = from(d, Z), t = to(d, Z);
+            for (int main : new int[] {MainDevice.RING, MainDevice.WATCH}) {
+                MainDevice.Day x = MainDevice.of(main, d, f, t, Z, (MainDevice.Ring) c[2], (MainDevice.Watch) c[3]);
+                String before = WatchTest.srcPrint(x);
+                app.openring.core.analysis.DayHeart h0 = app.openring.core.analysis.DayHeart.of(x.hr, f, t);
+                boolean has = BothDevices.bothDayHeart(x);
+                if (has) both++;
+                for (int choice = 0; choice < ChartDevices.count(); choice++) {
+                    BothDevices.Lines l = BothDevices.lines(choice, has, x.hr, BothDevices.dayHeart(x, MainDevice.RING), BothDevices.dayHeart(x, MainDevice.WATCH));
+                    // the card's numbers are worked out from the main line, whatever is drawn
+                    app.openring.core.analysis.DayHeart h = app.openring.core.analysis.DayHeart.of(x.hr, f, t);
+                    same &= l != null && WatchTest.bits(h.low, h0.low) && WatchTest.bits(h.avg, h0.avg) && WatchTest.bits(h.high, h0.high) && h.points == h0.points;
+                }
+                same &= before.equals(WatchTest.srcPrint(x));
+                days++;
+            }
+        }
+        check("#505 1b numbers: every choice leaves every shown field, line and heart rate number of the day the same (" + days + " days)", same && days == 30);
+        check("#505 1b numbers: the made up days include days with both heart rates (" + both + ")", both > 0);
+    }
+
+    static void dayHeart1b() {
+        double f = from(DAY, Z), t = to(DAY, Z);
+        MainDevice.Ring r = WatchTest.srcRing(DAY, 99, 99, 7000);
+        MainDevice.Watch w = WatchTest.srcWatch(DAY, 99, 99);
+        MainDevice.Day d = MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, w);
+        check("#505 1b day: the ring's line is its own stored line", BothDevices.dayHeart(d, MainDevice.RING).size() == r.hr.size());
+        check("#505 1b day: the watch's line is the quarter hours of its readings", BothDevices.dayHeart(d, MainDevice.WATCH).size() == w.heart.size());
+        check("#505 1b day: both have a heart rate, so the chips show", BothDevices.bothDayHeart(d));
+        MainDevice.Watch noHeart = WatchTest.srcWatch(DAY, 99, 99);
+        noHeart.heart.clear();
+        check("#505 1b day: a watch with steps but no heart rate: no chips", !BothDevices.bothDayHeart(MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, noHeart)));
+        check("#505 1b day: no watch: no chips", !BothDevices.bothDayHeart(MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, null)));
+        MainDevice.Ring noRingHeart = WatchTest.srcRing(DAY, 99, 99, 7000);
+        noRingHeart.hr = new TS();
+        check("#505 1b day: a ring without a heart rate that day: no chips", !BothDevices.bothDayHeart(MainDevice.of(MainDevice.WATCH, DAY, f, t, Z, noRingHeart, w)));
+        check("#505 1b day: no day: empty lines", BothDevices.dayHeart(null, MainDevice.RING).size() == 0 && !BothDevices.bothDayHeart(null));
+        // the watch's line on the day is the same with either main device (its own, never filled)
+        MainDevice.Day wm = MainDevice.of(MainDevice.WATCH, DAY, f, t, Z, r, w);
+        check("#505 1b day: each device's line is the same whichever is the main device",
+                WatchTest.srcTs(BothDevices.dayHeart(wm, MainDevice.WATCH)).equals(WatchTest.srcTs(BothDevices.dayHeart(d, MainDevice.WATCH)))
+                        && WatchTest.srcTs(BothDevices.dayHeart(wm, MainDevice.RING)).equals(WatchTest.srcTs(BothDevices.dayHeart(d, MainDevice.RING))));
+    }
+
+    static void nightHeart1b() {
+        double f = from(DAY, Z), t = to(DAY, Z);
+        MainDevice.Ring r = nightRing(DAY, -1, 7, Z);
+        MainDevice.Watch w = nightWatch(DAY, -0.5, 7.5, Z);
+        for (double h = -2; h < 9; h += 0.5) w.heart.add(new Records.Heart((long) at(DAY, h, Z), 50 + (int) (h * 2)));
+        MainDevice.Day ringMain = MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, w);
+        MainDevice.Day watchMain = MainDevice.of(MainDevice.WATCH, DAY, f, t, Z, r, w);
+        check("#505 1b night: ring main: the watch's readings of its own night are kept aside", ringMain.otherNightHeart != null && !ringMain.otherNightHeart.points.isEmpty());
+        check("#505 1b night: watch main: none aside (its night is the one shown)", watchMain.otherNightHeart == null && watchMain.watchNightHeart != null);
+        check("#505 1b night: the same readings either way", ringMain.otherNightHeart.points.size() == watchMain.watchNightHeart.points.size()
+                && ringMain.otherNightHeart.lowest == watchMain.watchNightHeart.lowest);
+        boolean inside = true;
+        for (long[] p : ringMain.otherNightHeart.points) inside &= p[0] >= ringMain.otherNight.start && p[0] <= ringMain.otherNight.end;
+        check("#505 1b night: only readings inside the watch's night", inside);
+        check("#505 1b night: no watch, nothing aside", MainDevice.of(MainDevice.RING, DAY, f, t, Z, r, null).otherNightHeart == null);
+        double rs = at(DAY, -1, Z), re = at(DAY, 7, Z);
+        check("#505 1b night: paired nights with readings show the chips", BothDevices.bothNightHeart(rs, re, ringMain.otherNight, ringMain.otherNightHeart));
+        check("#505 1b night: a watch night that does not pair: no chips", !BothDevices.bothNightHeart(at(DAY, 10, Z), at(DAY, 14, Z), ringMain.otherNight, ringMain.otherNightHeart));
+        check("#505 1b night: a watch night without readings: no chips", !BothDevices.bothNightHeart(rs, re, ringMain.otherNight, new WatchDays.NightHeart()));
+        check("#505 1b night: no watch night: no chips", !BothDevices.bothNightHeart(rs, re, null, null));
+        TS read = BothDevices.readings(ringMain.otherNightHeart);
+        check("#505 1b night: the readings as a series, bpm at their times", read.size() == ringMain.otherNightHeart.points.size()
+                && read.t(0) == ringMain.otherNightHeart.points.get(0)[0] && read.v(0) == ringMain.otherNightHeart.points.get(0)[1]);
+        check("#505 1b night: no readings, an empty series", BothDevices.readings(null).size() == 0);
+        double[] span = BothDevices.span(rs, re, ringMain.otherNight.start, ringMain.otherNight.end);
+        check("#505 1b night: the axis covers both nights, each as measured", span[0] == rs && span[1] == ringMain.otherNight.end && span[1] > re);
+        double[] one = BothDevices.span(Double.NaN, Double.NaN, 5, 9);
+        check("#505 1b night: an unknown time is left out of the axis", one[0] == 5 && one[1] == 9);
+        // the shown night's numbers are the same as before #505 1b: the night shown and the watch night as phase 1a had them
+        check("#505 1b night: the shown night is unchanged", ringMain.watchNight == null && watchMain.watchNight.start == ringMain.otherNight.start);
+    }
+
+    static void tips1b() {
+        int R = MainDevice.RING, W = MainDevice.WATCH;
+        eq("#505 1b touch: both", BothDevices.tip("14:05", R, 62, false, W, 65.4, false, " bpm"), "14:05 ring 62, watch 65 bpm");
+        eq("#505 1b touch: the watch has no reading near", BothDevices.tip("14:05", R, 62, false, W, Double.NaN, false, " bpm"), "14:05 ring 62 bpm, watch no reading");
+        eq("#505 1b touch: the ring has no reading near", BothDevices.tip("14:05", R, Double.NaN, false, W, 65, false, " bpm"), "14:05 ring no reading, watch 65 bpm");
+        eq("#505 1b touch: a left out time (#254)", BothDevices.tip("14:05", R, Double.NaN, true, W, 65, false, " bpm"), "14:05 ring left out, watch 65 bpm");
+        eq("#505 1b touch: left out and no watch reading", BothDevices.tip("14:05", R, Double.NaN, true, W, Double.NaN, false, " bpm"), "14:05 ring left out, watch no reading");
+        eq("#505 1b touch: neither", BothDevices.tip("14:05", R, Double.NaN, false, W, Double.NaN, false, " bpm"), "14:05 no reading from either");
+        eq("#505 1b touch: any two devices, the first named first", BothDevices.tip("02:10 (first time)", W, 51, false, R, 49, false, " bpm"), "02:10 (first time) watch 51, ring 49 bpm");
+        // the reach: a reading 30 minutes away is read, 30 minutes and a second is not
+        TS w = ts(1000 + 1800, 70);
+        int at = BothDevices.nearest(w, 1000, BothDevices.REACH_S, null), past = BothDevices.nearest(w, 999, BothDevices.REACH_S, null);
+        check("#505 1b touch: a reading 30 minutes away is read, 30 minutes and a second is no reading", at == 0 && past == -1);
+        eq("#505 1b touch: so the line says no reading", BothDevices.tip("00:16", R, 60, false, W, past >= 0 ? w.v(past) : Double.NaN, false, " bpm"), "00:16 ring 60 bpm, watch no reading");
+        // nearest is what at reads, also with a left out time
+        TS s = ts(1000, 60, 2800, 64, 4600, 70);
+        LeftOut left = LeftOut.of(Collections.singletonList(new double[] {2500, 3100}));
+        boolean same = true;
+        for (double x = 0; x < 7000; x += 37) {
+            int i = BothDevices.nearest(s, x, 1800, left);
+            double v = BothDevices.at(s, x, 1800, left);
+            same &= i < 0 ? Double.isNaN(v) : s.v(i) == v;
+        }
+        check("#505 1b touch: nearest points at the value at reads, at every moment", same);
+        check("#505 1b touch: the watch's line bridges at most an hour", BothDevices.WATCH_GAP_S == 3600);
+        boolean plainAll = true;
+        for (String x : ChartDevices.texts()) plainAll &= plain(x) && x.length() >= 4;
+        check("#505 1b texts are plain (no dashes)", plainAll && plain(BothDevices.tip("14:05", R, 62, true, W, 65, false, " bpm")));
+        eq("#505 1b chips", ChartDevices.chip(0) + "|" + ChartDevices.chip(1) + "|" + ChartDevices.chip(2) + "|" + ChartDevices.chip(3), "Main device|Ring|Watch|Both");
+    }
+
+    /** The independent review of #547: life factor bands of a Both readout, and the cards' numbers read from the main line. */
+    static void review547() throws Exception {
+        app.openring.core.LifeTimes.Band sauna = app.openring.core.LifeTimes.band(DAY, "sauna", "Sauna", "19:00", 45, Z);
+        app.openring.core.LifeTimes.Band coffee = app.openring.core.LifeTimes.band(DAY, "coffee", "Coffee", "19:30", null, Z);
+        List<app.openring.core.LifeTimes.Band> life = Arrays.asList(sauna, coffee);
+        double in = at(DAY, 19.25, Z), before = at(DAY, 18.75, Z), after = at(DAY, 19.9, Z);
+        eq("#547 bands: both values inside the sauna name it", BothDevices.bandsOf(life, 60, in, at(DAY, 19.5, Z)).size(), 1);
+        check("#547 bands: one value 15 minutes before it, the other inside: not named (only each value's own time counts)",
+                BothDevices.bandsOf(life, 60, before, in).isEmpty());
+        check("#547 bands: a value after it and none from the other device: not named", BothDevices.bandsOf(life, 60, after, Double.NaN).isEmpty());
+        check("#547 bands: one value inside, the other device without a value: named", BothDevices.bandsOf(life, 60, Double.NaN, in).contains(sauna));
+        check("#547 bands: no value read, nothing named", BothDevices.bandsOf(life, 60, Double.NaN, Double.NaN).isEmpty() && BothDevices.bandsOf(null, 60, in).isEmpty());
+        List<app.openring.core.LifeTimes.Band> both = BothDevices.bandsOf(life, 60, at(DAY, 19.5, Z), at(DAY, 19.5, Z) + 30);
+        check("#547 bands: a time without a length is named only near both values", both.contains(coffee) && both.contains(sauna)
+                && !BothDevices.bandsOf(life, 60, at(DAY, 19.5, Z), at(DAY, 19.5, Z) + 600).contains(coffee));
+        // the cards' numbers come from the main line, never from the lines a choice draws (pinned in the source)
+        String body = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/BodyPage.java")), "UTF-8");
+        String sleep = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/SleepPage.java")), "UTF-8");
+        String charts = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/Charts.java")), "UTF-8");
+        check("#547 Body: Lowest, Average, Highest and the life factors' values read the main line", body.contains("DayHeart.of(line, ds, de)")
+                && body.contains("LifeCard.during(c, d, line, dayLife, dh.avg)") && body.contains("new Charts.LineChart(c, fline, fds, fde, Ui.HEART)"));
+        check("#547 Sleep: the line under the chart reads the ring night's own lowest", sleep.contains("\"Lowest \" + Ui.fmt(Json.d(n, \"lowest_hr\"), 0)")
+                && sleep.contains("if (l.deviceA == app.openring.core.MainDevice.RING) ch.markMin();"));
+        check("#547 the Both readout names bands by each value's own time, not the touched moment", charts.contains("lifeOfBoth(ia >= 0 ? series.t(ia) : Double.NaN, ib >= 0 ? second.t(ib) : Double.NaN, left, w)")
+                && !charts.contains("unit) + lifeAtT(t, left, w)"));
     }
 }

@@ -261,6 +261,11 @@ public final class MainDevice {
          * {@link #watchNight} would be with the watch as main device. Display only, never the night shown or scored.
          */
         public WatchDays.Night otherNight;
+        /**
+         * The watch's heart rate readings during {@link #otherNight}, null without that night (issue #505, phase 1b: Sleep's heart
+         * rate chart with Ring, Watch or Both). Display only, as {@link #otherNight}.
+         */
+        public WatchDays.NightHeart otherNightHeart;
 
         /** The steps the phone added, 0 for none. */
         public double phoneSteps() {
@@ -529,6 +534,7 @@ public final class MainDevice {
         if (nightFrom(d.main, ring.night, wn != null) == WATCH) d.watchNight = wn;
         else d.otherNight = wn;
         if (d.watchNight != null) d.watchNightHeart = WatchDays.heartIn(watch.heart, d.watchNight.start, d.watchNight.end);
+        if (d.otherNight != null) d.otherNightHeart = WatchDays.heartIn(watch.heart, d.otherNight.start, d.otherNight.end);
         List<Source> sources = new ArrayList<Source>();
         sources.add(ring(ring, from, to, zone));
         sources.add(watch(watch, from, to));

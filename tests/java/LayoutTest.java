@@ -1,4 +1,5 @@
 import app.openring.core.CardSpecs;
+import app.openring.core.ChartDevices;
 import app.openring.core.Layout;
 import app.openring.core.SettingsBlocks;
 
@@ -45,6 +46,8 @@ public class LayoutTest {
         randomized();
         texts();
         draft();
+        charts();
+        chartDraft();
         sources();
         specs();
         System.out.println("layout: " + passed + " passed, " + failed + " failed");
@@ -249,7 +252,9 @@ public class LayoutTest {
             check("not empty", s.length() > 10);
         }
         check("the edit hint names Save", app.openring.ui.Explain.EDIT_HINT.contains("Save"));
-        eq("the owner's question before Reset layout", app.openring.ui.Explain.LAYOUT_RESET_ALL, "Put every tab's tiles back in their standard order and open state?");
+        // the owner's words, with the charts' device choice of #505 (phase 1b) that Reset layout also puts back
+        eq("the owner's question before Reset layout", app.openring.ui.Explain.LAYOUT_RESET_ALL,
+                "Put every tab's tiles back in their standard order and open state, and every chart on Main device?");
         eq("status: standard", SettingsBlocks.layoutStatus(0), "Standard on every tab");
         eq("status: one tab", SettingsBlocks.layoutStatus(1), "Changed on 1 tab");
         eq("status: tabs", SettingsBlocks.layoutStatus(3), "Changed on 3 tabs");
@@ -290,6 +295,78 @@ public class LayoutTest {
         for (String t : Layout.TABS) e.load(t, null, null);
         e.reset();
         check("draft: reset of a standard layout changes nothing", !e.changed() && e.standard());
+    }
+
+    /** Which device each chart shows (issue #505, phase 1b, core/ChartDevices): per chart key, Main device saves nothing. */
+    static void charts() {
+        eq("charts: nothing saved, nothing parsed", ChartDevices.parse(null).size() + ChartDevices.parse("").size(), 0);
+        eq("charts: a key without a choice is Main device", ChartDevices.get(null, "heart rate"), ChartDevices.MAIN);
+        String s = ChartDevices.set(null, "heart rate today", ChartDevices.BOTH);
+        eq("charts: the saved form, key=word", s, "heart rate today=both");
+        eq("charts: read back", ChartDevices.get(s, "heart rate today"), ChartDevices.BOTH);
+        s = ChartDevices.set(s, "heart rate", ChartDevices.WATCH);
+        eq("charts: a second chart after the first", s, "heart rate today=both|heart rate=watch");
+        s = ChartDevices.set(s, "heart rate today", ChartDevices.RING);
+        eq("charts: a change goes last, the newest change last", s, "heart rate=watch|heart rate today=ring");
+        s = ChartDevices.set(s, "heart rate", ChartDevices.MAIN);
+        eq("charts: Main device removes the entry", s, "heart rate today=ring");
+        eq("charts: nothing left is null (the tab is standard)", ChartDevices.set(s, "heart rate today", ChartDevices.MAIN), null);
+        eq("charts: an unknown choice is Main device", ChartDevices.set("heart rate=both", "heart rate", 7), null);
+        eq("charts: a key that is not a key changes nothing", ChartDevices.set("heart rate=both", "Heart Rate!", ChartDevices.WATCH), "heart rate=both");
+        Map<String, Integer> m = ChartDevices.parse("Heart rate=both|heart rate=nonsense|=watch|heart rate today=WATCH|x|a=ring|a=main|b=both|b=watch| c = ring ");
+        eq("charts: a broken value keeps only real keys with known words, the last word of a key wins", m.toString(), "{b=2, c=1}");
+        eq("charts: join of a broken map leaves out Main device and unknown values", ChartDevices.join(new java.util.LinkedHashMap<String, Integer>() {{
+            put("a", ChartDevices.MAIN);
+            put("b", ChartDevices.BOTH);
+            put("Bad", ChartDevices.RING);
+            put("c", 9);
+        }}), "b=both");
+        boolean round = true;
+        for (int k = 0; k < ChartDevices.count(); k++) round &= ChartDevices.of(ChartDevices.word(k)) == k;
+        check("charts: every word reads back as its choice", round && ChartDevices.of("nope") == -1 && ChartDevices.of(null) == -1);
+        eq("charts: the stored words never change", ChartDevices.word(0) + ChartDevices.word(1) + ChartDevices.word(2) + ChartDevices.word(3), "mainringwatchboth");
+        check("charts: the saved choice shows only with data from both", ChartDevices.shown(ChartDevices.WATCH, true) == ChartDevices.WATCH
+                && ChartDevices.shown(ChartDevices.WATCH, false) == ChartDevices.MAIN && ChartDevices.shown(-3, true) == ChartDevices.MAIN);
+        for (String t : ChartDevices.texts()) check("charts: no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("–") && !t.contains("—"));
+        eq("charts: the menu of the layout editor", ChartDevices.menu(ChartDevices.BOTH), "Show both");
+        check("charts: the line under Ring, Watch and Both says the numbers stay", ChartDevices.note(ChartDevices.RING).contains("numbers on this card stay")
+                && ChartDevices.note(ChartDevices.BOTH).contains("numbers on this card stay") && !ChartDevices.note(ChartDevices.MAIN).contains("stay"));
+        // the keys are the tile keys of the two charts
+        eq("charts: Body's heart rate key is its tile key", Layout.key("Heart rate today"), "heart rate today");
+        eq("charts: Sleep's heart rate key is its tile key", Layout.key("Heart rate"), "heart rate");
+    }
+
+    /** The layout editor keeps the chart choices in its draft until Save; Reset puts every chart on Main device. */
+    static void chartDraft() throws Exception {
+        app.openring.core.LayoutDraft d = new app.openring.core.LayoutDraft();
+        for (String t : Layout.TABS) {
+            d.load(t, null, null);
+            d.loadCharts(t, null);
+        }
+        d.loadCharts("body", "heart rate today=watch");
+        check("chart draft: starts as saved", !d.changed() && "heart rate today=watch".equals(d.charts("body")));
+        check("chart draft: a chart on another device is not standard", !d.standard());
+        d.setCharts("body", ChartDevices.set(d.charts("body"), "heart rate today", ChartDevices.BOTH));
+        check("chart draft: a new choice is a change", d.changed());
+        d.setCharts("body", ChartDevices.set(d.charts("body"), "heart rate today", ChartDevices.WATCH));
+        check("chart draft: back to the saved choice, no change", !d.changed());
+        d.reset();
+        check("chart draft: reset puts every chart on Main device", d.charts("body") == null && d.standard() && d.changed());
+        app.openring.core.LayoutDraft e = new app.openring.core.LayoutDraft();
+        for (String t : Layout.TABS) e.load(t, null, null);
+        check("chart draft: a draft without chart choices loaded is standard and unchanged (as before #505)", e.standard() && !e.changed());
+        e.setCharts("sleep", ChartDevices.set(null, "heart rate", ChartDevices.RING));
+        check("chart draft: a choice in a draft is a change", e.changed() && !e.standard());
+        e.setCharts("sleep", "");
+        check("chart draft: an empty value is none", e.charts("sleep") == null && !e.changed());
+        // the editor and Settings use it: the tile menu, the count, the reset, the backup, demo keeps its own
+        String tiles = src("ui/Tiles.java"), prefs = src("data/Prefs.java"), backup = src("data/Backup.java");
+        check("chart draft: the session loads and saves the chart choices", tiles.contains("d.loadCharts(t, p.charts(t))") && tiles.contains("p.setCharts(t, draft.charts(t))"));
+        check("chart draft: the tile menu offers the devices", tiles.contains("ChartDevices.menu(k)") && tiles.contains("chart.pick(id - 10)"));
+        check("chart draft: Settings' count counts a chart choice", tiles.contains("!app.openring.core.ChartDevices.parse(p.charts(t)).isEmpty()"));
+        check("chart draft: Reset layout clears the chart choices, demo mode keeps its own", prefs.contains(".remove(chartKey(t, demo))")
+                && prefs.contains("\"charts_\" + tab + (demo ? \"_demo\" : \"\")"));
+        check("chart draft: the backup holds the person's choices, never the demo's", backup.contains("p.chartsReal(tab)") && backup.contains("p.setChartsReal(tab, saved)"));
     }
 
     static String src(String f) throws Exception {

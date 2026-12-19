@@ -934,6 +934,19 @@ public final class Charts {
             return lifeAt(life, t, (to - from) / (w - left) * Ui.dp(getContext(), 6), zone);
         }
 
+        /**
+         * As {@link #lifeAtT} for a Both readout (review of #547): only the bands that hold the own time of each value read
+         * ({@code ta}, {@code tb}, NaN for none), never the touched moment, since a value can be up to 30 minutes from it.
+         */
+        private String lifeOfBoth(double ta, double tb, float left, float w) {
+            if (life.isEmpty() || daily || !(to > from) || w <= left) return "";
+            StringBuilder b = new StringBuilder();
+            for (app.openring.core.LifeTimes.Band band : app.openring.core.BothDevices.bandsOf(life, (to - from) / (w - left) * Ui.dp(getContext(), 6), ta, tb)) {
+                b.append('\n').append(app.openring.core.LifeTimes.tip(band, zone));
+            }
+            return b.toString();
+        }
+
         /** Times left out because someone else wore the ring (issue #254), each {start, stop}: grey bands, read by touch. */
         private java.util.List<double[]> bands = java.util.Collections.emptyList();
         private final Paint bandPaint = new Paint();
@@ -979,6 +992,42 @@ public final class Charts {
             return this;
         }
 
+        /**
+         * Both (issue #505, phase 1b): a second line over the first, in {@code color}, without fill; the first line's device is
+         * {@code deviceA}, the second's {@code deviceB} ({@code core/MainDevice} codes). Touch reads both at the touched moment,
+         * each its nearest point within {@code BothDevices.REACH_S} ("14:05 ring 62, watch 65 bpm"); a left out time
+         * ({@link #leftOut}) holds no value of the first line only (it is the ring's).
+         */
+        private TS second;
+        private int deviceA = -1, deviceB = -1;
+        private final Paint line2 = new Paint(Paint.ANTI_ALIAS_FLAG), dot2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        public LineChart both(TS second, int color, int deviceA, int deviceB) {
+            this.second = second == null ? new TS() : second.sort();
+            this.deviceA = deviceA;
+            this.deviceB = deviceB;
+            line2.setStyle(Paint.Style.STROKE);
+            line2.setStrokeWidth(Ui.dp(getContext(), 2));
+            line2.setStrokeJoin(Paint.Join.ROUND);
+            line2.setColor(color);
+            dot2.setColor(color);
+            return this;
+        }
+
+        /** The longest step the line bridges, in seconds (a watch measures every 10 to 30 minutes); NaN: the chart's own rule. */
+        private double gapS = Double.NaN, gap2S = Double.NaN;
+
+        public LineChart gap(double seconds) {
+            gapS = seconds;
+            return this;
+        }
+
+        /** As {@link #gap} for the second line of {@link #both}. */
+        public LineChart gap2(double seconds) {
+            gap2S = seconds;
+            return this;
+        }
+
         /** New data for a live chart; a touch readout stays where it is (the ring finder, issue #74). */
         public void data(TS s, double from, double to) {
             series = s.sort();
@@ -1002,7 +1051,8 @@ public final class Charts {
                     }
                 });
             }
-            if (series.size() == 0) {
+            boolean two = second != null && second.size() > 0;
+            if (series.size() == 0 && !two) {
                 txt.setTextAlign(Paint.Align.CENTER);
                 if (!banded) {
                     cv.drawText(emptyText, w / 2, h / 2, txt);
@@ -1026,8 +1076,13 @@ public final class Charts {
                     lo = r[0];
                     hi = r[1];
                 } else {
-                    lo = series.min();
-                    hi = series.max();
+                    // both lines fit (issue #505, phase 1b); an empty one adds nothing
+                    lo = series.size() > 0 ? series.min() : Double.NaN;
+                    hi = series.size() > 0 ? series.max() : Double.NaN;
+                    if (two) {
+                        lo = Double.isNaN(lo) ? second.min() : Math.min(lo, second.min());
+                        hi = Double.isNaN(hi) ? second.max() : Math.max(hi, second.max());
+                    }
                     double padY = Math.max(1, (hi - lo) * 0.15);
                     lo -= padY;
                     hi += padY;
@@ -1042,8 +1097,9 @@ public final class Charts {
                 from = endT - span * 86400.0;
                 to = endT;
             } else if (!(to > from)) {
-                from = series.t(0);
-                to = series.t(series.size() - 1) + 1;
+                TS any = series.size() > 0 ? series : second;
+                from = any.t(0);
+                to = any.t(any.size() - 1) + 1;
             }
             // horizontal guides with labels
             txt.setTextAlign(Paint.Align.LEFT);
@@ -1067,7 +1123,7 @@ public final class Charts {
             float lastX = 0, firstX = 0;
             float minX = -1, minY = 0;
             double minV = Double.POSITIVE_INFINITY;
-            double gap = daily ? 3.5 * 86400 : Math.max(1200, (to - from) / 24);
+            double gap = !Double.isNaN(gapS) ? gapS : daily ? 3.5 * 86400 : Math.max(1200, (to - from) / 24);
             float[] xs = new float[series.size()], ys = new float[series.size()];
             int[] idx = new int[series.size()];
             int shown = 0;
@@ -1110,6 +1166,31 @@ public final class Charts {
                 cv.drawPath(fillPath, area);
             }
             cv.drawPath(path, line);
+            // Both (issue #505, phase 1b): the second line over the first, its own gaps, never broken by the ring's left out times
+            float[] xs2 = new float[two ? second.size() : 0], ys2 = new float[xs2.length];
+            if (two) {
+                double g2 = !Double.isNaN(gap2S) ? gap2S : gap;
+                Path p2 = new Path();
+                boolean on = false;
+                double prev = 0;
+                for (int i = 0; i < second.size(); i++) {
+                    double t = second.t(i), v = second.v(i);
+                    xs2[i] = Float.NaN;
+                    if (t < from || t > to || Double.isNaN(v)) continue;
+                    float x = (float) (left + (t - from) / (to - from) * (w - left));
+                    float y = (float) (bottom - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (bottom - top));
+                    if (!on || t - prev > g2) p2.moveTo(x, y);
+                    else p2.lineTo(x, y);
+                    // a lone reading a line cannot show gets its dot
+                    boolean alone = (!on || t - prev > g2) && (i == second.size() - 1 || second.t(i + 1) - t > g2);
+                    if (alone) cv.drawCircle(x, y, Ui.dp(getContext(), 2.5f), dot2);
+                    on = true;
+                    prev = t;
+                    xs2[i] = x;
+                    ys2[i] = y;
+                }
+                cv.drawPath(p2, line2);
+            }
             // dots for daily values and for lone points a line cannot show
             for (int k = 0; k < shown; k++) {
                 boolean alone = (k == 0 || series.t(idx[k]) - series.t(idx[k - 1]) > gap)
@@ -1147,7 +1228,23 @@ public final class Charts {
             cv.drawText(clockOrDate(daily ? to - 43200 : to), w, base, txt);
             txt.setTextAlign(Paint.Align.LEFT);
             double[] band = banded && !Float.isNaN(scrubX) ? bandAt(scrubX, left, w) : null;
-            if (band != null) {
+            if (second != null && !Float.isNaN(scrubX) && !daily && to > from) {
+                // Both: each line's own value at the touched moment, a left out time only for the first (the ring's)
+                double t = from + Math.max(0, Math.min(1, (scrubX - left) / (w - left))) * (to - from);
+                app.openring.core.analysis.LeftOut lo1 = banded ? app.openring.core.analysis.LeftOut.of(bands) : null;
+                int ia = app.openring.core.BothDevices.nearest(series, t, app.openring.core.BothDevices.REACH_S, lo1);
+                int ib = app.openring.core.BothDevices.nearest(second, t, app.openring.core.BothDevices.REACH_S, null);
+                if (ia >= 0) {
+                    float x = (float) (left + (series.t(ia) - from) / (to - from) * (w - left));
+                    float y = (float) (bottom - (Math.max(lo, Math.min(hi, series.v(ia))) - lo) / (hi - lo) * (bottom - top));
+                    cv.drawCircle(x, y, Ui.dp(getContext(), 4.5f), dot);
+                }
+                if (ib >= 0 && ib < xs2.length && !Float.isNaN(xs2[ib])) cv.drawCircle(xs2[ib], ys2[ib], Ui.dp(getContext(), 4.5f), dot2);
+                String when = clock(t) + app.openring.core.analysis.ClockChange.repeatNote(zone, nearestMinute ? app.openring.core.analysis.WakeUps.roundMin(t) : t);
+                drawTip(cv, scrubX, Ui.dp(getContext(), 22), bottom, app.openring.core.BothDevices.tip(when, deviceA, ia >= 0 ? series.v(ia) : Double.NaN,
+                        band != null, deviceB, ib >= 0 ? second.v(ib) : Double.NaN, false, unit)
+                        + lifeOfBoth(ia >= 0 ? series.t(ia) : Double.NaN, ib >= 0 ? second.t(ib) : Double.NaN, left, w));
+            } else if (band != null) {
                 // a touch on a left out time reads it, not the nearest value outside it (issue #254)
                 drawTip(cv, scrubX, Ui.dp(getContext(), 22), bottom, app.openring.core.analysis.LeftOut.bandTip(Math.max(from, band[0]), Math.min(to, band[1]), zone));
             } else if (!Float.isNaN(scrubX) && shown > 0) {
