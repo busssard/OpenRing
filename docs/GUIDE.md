@@ -73,7 +73,8 @@ Tap **Get started**, then pick what you use: **Pair a ring** (Oura Ring), **Pair
 Steel HR) or **Just this phone** (steps, screen time, period tracker). You can add the other device
 later in Settings. Or tap **Just looking? Explore with demo data** to look around first. With both a
 ring and a watch, the main device (chosen in Settings) gives the numbers and the other one fills the
-time it was not worn.
+time it was not worn. *(In the nightly)* on days you wore both, Sleep and Activity also show what each
+one measured under the big number (for example "Ring 8,410, watch 9,120").
 
 **With a watch:** remove the watch from the Withings app first. Allow Bluetooth access, enter your
 profile (the watch gets it for distance and calories), then the watch setup finds, pairs and syncs it.
@@ -132,9 +133,10 @@ Settings, Layout of the tabs lets you rearrange them.
   last days. Apps like maps can be left out. Phone use at night counts as awake (can be switched off).
 
 *(In the nightly)* **Trends**, opened from Your months at the bottom of each tab, shows sleep,
-readiness, steps, heart rate, temperature, screen time, your cycle and life factors by week, month or
-year over all your history, compares this month with the last, and marks when a number stepped up or
-down and stayed there.
+readiness, steps, heart rate, temperature, screen time, sleep sounds and snoring, your cycle and life
+factors by week, month or year over all your history, compares this month with the last, and marks
+when a number stepped up or down and stayed there. A night the phone did not listen stays empty, it
+never counts as quiet.
 
 **Live** measures heart rate, HRV and blood oxygen on demand while its screen is open.
 
@@ -165,7 +167,7 @@ how the next period is estimated and shows how close each method was on your pas
 late, stress, a hard workout, sauna, friends, a holiday, illness, travel, your own). Hold a chip to add
 when and how long; that time shows on the day's charts. Sleep shows what you logged before each night.
 After enough days, Body shows how your nights went after each factor (HRV, lowest heart rate,
-temperature, sleep score), with a range and how sure that is. These are patterns in your own nights,
+temperature, sleep score, and snoring on nights the phone listened), with a range and how sure that is. These are patterns in your own nights,
 not medical advice, and no score changes. Life factors stay on this phone and are in your full backups.
 
 ## Settings
