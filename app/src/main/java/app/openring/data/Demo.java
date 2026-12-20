@@ -192,6 +192,9 @@ public final class Demo {
         olderYear(db, today, zone);
         // made up life factors over that year (issue #292, phase 2), so the card of their effect has enough days to show
         LifeLog.demoYear(db, today, zone, now);
+        // the made up nights listened before last night (issue #380, phase 2): Sounds and Snoring in Trends over months and a
+        // snoring line on the card of life factors; after the tags, since snoring follows the demo's Alcohol evenings
+        Sounds.demoEarlier(c, db, today, zone);
         db.put(BUILT, today.toString());
         return true;
     }

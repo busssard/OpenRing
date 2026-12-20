@@ -483,4 +483,102 @@ public final class SleepSounds {
         }
         return out;
     }
+
+    // ------------------------------------------------------------------------------------- the demo's earlier nights (#380 phase 2)
+
+    /**
+     * How far back the demo's made up person listened: 8 weeks of mornings before today, so Trends draws Sounds and Snoring over
+     * weeks and months and the card of life factors gets its snoring line (#533: one night showed one dot and no line). Under two
+     * months on purpose: the demo shown as only a watch still has under two months of days and says so (screens.sh
+     * trends-watch-only), since a night listened is a day of the history whatever the device.
+     */
+    public static final int DEMO_LISTEN_DAYS = 56;
+    /** The demo's snoring: minutes on a usual night (0 on about one night in three), the extra after an evening with Alcohol. */
+    public static final int DEMO_SNORE_MIN = 2, DEMO_SNORE_MAX = 8, DEMO_ALCOHOL_MIN = 9, DEMO_ALCOHOL_MAX = 15;
+
+    /** One made up mark of a demo night: its times, kind and loudest level in dB of full scale. */
+    public static final class DemoMark {
+        public final double start, stop, peak;
+        public final String kind;
+
+        DemoMark(double start, double stop, String kind, double peak) {
+            this.start = start;
+            this.stop = stop;
+            this.kind = kind;
+            this.peak = peak;
+        }
+    }
+
+    /** One made up night listened: from a little before the ring's sleep to a little after it, its marks oldest first. */
+    public static final class DemoNight {
+        public final double start, stop, floor;
+        public final String ended;
+        public final List<DemoMark> marks = new ArrayList<DemoMark>();
+
+        DemoNight(double start, double stop, double floor, String ended) {
+            this.start = start;
+            this.stop = stop;
+            this.floor = floor;
+            this.ended = ended;
+        }
+
+        /** The snoring minutes of this night (each stretch from start to stop, as {@code SoundNights} counts them). */
+        public double snoreMin() {
+            double s = 0;
+            for (DemoMark m : marks) if (SoundDetector.SNORE.equals(m.kind)) s += (m.stop - m.start) / 60.0;
+            return s;
+        }
+    }
+
+    /**
+     * Whether the demo's person listened the night before {@code morning}: about five nights in six (a forgotten night now and
+     * then), the same every run for the same date.
+     */
+    public static boolean demoListened(LocalDate morning) {
+        return new java.util.Random(380L * 7919 + morning.toEpochDay()).nextInt(6) != 0;
+    }
+
+    /**
+     * The made up night listened before {@code morning}, around the ring's sleep from {@code sleepStart} to {@code sleepEnd} (epoch
+     * seconds): listening starts 10 to 30 minutes before and stops 5 to 20 minutes after it (by the set time on one night in three,
+     * else by hand). Snoring: none on about one night in three, else {@link #DEMO_SNORE_MIN} to {@link #DEMO_SNORE_MAX} minutes; after
+     * an evening with Alcohol ({@code alcohol}) {@link #DEMO_ALCOHOL_MIN} to {@link #DEMO_ALCOHOL_MAX} minutes more, in two stretches
+     * from 7 minutes on. Talking on one night in four; a cough like sound on one night in eight, 3 to 6 while ill ({@code ill}).
+     * Seeded by the date, so the same date gives the same night. Null when the sleep is shorter than 3 hours.
+     */
+    public static DemoNight demoNight(LocalDate morning, double sleepStart, double sleepEnd, boolean alcohol, boolean ill) {
+        if (!(sleepEnd - sleepStart >= 3 * 3600)) return null;
+        java.util.Random r = new java.util.Random(380L * 104729 + morning.toEpochDay());
+        double start = sleepStart - (10 + r.nextInt(21)) * 60, stop = sleepEnd + (5 + r.nextInt(16)) * 60;
+        String ended = r.nextInt(3) == 0 ? ENDED_TIME : ENDED_HAND;
+        double floor = Math.round((-62 + r.nextGaussian() * 1.5) * 10) / 10.0;
+        DemoNight n = new DemoNight(start, stop, floor, ended);
+        int min = r.nextInt(3) == 0 ? 0 : DEMO_SNORE_MIN + r.nextInt(DEMO_SNORE_MAX - DEMO_SNORE_MIN + 1);
+        if (alcohol) min += DEMO_ALCOHOL_MIN + r.nextInt(DEMO_ALCOHOL_MAX - DEMO_ALCOHOL_MIN + 1);
+        double at = sleepStart + (70 + r.nextInt(81)) * 60;
+        if (min > 0) {
+            // whole minutes plus up to a minute, so the stretches do not all end on the minute
+            double secs = min * 60 + r.nextInt(60);
+            double first = min >= 7 ? Math.round(secs * 0.6) : secs;
+            n.marks.add(new DemoMark(at, at + first, SoundDetector.SNORE, -27 - r.nextInt(7)));
+            at += first;
+            if (first < secs) {
+                at += (30 + r.nextInt(61)) * 60;
+                n.marks.add(new DemoMark(at, at + secs - first, SoundDetector.SNORE, -27 - r.nextInt(7)));
+                at += secs - first;
+            }
+        }
+        // the shorter sounds after the snoring, 7 to 25 minutes apart, never later than 20 minutes before waking
+        int talks = r.nextInt(4) == 0 ? 1 : 0;
+        int coughs = ill ? 3 + r.nextInt(4) : r.nextInt(8) == 0 ? 1 : 0;
+        for (int i = 0; i < talks + coughs; i++) {
+            at += (7 + r.nextInt(19)) * 60;
+            boolean talk = i < talks;
+            double len = talk ? 3 + r.nextInt(3) : 0.6;
+            if (at + len > sleepEnd - 20 * 60) break;
+            n.marks.add(new DemoMark(at, at + len, talk ? SoundDetector.TALK : SoundDetector.COUGH, talk ? -31 - r.nextInt(6) : -22 - r.nextInt(5)));
+            at += len;
+        }
+        return n;
+    }
 }

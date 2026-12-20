@@ -1015,6 +1015,8 @@ public class PipelineTest {
         // review of #450: the hand off between the microphone's thread and the night's worker, the demo night without its clip folder
         soundQueue1b450();
         soundDemoNoFolder1b450();
+        // the demo's earlier nights listened (tutorial run, #533's Demo line): only in the demo file, never reading the real one
+        soundDemoEarlier533();
         soundFinishFails1b450();
         // sleep sounds, phase 1c (issue #380): the gaps of a night and the zone of a night, read only
         soundTimeline1c380();
@@ -18869,6 +18871,82 @@ public class PipelineTest {
         } finally {
             nb.delete();
             app.openring.data.Prefs.of(c).setDemo(false);
+        }
+        clean254();
+    }
+
+    /**
+     * The demo's earlier nights listened (tutorial run, shown since #533, {@code Sounds.demoEarlier}): refused for the real file;
+     * in the demo file about five in six of the 8 weeks before last night, the last 7 mornings with WAV tones in the demo folder,
+     * older marks without sound; the same rows for the same date whatever the real history holds (the demo reads nothing real);
+     * the real sounds, files, tags and nights untouched by building it.
+     */
+    static void soundDemoEarlier533() throws Exception {
+        ZoneId z = ZoneId.systemDefault();
+        // a past date: the demo's ring events of a day after yesterday would lie in the future, which dating refuses
+        LocalDate today = LocalDate.parse("2026-11-18");
+        long now = today.atTime(9, 41).atZone(z).toEpochSecond();
+        Context c = phone254("openring533-demo-earlier");
+        Db realDb = Db.get(c);
+        someSounds380(c, realDb);
+        // real tags that, if the demo read them, would change its nights (Alcohol and Illness on every day of the 8 weeks)
+        for (int back = 0; back <= 60; back++) {
+            app.openring.data.LifeLog.set(realDb, today.minusDays(back).toString(), app.openring.core.LifeTags.ALCOHOL, true);
+            app.openring.data.LifeLog.set(realDb, today.minusDays(back).toString(), app.openring.core.LifeTags.ILLNESS, true);
+        }
+        String realRows = soundRows380(realDb);
+        List<String> realFiles = files380(app.openring.data.Sounds.folder(c, false));
+        long realTags = realDb.count("SELECT COUNT(*) FROM life_days"), realNights = realDb.count("SELECT COUNT(*) FROM nights");
+        java.lang.reflect.Method earlier = app.openring.data.Sounds.class.getDeclaredMethod("demoEarlier", Context.class, Db.class, LocalDate.class, ZoneId.class);
+        earlier.setAccessible(true);
+        boolean refused = false;
+        try {
+            earlier.invoke(null, c, realDb, today, z);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            refused = e.getCause() instanceof IllegalStateException;
+        }
+        check("#533 demo: the earlier demo nights are refused for the real file", refused && soundRows380(realDb).equals(realRows), null);
+        String demoRows;
+        try {
+            app.openring.data.Demo.enter(c, null, today, now);
+            Db d = Db.get(c);
+            File folder = app.openring.data.Sounds.folder(c, d);
+            check("#533 (test setup): the demo file is shown", Db.DEMO.equals(d.fileName), d.fileName);
+            demoRows = soundRows380(d);
+            int n = app.openring.core.SleepSounds.DEMO_LISTEN_DAYS;
+            long nights = d.count("SELECT COUNT(*) FROM sound_nights");
+            System.out.println("    #533 demo: " + nights + " nights listened, " + d.count("SELECT COUNT(*) FROM sound_clips") + " marks, "
+                    + files380(folder).size() + " clip files");
+            check("#533 demo: last night and about five in six of the 8 weeks before it listened", nights >= 1 + n * 0.7 && nights <= 1 + n, nights);
+            double weekAgo = today.minusDays(app.openring.core.SleepSounds.KEEP_DEFAULT).atTime(12, 0).atZone(z).toEpochSecond();
+            double first = today.minusDays(n + 1).atTime(12, 0).atZone(z).toEpochSecond();
+            check("#533 demo: no night before the 8 weeks", d.count("SELECT COUNT(*) FROM sound_nights WHERE start < " + first) == 0, null);
+            check("#533 demo: the last 7 mornings' marks keep their tone (the standard 7 days), each named file there, no orphan", consistent1b(d, folder) == null
+                    && d.count("SELECT COUNT(*) FROM sound_clips WHERE gone = 0 AND start > " + weekAgo) >= 6
+                    && d.count("SELECT COUNT(*) FROM sound_clips WHERE gone = 0 AND start < " + (weekAgo - 86400)) == 0, consistent1b(d, folder));
+            check("#533 demo: older marks are kept without sound, as the retention leaves them", d.count("SELECT COUNT(*) FROM sound_clips WHERE gone = 1 AND file = '' AND start < "
+                    + (weekAgo - 86400)) > 20, null);
+            check("#533 demo: each night's clips count is its marks with sound", d.count("SELECT COUNT(*) FROM sound_nights n WHERE clips != (SELECT COUNT(*) FROM sound_clips c "
+                    + "WHERE c.gone = 0 AND c.start >= n.start AND c.start <= n.stop)") == 0, null);
+            check("#533 demo: every night stopped (counts in Trends) and listened over an hour", d.count("SELECT COUNT(*) FROM sound_nights WHERE ended IS NULL OR stop - start < 3600") == 0, null);
+            check("#533 demo: the nights do not overlap", d.count("SELECT COUNT(*) FROM sound_nights a, sound_nights b WHERE a.start < b.start AND a.stop > b.start") == 0, null);
+            check("#533 demo: snoring after the demo's Alcohol evenings", d.count("SELECT COUNT(*) FROM sound_clips WHERE kind = 'snore' AND stop - start >= 9 * 60") >= 2, null);
+            app.openring.data.Sounds.Night last = app.openring.data.Sounds.forDay(d, today, z);
+            check("#533 demo: last night as before (4 marks, 12 minutes of silence)", last != null && last.clips.size() == 4 && last.silent == 720, null);
+        } finally {
+            app.openring.data.Demo.leave(c);
+        }
+        realDb = Db.get(c);
+        check("#533 demo: the real sounds, files, tags and nights are untouched by the demo's", Db.REAL.equals(realDb.fileName) && soundRows380(realDb).equals(realRows)
+                && files380(app.openring.data.Sounds.folder(c, false)).equals(realFiles) && realDb.count("SELECT COUNT(*) FROM life_days") == realTags
+                && realDb.count("SELECT COUNT(*) FROM nights") == realNights, null);
+        // another phone without any real history builds the same demo nights for the same date: nothing real is read
+        Context c2 = phone254("openring533-demo-earlier2");
+        try {
+            app.openring.data.Demo.enter(c2, null, today, now);
+            check("#533 demo: the same nights and marks for the same date, whatever the real history holds", soundRows380(Db.get(c2)).equals(demoRows), null);
+        } finally {
+            app.openring.data.Demo.leave(c2);
         }
         clean254();
     }

@@ -132,6 +132,12 @@ public class EffectPipelineTest {
                 alc != null && med != null && FactorEffect.headline(alc, Locale.US).startsWith("After a day with Alcohol")
                         && FactorEffect.headline(med, Locale.US).startsWith("After a day with Meditation"),
                 alc == null || med == null ? null : FactorEffect.headline(alc, Locale.US) + " | " + FactorEffect.headline(med, Locale.US));
+        // the demo's nights listened (tutorial run, #533's Demo line): Alcohol's snoring line shows, with more snoring after it
+        FactorEffect.Measure snore = alc.m[FactorEffect.SNORE];
+        System.out.println("    demo snoring: " + FactorEffect.detail(alc, FactorEffect.SNORE, Locale.US) + " | " + FactorEffect.detail(med, FactorEffect.SNORE, Locale.US));
+        check("#533 demo: Alcohol's row shows a snoring line from the demo's nights listened", FactorEffect.shown(alc, FactorEffect.SNORE)
+                && snore.nWith >= 3 && snore.nWithout >= 20, snore.nWith + " " + snore.nWithout);
+        check("#533 demo: more snoring after Alcohol", snore.diff > 4, snore.diff);
         int few = 0;
         for (FactorEffect.Result r : l) if (r.state == FactorEffect.FEW_WITH) few++;
         check("#292 demo: some factors have too few days yet (the count shows)", few >= 1, few);

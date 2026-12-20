@@ -70,6 +70,8 @@ public class SoundTest {
         timeline1c();
         // phase 2: the nights that count per day, for Trends and the life factors
         nights2();
+        // phase 2 in demo mode: the made up nights listened before last night (tutorial run, #533's Demo line)
+        demoNights2();
         System.out.println("sound: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -1096,6 +1098,97 @@ public class SoundTest {
             d.feed(a);
             d.finish();
             check("demo " + kind + ": the detector hears it", !d.marks().isEmpty(), d.marks());
+        }
+    }
+
+    /**
+     * The demo's earlier nights listened ({@code SleepSounds.demoNight}, shown since #533): about five nights in six, around the
+     * ring's sleep, marks inside the sleep and apart, more snoring after Alcohol, coughs while ill, the same for the same date, and
+     * the shorter clip tones the demo writes for the last week are still heard by the detector.
+     */
+    static void demoNights2() {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Zurich");
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 20);
+        int listened = 0, quiet = 0, usual = 0, alc = 0;
+        double usualSum = 0, alcSum = 0, usualMax = 0, alcMin = 1e9;
+        boolean around = true, inside = true, apart = true, kinds = true, ended = true, peaks = true, coughsOnlyWhenRare = true;
+        int days = 364;
+        for (int back = 1; back <= days; back++) {
+            java.time.LocalDate m = today.minusDays(back);
+            if (!app.openring.core.SleepSounds.demoListened(m)) continue;
+            listened++;
+            double a = m.minusDays(1).atTime(23, 10).atZone(z).toEpochSecond(), b = m.atTime(6, 50).atZone(z).toEpochSecond();
+            boolean alcohol = back % 7 == 2;
+            app.openring.core.SleepSounds.DemoNight n = app.openring.core.SleepSounds.demoNight(m, a, b, alcohol, false);
+            around &= n.start <= a - 600 && n.start >= a - 1800 && n.stop >= b + 300 && n.stop <= b + 1200;
+            ended &= app.openring.core.SleepSounds.ENDED_TIME.equals(n.ended) || app.openring.core.SleepSounds.ENDED_HAND.equals(n.ended);
+            double prev = a;
+            int coughs = 0;
+            for (app.openring.core.SleepSounds.DemoMark k : n.marks) {
+                inside &= k.start >= a && k.stop <= b - 20 * 60 && k.stop > k.start;
+                apart &= k.start >= prev;
+                prev = k.stop;
+                kinds &= SoundDetector.SNORE.equals(k.kind) || SoundDetector.TALK.equals(k.kind) || SoundDetector.COUGH.equals(k.kind);
+                peaks &= k.peak <= -20 && k.peak >= -40;
+                if (SoundDetector.COUGH.equals(k.kind)) coughs++;
+            }
+            coughsOnlyWhenRare &= coughs <= 1;
+            double s = n.snoreMin();
+            if (alcohol) {
+                alc++;
+                alcSum += s;
+                alcMin = Math.min(alcMin, s);
+            } else {
+                usual++;
+                usualSum += s;
+                usualMax = Math.max(usualMax, s);
+                if (s == 0) quiet++;
+            }
+        }
+        check("demo nights: under two months back, so the demo shown as only a watch keeps its line for under two months",
+                app.openring.core.SleepSounds.DEMO_LISTEN_DAYS < 59 && app.openring.core.SleepSounds.DEMO_LISTEN_DAYS >= 28);
+        check("demo nights: about five in six listened (" + listened + " of " + days + ")", listened > days * 0.75 && listened < days * 0.92, listened);
+        check("demo nights: listening starts 10 to 30 min before the sleep and stops 5 to 20 min after it", around);
+        check("demo nights: stopped by hand or at the set time", ended);
+        check("demo nights: every mark inside the sleep, ending 20 min before waking at the latest", inside);
+        check("demo nights: the marks oldest first and apart", apart);
+        check("demo nights: snoring, talking or a cough like sound, each at a believable level", kinds && peaks);
+        check("demo nights: a cough like sound at most once when not ill", coughsOnlyWhenRare);
+        check("demo nights: no snoring on about one usual night in three (" + quiet + " of " + usual + ")", quiet > usual * 0.2 && quiet < usual * 0.47, quiet);
+        check("demo nights: a usual night snores at most 9 min", usualMax < app.openring.core.SleepSounds.DEMO_SNORE_MAX + 1, usualMax);
+        check("demo nights: after Alcohol at least 9 min", alc > 10 && alcMin >= app.openring.core.SleepSounds.DEMO_ALCOHOL_MIN, alcMin);
+        double diff = alcSum / alc - usualSum / usual;
+        check("demo nights: after Alcohol 9 to 15 min more on average (" + Math.round(diff * 10) / 10.0 + ")", diff >= 9 && diff <= 15, diff);
+        // illness: 3 to 6 cough like sounds
+        int fewCoughs = 99, manyCoughs = 0;
+        for (int back = 1; back <= 40; back++) {
+            java.time.LocalDate m = today.minusDays(back);
+            double a = m.minusDays(1).atTime(23, 10).atZone(z).toEpochSecond(), b = m.atTime(6, 50).atZone(z).toEpochSecond();
+            int c = 0;
+            for (app.openring.core.SleepSounds.DemoMark k : app.openring.core.SleepSounds.demoNight(m, a, b, false, true).marks) if (SoundDetector.COUGH.equals(k.kind)) c++;
+            fewCoughs = Math.min(fewCoughs, c);
+            manyCoughs = Math.max(manyCoughs, c);
+        }
+        check("demo nights: 3 to 6 cough like sounds a night while ill", fewCoughs >= 3 && manyCoughs <= 6, fewCoughs + " " + manyCoughs);
+        // the same date gives the same night; another date another
+        java.time.LocalDate m = today.minusDays(9);
+        double a = m.minusDays(1).atTime(23, 0).atZone(z).toEpochSecond(), b = m.atTime(7, 0).atZone(z).toEpochSecond();
+        app.openring.core.SleepSounds.DemoNight x = app.openring.core.SleepSounds.demoNight(m, a, b, true, false), y = app.openring.core.SleepSounds.demoNight(m, a, b, true, false);
+        boolean same = x.start == y.start && x.stop == y.stop && x.floor == y.floor && x.marks.size() == y.marks.size();
+        for (int i = 0; same && i < x.marks.size(); i++) same = x.marks.get(i).start == y.marks.get(i).start && x.marks.get(i).stop == y.marks.get(i).stop;
+        check("demo nights: the same date gives the same night", same);
+        check("demo nights: the same date listens the same", app.openring.core.SleepSounds.demoListened(m) == app.openring.core.SleepSounds.demoListened(m));
+        check("demo nights: a sleep under 3 hours gets no night", app.openring.core.SleepSounds.demoNight(m, a, a + 3 * 3600 - 1, false, false) == null
+                && app.openring.core.SleepSounds.demoNight(m, a, Double.NaN, false, false) == null);
+        check("demo nights: the floor near -62 dB", x.floor < -55 && x.floor > -69, x.floor);
+        // the shorter tones of the last week's clips (7 s snoring, 2 s cough, 4 s talking) are still heard
+        String[] k = {SoundDetector.SNORE, SoundDetector.COUGH, SoundDetector.TALK};
+        double[] secs = {7, 2, 4};
+        for (int i = 0; i < k.length; i++) {
+            SoundDetector d = new SoundDetector(T0);
+            d.feed(app.openring.core.SleepSounds.demoTone(k[i], secs[i]));
+            d.finish();
+            check("demo nights: the " + secs[i] + " s " + k[i] + " clip is heard", !d.marks().isEmpty(), d.marks());
         }
     }
 
