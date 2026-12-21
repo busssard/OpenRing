@@ -45,6 +45,24 @@ public final class BothStages {
             return stages[Math.max(0, Math.min(n - 1, k))];
         }
 
+        /**
+         * The stage the readout names for the minute shown as {@code tm} (a time rounded to the minute, {@code WakeUps.roundMin}):
+         * the stage at {@code tm}, but awake when any step of the night that overlaps that minute ({@code tm} 30 s either side)
+         * is awake, so a wake shorter than a minute (the ring steps every 30 s) is never hidden by rounding to the minute. -1
+         * when that minute is outside the night.
+         */
+        public int minute(double tm) {
+            int s = at(tm);
+            int n = stages.length;
+            if (s == 4 || n == 0 || Double.isNaN(tm) || !(end > start)) return s;
+            double a = tm - HALF_MINUTE, b = tm + HALF_MINUTE;
+            if (b <= start || a >= end) return s;
+            double ep = (end - start) / n;
+            int k0 = Math.max(0, (int) Math.floor((a - start) / ep)), k1 = Math.min(n - 1, (int) Math.ceil((b - start) / ep) - 1);
+            for (int k = k0; k <= k1; k++) if (stages[k] == 4) return 4;
+            return s;
+        }
+
         /** At least one step of awake, REM, light or deep (not only "no data"). */
         public boolean measured() {
             return SleepHero.hasStages(stages);
@@ -101,6 +119,8 @@ public final class BothStages {
     }
 
     private static final int[] NONE = new int[0];
+    /** Half a minute: the readout's minute reaches this far either side of the rounded time. */
+    static final double HALF_MINUTE = 30;
 
     /**
      * The rows of the night chart for the saved {@code choice}: Main device the shown night (today's chart), Ring and Watch each
@@ -135,34 +155,38 @@ public final class BothStages {
         }
     }
 
-    /** One device's part of the readout: "ring deep", "watch outside its night", "ring left out". */
-    static String part(Row r, double t, LeftOut left) {
+    /** One device's part of the readout at the minute {@code tm}: "ring deep", "watch outside its night", "ring left out". */
+    static String part(Row r, double tm, LeftOut left) {
         String head = MainDevice.label(r.device).toLowerCase(java.util.Locale.ROOT);
-        if (left != null && left.contains(t)) return head + " left out";
-        int s = r.at(t);
+        if (left != null && left.contains(tm)) return head + " left out";
+        int s = r.minute(tm);
         return head + " " + (s < 0 ? "outside its night" : name(s, r.lightRem));
     }
 
     /**
-     * The touch readout of two rows at {@code t} ({@code clock}, "01:40"), {@code a} named first: "01:40 ring deep, watch light",
-     * "01:40 ring REM, watch light and REM", "06:55 ring awake, watch outside its night", "01:40 ring left out, watch light" (a
-     * time left out of {@code a}, issue #254; null for none) and "06:55 outside both nights". The stage of each as stored at
-     * that moment.
+     * The touch readout of two rows touched at {@code t}, {@code a} named first. The time is rounded to the minute once ({@code
+     * WakeUps.roundMin}, as the night timeline shows its times, issue #138) and the clock and both stages read that same minute
+     * ({@link Row#minute}: awake when a wake overlaps it). "01:40 ring deep, watch light", "01:40 ring REM, watch light and
+     * REM", "06:55 ring awake, watch outside its night", "01:40 ring left out, watch light" (a time left out of {@code a}, issue
+     * #254; null for none) and "06:55 outside both nights"; in the hour that happens twice "02:10 (first time) ...".
      */
-    public static String tip(String clock, Row a, LeftOut leftA, Row b, double t) {
-        boolean leftOut = leftA != null && leftA.contains(t);
-        if (!leftOut && a.at(t) < 0 && b.at(t) < 0) return clock + " outside both nights";
-        return clock + " " + part(a, t, leftA) + ", " + part(b, t, null);
+    public static String tip(java.time.ZoneId zone, Row a, LeftOut leftA, Row b, double t) {
+        double tm = app.openring.core.analysis.WakeUps.roundMin(t);
+        String clock = app.openring.core.analysis.WakeUps.clock(tm, zone) + app.openring.core.analysis.ClockChange.repeatNote(zone, tm);
+        boolean leftOut = leftA != null && leftA.contains(tm);
+        if (!leftOut && a.minute(tm) < 0 && b.minute(tm) < 0) return clock + " outside both nights";
+        return clock + " " + part(a, tm, leftA) + ", " + part(b, tm, null);
     }
 
     /**
-     * The heart rate line of the readout on the watch's page with Both: each device's nearest reading within
-     * {@link BothDevices#REACH_S} (1b1's rule and text), "Heart rate: ring 54, watch 58 bpm", "Heart rate: ring 54 bpm, watch no
-     * reading", "Heart rate: ring left out, watch 58 bpm", "Heart rate: no reading from either".
+     * The heart rate line of the readout on the watch's page with Both, at the same rounded minute as {@link #tip}: each
+     * device's nearest reading within {@link BothDevices#REACH_S} (1b1's rule and text), "Heart rate: ring 54, watch 58 bpm",
+     * "Heart rate: ring 54 bpm, watch no reading", "Heart rate: ring left out, watch 58 bpm", "Heart rate: no reading from either".
      */
     public static String heartTip(TS ring, LeftOut leftRing, TS watch, double t) {
-        int ia = BothDevices.nearest(ring, t, BothDevices.REACH_S, leftRing), ib = BothDevices.nearest(watch, t, BothDevices.REACH_S, null);
-        boolean left = leftRing != null && leftRing.contains(t);
+        double tm = app.openring.core.analysis.WakeUps.roundMin(t);
+        int ia = BothDevices.nearest(ring, tm, BothDevices.REACH_S, leftRing), ib = BothDevices.nearest(watch, tm, BothDevices.REACH_S, null);
+        boolean left = leftRing != null && leftRing.contains(tm);
         return BothDevices.tip("Heart rate:", MainDevice.RING, ia >= 0 ? ring.v(ia) : Double.NaN, left, MainDevice.WATCH, ib >= 0 ? watch.v(ib) : Double.NaN, false, " bpm");
     }
 

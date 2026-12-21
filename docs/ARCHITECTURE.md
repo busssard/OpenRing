@@ -1366,7 +1366,8 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   watch's on one axis over both nights (`Charts.Hypnogram.both`), each night drawn as stored (no smoothing or stitching). On
   the watch's page the heart rate band stays inside the chart with each drawn device's heart rate. Touch in Both reads the
   stage of each at that minute (`BothStages.tip`: "01:40 ring deep, watch light", "watch light and REM" on a Steel HR,
-  "outside its night", "left out" for the ring's left out times) and on the watch's page the heart rate of each
+  "outside its night", "left out" for the ring's left out times; the time rounded to the minute once and both stages read at
+  that minute, awake when a wake overlaps it so a wake under a minute is never hidden) and on the watch's page the heart rate of each
   (`BothStages.heartTip`, 1b1's 30 minute reach). The card's numbers always come from the night shown.
 * **Statistics without a ring** (`core/DeviceHistory`, `ui/HistoryViews`, `data/WatchHistory`; owner's report of 13 November):
   with only the watch (or only the phone) each tab gets the statistics a ring has, worked out on each day load from the stored

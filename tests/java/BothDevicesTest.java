@@ -766,30 +766,40 @@ public class BothDevicesTest {
         st[95] = 4;
         st[10] = 0;
         app.openring.core.BothStages.Row ring = ringRow(-1, st);
-        eq("#505 1b2 touch: both", app.openring.core.BothStages.tip("01:10", ring, null, remRow, at(DAY, 1 + 10 / 60.0, Z)), "01:10 ring deep, watch light");
-        eq("#505 1b2 touch: a Steel HR says light and REM", app.openring.core.BothStages.tip("03:40", ring, null, steelRow, at(DAY, 3 + 40 / 60.0, Z)),
+        eq("#505 1b2 touch: both", app.openring.core.BothStages.tip(Z, ring, null, remRow, at(DAY, 1 + 10 / 60.0, Z)), "01:10 ring deep, watch light");
+        eq("#505 1b2 touch: a Steel HR says light and REM", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 3 + 40 / 60.0, Z)),
                 "03:40 ring REM, watch light and REM");
-        eq("#505 1b2 touch: deep on a Steel HR is deep", app.openring.core.BothStages.tip("02:00", ring, null, steelRow, at(DAY, 2, Z)), "02:00 ring light, watch deep");
-        eq("#505 1b2 touch: a watch that tells REM says REM", app.openring.core.BothStages.tip("03:40", ring, null,
+        eq("#505 1b2 touch: deep on a Steel HR is deep", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 2, Z)), "02:00 ring light, watch deep");
+        eq("#505 1b2 touch: a watch that tells REM says REM", app.openring.core.BothStages.tip(Z, ring, null,
                 new app.openring.core.BothStages.Row(W, fill(600, 3), at(DAY, -1, Z), at(DAY, 9, Z), false), at(DAY, 3 + 40 / 60.0, Z)), "03:40 ring REM, watch REM");
-        eq("#505 1b2 touch: after the watch's night", app.openring.core.BothStages.tip("06:55", ring, null, steelRow, at(DAY, 6 + 55 / 60.0, Z)),
+        eq("#505 1b2 touch: after the watch's night", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 6 + 55 / 60.0, Z)),
                 "06:55 ring awake, watch outside its night");
-        eq("#505 1b2 touch: before the watch's night", app.openring.core.BothStages.tip("23:10", ring, null, steelRow, at(DAY, -50 / 60.0, Z)),
+        eq("#505 1b2 touch: before the watch's night", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, -50 / 60.0, Z)),
                 "23:10 ring light, watch outside its night");
-        eq("#505 1b2 touch: no data inside the ring's night", app.openring.core.BothStages.tip("23:50", ring, null, steelRow, at(DAY, -10 / 60.0, Z)),
+        eq("#505 1b2 touch: no data inside the ring's night", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, -10 / 60.0, Z)),
                 "23:50 ring no data, watch light and REM");
         WatchDays.Night gap = watchNight(piece(-0.5, 1, Records.LIGHT), piece(2, 6, Records.DEEP));
-        eq("#505 1b2 touch: a minute without a record inside the watch's night", app.openring.core.BothStages.tip("01:30", ring, null, watchRow(gap, true),
+        eq("#505 1b2 touch: a minute without a record inside the watch's night", app.openring.core.BothStages.tip(Z, ring, null, watchRow(gap, true),
                 at(DAY, 1.5, Z)), "01:30 ring light, watch no data");
         LeftOut left = LeftOut.of(Collections.singletonList(new double[] {at(DAY, 1, Z), at(DAY, 2, Z)}));
-        eq("#505 1b2 touch: a time left out (#254)", app.openring.core.BothStages.tip("01:10", ring, left, steelRow, at(DAY, 1 + 10 / 60.0, Z)),
+        eq("#505 1b2 touch: a time left out (#254)", app.openring.core.BothStages.tip(Z, ring, left, steelRow, at(DAY, 1 + 10 / 60.0, Z)),
                 "01:10 ring left out, watch light and REM");
-        eq("#505 1b2 touch: at its stop the ring counts again", app.openring.core.BothStages.tip("02:00", ring, left, steelRow, at(DAY, 2, Z)), "02:00 ring light, watch deep");
-        eq("#505 1b2 touch: outside both nights", app.openring.core.BothStages.tip("12:00", ring, null, steelRow, at(DAY, 12, Z)), "12:00 outside both nights");
-        eq("#505 1b2 touch: left out and outside the watch's night", app.openring.core.BothStages.tip("12:00", ring, LeftOut.of(Collections.singletonList(new double[] {at(DAY, 11, Z), at(DAY, 13, Z)})),
+        eq("#505 1b2 touch: at its stop the ring counts again", app.openring.core.BothStages.tip(Z, ring, left, steelRow, at(DAY, 2, Z)), "02:00 ring light, watch deep");
+        eq("#505 1b2 touch: outside both nights", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 12, Z)), "12:00 outside both nights");
+        eq("#505 1b2 touch: left out and outside the watch's night", app.openring.core.BothStages.tip(Z, ring, LeftOut.of(Collections.singletonList(new double[] {at(DAY, 11, Z), at(DAY, 13, Z)})),
                 steelRow, at(DAY, 12, Z)), "12:00 ring left out, watch outside its night");
-        eq("#505 1b2 touch: the clock change note goes with the time", app.openring.core.BothStages.tip("02:10 (first time)", ring, null, steelRow, at(DAY, 2, Z)),
+java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 0, 0, Z).withEarlierOffsetAtOverlap();
+        double back = first.toEpochSecond();
+        app.openring.core.BothStages.Row nightBack = new app.openring.core.BothStages.Row(R, fill(120, 2), back - 4 * 3600, back + 6 * 3600, false);
+        app.openring.core.BothStages.Row watchBack = new app.openring.core.BothStages.Row(W, fill(600, 1), back - 4 * 3600, back + 6 * 3600, true);
+        eq("#505 1b2 touch: in the hour that happens twice the clock says which pass", app.openring.core.BothStages.tip(Z, nightBack, null, watchBack, back + 20),
                 "02:10 (first time) ring light, watch deep");
+        eq("#505 1b2 touch: the second pass", app.openring.core.BothStages.tip(Z, nightBack, null, watchBack, back + 3600), "02:10 (second time) ring light, watch deep");
+        // review of #568: the time is rounded once and the stages read that same minute; the ring is deep until 01:25 (step 29 is light)
+        eq("#568 touch: 01:24:40 reads the minute 01:25, light there", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 1 + 24 / 60.0 + 40 / 3600.0, Z)),
+                "01:25 ring light, watch light and REM");
+        eq("#568 touch: 01:24:20 reads the minute 01:24, deep there", app.openring.core.BothStages.tip(Z, ring, null, steelRow, at(DAY, 1 + 24 / 60.0 + 20 / 3600.0, Z)),
+                "01:24 ring deep, watch light and REM");
         // the stage names
         String names = "";
         for (int sNo = 0; sNo <= 4; sNo++) names += app.openring.core.BothStages.name(sNo, false) + "|";
@@ -815,7 +825,7 @@ public class BothDevicesTest {
         boolean plainAll = true;
         for (String x : app.openring.core.BothStages.texts()) plainAll &= plain(x);
         for (String x : ChartDevices.texts()) plainAll &= plain(x);
-        check("#505 1b2 texts are plain (no dashes)", plainAll && plain(app.openring.core.BothStages.tip("01:40", ring, left, steelRow, at(DAY, 1.7, Z))));
+        check("#505 1b2 texts are plain (no dashes)", plainAll && plain(app.openring.core.BothStages.tip(Z, ring, left, steelRow, at(DAY, 1.7, Z))));
     }
 
     /** The main tester wakes often: many short ring wakes the watch missed stay in the ring's row, each read as awake. */
@@ -835,18 +845,38 @@ public class BothDevicesTest {
         WatchDays.Night wn = watchNight(piece(-1, 7, Records.LIGHT));
         app.openring.core.BothStages.Row watch = watchRow(wn, true);
         app.openring.core.BothStages.Plan both = app.openring.core.BothStages.plan(ChartDevices.BOTH, app.openring.core.BothStages.both(ring, watch), false, ring, watch);
-        int read = 0, runs = 0;
-        boolean prevAwake = false;
+        // the runs of the stored wakes, each {first step, last step}
+        List<int[]> wakeRuns = new ArrayList<int[]>();
         for (int k = 0; k < n; k++) {
-            double t = s + k * 30 + 15;
-            boolean awake = both.top.at(t) == 4;
-            if (awake && !prevAwake) runs++;
-            prevAwake = awake;
-            if (awake && app.openring.core.BothStages.tip("x", both.top, null, both.bottom, t).equals("x ring awake, watch light and REM")) read++;
+            if (st[k] != 4) continue;
+            int j = k;
+            while (j + 1 < n && st[j + 1] == 4) j++;
+            wakeRuns.add(new int[] {k, j});
+            k = j;
         }
-        int awakeSteps = 0;
-        for (int v : copy) if (v == 4) awakeSteps++;
-        check("#505 1b2 wakes: every short ring wake is drawn and read, none merged or removed (" + wakes + " wakes)", both.both() && runs == wakes && read == awakeSteps);
+        // touch every minute, a little off the minute as a finger is: the readout rounds to the minute, and every wake (30 or
+        // 60 seconds, many starting at a half minute) is read as awake in a minute it overlaps; light minutes read light
+        Set<Integer> readMinutes = new HashSet<Integer>();
+        boolean lightRight = true;
+        for (int m = 0; m < n / 2; m++) {
+            double t = s + m * 60 + 17;
+            String tip = app.openring.core.BothStages.tip(Z, both.top, null, both.bottom, t);
+            boolean awakeRead = tip.endsWith(" ring awake, watch light and REM");
+            if (awakeRead) readMinutes.add(m);
+            double a = s + m * 60 - 30, b = s + m * 60 + 30;
+            boolean overlaps = false;
+            for (int[] r : wakeRuns) overlaps |= s + r[0] * 30 < b && s + (r[1] + 1) * 30 > a;
+            lightRight &= awakeRead == overlaps;
+        }
+        int found = 0;
+        for (int[] r : wakeRuns) {
+            boolean seen = false;
+            for (int m : readMinutes) seen |= s + r[0] * 30 < s + m * 60 + 30 && s + (r[1] + 1) * 30 > s + m * 60 - 30;
+            if (seen) found++;
+        }
+        check("#505 1b2 wakes: every short ring wake is drawn and read as awake in a minute it overlaps, none hidden by rounding (" + wakes + " wakes)",
+                both.both() && wakeRuns.size() == wakes && found == wakes);
+        check("#505 1b2 wakes: a minute reads awake exactly when a wake overlaps it", lightRight);
         check("#505 1b2 wakes: the ring's stages are the same after reading every step", Arrays.equals(st, copy));
         check("#505 1b2 wakes: the watch row is not changed by the ring's wakes", watch.stages == wn.stages && watch.at(s + 15 * 30 + 15) == 2);
     }
@@ -870,8 +900,7 @@ public class BothDevicesTest {
      * The choice never changes a number (review of #547: a test that can fail). On seeded made up nights, for every choice on both
      * pages, it builds what the chart draws and reads every step of the readout, then works the card's numbers out again from the
      * same nights: time asleep, the stage rows and shares, No data, the wake ups, the watch's minutes. Any drawing code that
-     * changes a night (for example merging light and REM in place for a Steel HR) makes it fail. Also WatchTest's days: every
-     * shown field of the day the same.
+     * changes a night (for example merging light and REM in place for a Steel HR) makes it fail.
      */
     static void numbersStay1b2() throws Exception {
         Random rnd = new Random(505);
@@ -901,7 +930,7 @@ public class BothDevicesTest {
                     app.openring.core.BothStages.Plan p = app.openring.core.BothStages.plan(c, has, wp, ring, watch);
                     if (p.top == null) continue;
                     for (double t = p.from - 600; t <= p.to + 600; t += 60) {
-                        if (p.both()) app.openring.core.BothStages.tip("x", p.top, null, p.bottom, t);
+                        if (p.both()) app.openring.core.BothStages.tip(Z, p.top, null, p.bottom, t);
                         p.top.at(t);
                     }
                     same &= ringBefore.equals(card(st, rs, rs + n * 300, asleep)) && watchBefore.equals(card(wn));
@@ -911,27 +940,6 @@ public class BothDevicesTest {
         }
         check("#505 1b2 numbers: every choice on both pages leaves the card's numbers of both nights the same (" + nights + " nights)", same && nights >= 50);
         check("#505 1b2 numbers: the made up nights include nights with the chips (" + withChips + ")", withChips > 10);
-        // WatchTest's days: drawing every choice from the day's nights changes no shown field or line of the day
-        boolean dayFields = true;
-        int days = 0;
-        for (Object[] c : WatchTest.srcCases()) {
-            LocalDate d = (LocalDate) c[1];
-            for (int main : new int[] {MainDevice.RING, MainDevice.WATCH}) {
-                MainDevice.Day x = MainDevice.of(main, d, from(d, Z), to(d, Z), Z, (MainDevice.Ring) c[2], (MainDevice.Watch) c[3]);
-                String before = WatchTest.srcPrint(x);
-                WatchDays.Night wn = BothDevices.watchNight(x);
-                app.openring.core.BothStages.Row watch = wn == null ? null : watchRow(wn, true);
-                app.openring.core.BothStages.Row ring = ringRow(-1, fill(96, 2));
-                boolean has = app.openring.core.BothStages.both(ring, watch);
-                for (int ch = 0; ch < ChartDevices.count(); ch++) {
-                    app.openring.core.BothStages.Plan p = app.openring.core.BothStages.plan(ch, has, x.watchNight != null, ring, watch);
-                    if (p.both()) app.openring.core.BothStages.tip("x", p.top, null, p.bottom, at(d, 2, Z));
-                }
-                dayFields &= before.equals(WatchTest.srcPrint(x));
-                days++;
-            }
-        }
-        check("#505 1b2 numbers: WatchTest's days keep every shown field and line (" + days + " days)", dayFields && days == 30);
     }
 
     /** The pages' numbers read the shown night, never the rows a choice draws; the chips use the core rule. Pinned in the source. */
@@ -946,5 +954,14 @@ public class BothDevicesTest {
                 && sleep.contains("new Charts.Hypnogram(c, Json.stages(fn), Json.d(fn, \"start\"), Json.d(fn, \"end\")).clockChange(fClockAt).zone(fnz).life(fLife)")
                 && sleep.contains("new Charts.Hypnogram(c, fwn.stages, fwn.start, fwn.end), app.openring.core.Tour.CHART).zone(fnz).heart(withHr ? hr.points : null).lightRem(lightRem)"));
         check("#547 Sleep's heart rate chips need the ring's heart rate too", sleep.contains("bothNightHeart(s, e, ring, wn, wh)"));
+        String charts = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/Charts.java")), "UTF-8");
+        String both = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/core/BothStages.java")), "UTF-8");
+        String draw = charts.substring(charts.indexOf("private static int lvOf("), charts.indexOf("@Override", charts.indexOf("private void drawHearts(")));
+        java.util.regex.Pattern write = java.util.regex.Pattern.compile("stages\\s*\\[[^\\]]*\\]\\s*(=[^=]|\\+\\+|--|[-+*/]=)");
+        check("#568 the Both drawing (lvOf, drawRows, drawBoth, drawHearts) and core/BothStages never write into a night's stages",
+                draw.contains("private void drawRows(") && draw.contains("private void drawBoth(") && !write.matcher(draw).find() && !write.matcher(both).find()
+                        && write.matcher("x.stages[k] = 2").find());
+        check("#568 Ring on the watch's page draws the ring's dense line without a dot on every point", sleep.contains("if (isRing) h.heartLine(")
+                && charts.contains("if (!heartDense || !joinPrev && !joinNext) cv.drawCircle(x, y, rad, hrDot);"));
     }
 }

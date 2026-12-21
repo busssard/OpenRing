@@ -150,8 +150,9 @@ final class SleepPage {
                     h.lightRem(p.top.lightRem).life(LifeCard.bands(d, p.top.start, p.top.end, nz));
                     if (isRing) h.clockChange(ringClockAt);
                     if (p.hearts.length > 0) {
-                        java.util.List<long[]> pts = isRing ? app.openring.core.BothStages.points(ringHr) : wh == null ? null : wh.points;
-                        h.heart(pts == null || pts.isEmpty() ? null : pts);
+                        // the ring's dense line without a dot on every point (review of #568); the watch's readings as today
+                        if (isRing) h.heartLine(app.openring.core.BothStages.points(ringHr));
+                        else h.heart(wh == null ? null : wh.points);
                     }
                 }
                 return TourOverlay.mark(h, app.openring.core.Tour.CHART);

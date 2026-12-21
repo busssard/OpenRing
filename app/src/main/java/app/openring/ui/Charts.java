@@ -333,8 +333,22 @@ public final class Charts {
          * measures only now and then, and a line across a long gap would show values nobody measured.
          */
         public Hypnogram heart(java.util.List<long[]> points) {
+            heartDense = false;
             heart = points == null || points.isEmpty() ? null : points;
             setContentDescription(heart == null ? null : "Sleep stages and heart rate through the night, touch to read them");
+            return this;
+        }
+
+        /** The heart rate band holds a dense line (the ring's, every few minutes): dots only for readings that stand alone. */
+        private boolean heartDense;
+
+        /**
+         * As {@link #heart} for a dense line such as the ring's heart rate of its night (issue #505, phase 1b2, review of #568):
+         * joined as there, but a dot only where a reading stands alone, so the line does not become a row of dots.
+         */
+        public Hypnogram heartLine(java.util.List<long[]> points) {
+            heart(points);
+            heartDense = true;
             return this;
         }
 
@@ -576,9 +590,8 @@ public final class Charts {
                 if (withHr) drawHearts(cv, labelW, w, stagesBottom + Ui.dp(c, 12), axisBottom - Ui.dp(c, 4));
                 if (!Float.isNaN(scrubX)) {
                     double t = axFrom + Math.max(0, Math.min(1, (scrubX - labelW) / (w - labelW))) * (axTo - axFrom);
-                    // the stage of each at the touched minute, as stored; in the hour that happens twice "(first time)" (issue #97)
-                    String label = app.openring.core.BothStages.tip(clock(t) + app.openring.core.analysis.ClockChange.repeatNote(zone, app.openring.core.analysis.WakeUps.roundMin(t)),
-                            rowA, leftA, rowB, t);
+                    // the time rounded to the minute once, in core, and the clock and both stages read that minute (review of #568)
+                    String label = app.openring.core.BothStages.tip(zone, rowA, leftA, rowB, t);
                     if (withHr) label += "\n" + app.openring.core.BothStages.heartTip(heartTsA, leftA, heartTsB, t);
                     if (!life.isEmpty()) label += lifeAt(life, t, (axTo - axFrom) / Math.max(1, w - labelW) * Ui.dp(c, 6), zone);
                     drawTip(cv, Math.max(labelW, Math.min(w, scrubX)), Ui.dp(c, 20), axisBottom, label);
@@ -746,11 +759,15 @@ public final class Charts {
             float rad = Ui.dp(getContext(), 2);
             float px = Float.NaN, py = Float.NaN;
             long pt = 0;
-            for (long[] p : heart) {
+            for (int i = 0; i < heart.size(); i++) {
+                long[] p = heart.get(i);
                 float x = labelW + (float) ((p[0] - start) / (end - start)) * (w - labelW);
                 float y = bot - (float) ((p[1] - vlo) / (vhi - vlo)) * (bot - top);
-                if (!Float.isNaN(px) && p[0] - pt <= HEART_JOIN_S) cv.drawLine(px, py, x, y, hrLine);
-                cv.drawCircle(x, y, rad, hrDot);
+                boolean joinPrev = !Float.isNaN(px) && p[0] - pt <= HEART_JOIN_S;
+                if (joinPrev) cv.drawLine(px, py, x, y, hrLine);
+                boolean joinNext = i + 1 < heart.size() && heart.get(i + 1)[0] - p[0] <= HEART_JOIN_S;
+                // every reading of the watch gets its dot (today's chart); a dense line only where a reading stands alone
+                if (!heartDense || !joinPrev && !joinNext) cv.drawCircle(x, y, rad, hrDot);
                 px = x;
                 py = y;
                 pt = p[0];
