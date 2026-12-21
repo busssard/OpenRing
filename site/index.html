@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Ring</title>
+<meta name="description" content="A free Android app that reads your smart ring and watch over Bluetooth and keeps every number on your phone. No account, no subscription, no internet.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- Open Ring website (issue #419). One plain page, no build step, nothing loaded from other servers.
+     .github/workflows/pages.yml adds icon.svg and the demo screenshots (shots/) when it publishes. -->
+<style>
+  :root {
+    --bg: #0A0E17; --card: #131A27; --card-hi: #1A2333; --line: #263044;
+    --text: #EEF1F6; --muted: #A9B2C3; --accent: #8E9BFF; --accent-ink: #0A0E17;
+    --ready: #6BD3B4; --active: #FFB46B; --heart: #FF6F86;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #F5F6FA; --card: #FFFFFF; --card-hi: #EEF0F7; --line: #D9DEEA;
+      --text: #141A26; --muted: #4F5A6E; --accent: #3D4FD6; --accent-ink: #FFFFFF;
+      --ready: #1E8C6E; --active: #B5620A; --heart: #C42F4C;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+  header { padding: 48px 0 32px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .brand img { width: 56px; height: 56px; border-radius: 13px; }
+  .brand span { font-size: 22px; font-weight: 700; }
+  h1 { font-size: clamp(30px, 6vw, 48px); line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.5px; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 0 26px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn {
+    display: inline-block; padding: 12px 20px; border-radius: 999px; text-decoration: none;
+    font-weight: 600; border: 1px solid var(--line); color: var(--text); background: var(--card);
+  }
+  .btn.main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .note { font-size: 14px; color: var(--muted); margin-top: 14px; }
+  section { padding: 36px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; margin: 0 0 8px; }
+  .intro { color: var(--muted); max-width: 680px; margin: 0 0 24px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); }
+  .card .more { margin-top: 12px; display: inline-block; font-weight: 600; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  .shots {
+    display: grid; gap: 14px; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr);
+    overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory;
+  }
+  figure { margin: 0; scroll-snap-align: start; }
+  figure img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); display: block; }
+  figcaption { font-size: 15px; color: var(--muted); margin-top: 8px; }
+  figcaption b { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 16px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: var(--card-hi); font-size: 14px; color: var(--muted); font-weight: 600; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  footer { padding: 32px 0 48px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  footer p { margin: 0 0 8px; }
+  @media (max-width: 560px) {
+    td:first-child { white-space: normal; }
+    th, td { padding: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="brand"><img src="icon.svg" alt="Open Ring icon: a ring with an infinity sign cut into its band"><span>Open Ring</span></div>
+  <h1>Your ring, your watch, your phone.<br>Your data.</h1>
+  <p class="lead">Open Ring is a free Android app that reads your smart ring and watch over Bluetooth and works
+    everything out on your phone. No account, no subscription, no internet. Your data never leaves your phone.</p>
+  <div class="buttons">
+    <a class="btn main" href="https://github.com/busssard/OpenRing/releases/latest">Download for Android</a>
+    <a class="btn" href="https://github.com/busssard/OpenRing">See the code</a>
+    <a class="btn" href="#join">Join in</a>
+  </div>
+  <p class="note">Free and open source (MIT). Android 8.0 or newer. A hobby project, not affiliated with Oura or Withings, not a medical device.</p>
+</header>
+
+<section class="wrap" id="why">
+  <h2>Why read your own devices yourself</h2>
+  <p class="intro">You bought the ring. What it measures about your body should belong to you, not to a server
+    you cannot see into. Open Ring talks to the device directly, the way the maker's app does, and keeps the rest on your phone.</p>
+  <div class="grid">
+    <div class="card"><h3><span class="dot" style="background:var(--ready)"></span>Nothing leaves your phone</h3>
+      <p>The app has no internet permission, so Android itself stops it from sending anything anywhere. A check in every build keeps it that way. Backups are files you put where you want.</p></div>
+    <div class="card"><h3><span class="dot" style="background:var(--accent)"></span>No account, no monthly fee</h3>
+      <p>No sign up, no login, no membership to see your own sleep and heart rate. The numbers come straight from the device to your screen.</p></div>
+    <div class="card"><h3><span class="dot" style="background:var(--active)"></span>Keeps working</h3>
+      <p>Nothing depends on a company's servers. A shut down service, a changed plan or a dead account cannot lock you out of your own history.</p></div>
+    <div class="card"><h3><span class="dot" style="background:var(--heart)"></span>See how it is counted</h3>
+      <p>Every number on screen has a short explanation, every chart shows the exact time and value when you touch it, and all the code is open to read.</p></div>
+  </div>
+</section>
+
+<section class="wrap" id="what">
+  <h2>What it shows you</h2>
+  <p class="intro">Sleep, readiness, activity, heart rate, HRV, temperature, blood oxygen, a period tracker, your
+    phone's screen time and a way to find a lost ring. The pictures show made up demo data; you can explore the
+    same demo in the app before you pair anything.</p>
+  <div class="shots">
+    <figure><img src="shots/today.png" loading="lazy" alt="Today: readiness, sleep, activity and screen scores, battery of ring and watch"><figcaption><b>Today.</b> Your scores, a line about your day and the battery of your devices.</figcaption></figure>
+    <figure><img src="shots/sleep.png" loading="lazy" alt="Sleep: score, recent nights and sleep depth through the night"><figcaption><b>Sleep.</b> Stages and a night timeline with every wake up. You choose the detail, the totals stay the same.</figcaption></figure>
+    <figure><img src="shots/readiness.png" loading="lazy" alt="Readiness: score, explanation and last night's body signals"><figcaption><b>Readiness.</b> Last night's body signals against your own usual values.</figcaption></figure>
+    <figure><img src="shots/screen.png" loading="lazy" alt="Screen: screen time as a clock"><figcaption><b>Your phone.</b> Screen time as a clock next to your sleep, and steps from the phone itself.</figcaption></figure>
+    <figure><img src="shots/body-period-calendar.png" loading="lazy" alt="Period calendar with logged, expected and fertile days"><figcaption><b>Period tracker.</b> One tap to log, and the temperature rise after ovulation from the ring. An estimate, not birth control.</figcaption></figure>
+    <figure><img src="shots/finder.png" loading="lazy" alt="Find my ring: signal strength and a direction circle"><figcaption><b>Find my ring.</b> Lost it at home? The signal says warmer or colder as you walk.</figcaption></figure>
+  </div>
+  <p class="note">Swipe for more. Every tab and setting is explained in the <a href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">user guide</a>.</p>
+</section>
+
+<section class="wrap" id="devices">
+  <h2>Devices</h2>
+  <p class="intro">Each device is read over Bluetooth without the maker's app or account. A ring and a watch can be used together, and with no device at all the phone alone counts steps and screen time.</p>
+  <table>
+    <tr><th>Status</th><th>Devices</th></tr>
+    <tr><td>Tested on a real device</td><td>Oura Ring 4, Withings Steel HR</td></tr>
+    <tr><td>Should work, not tested yet</td><td>Oura Ring 3 and Ring 5, Withings Steel HR Sport</td></tr>
+    <tr><td>Being worked on</td><td>Withings ScanWatch family (in the nightly build)</td></tr>
+    <tr><td>Wanted</td><td>Ultrahuman, Samsung Galaxy Ring, RingConn, Colmi and other budget rings, WHOOP</td></tr>
+  </table>
+  <p class="note">Details for every device: <a href="https://github.com/busssard/OpenRing/blob/dev/docs/DEVICES.md">devices page</a>.</p>
+</section>
+
+<section class="wrap" id="join">
+  <h2>Join in</h2>
+  <p class="intro">One app for all your health devices, each read locally: that is the aim, and it only gets there
+    one device at a time, with people who own them. You do not need to write code to help.</p>
+  <div class="grid">
+    <div class="card"><h3>Own a ring that is not supported?</h3>
+      <p>Open a Device request and attach what the app's Device check shows (Settings, Watch, Check a ring or watch, in the nightly). It holds how the device talks, never your health values.</p>
+      <a class="more" href="https://github.com/busssard/OpenRing/issues/new?template=device_request.md">Request your device</a></div>
+    <div class="card"><h3>Own one that should work?</h3>
+      <p>Try it and tell us, also when everything works. That is how a device becomes "tested" for everyone else.</p>
+      <a class="more" href="https://github.com/busssard/OpenRing/issues/new?template=device_report.md">Send a device report</a></div>
+    <div class="card"><h3>Like to try new things first?</h3>
+      <p>The nightly build has every change as soon as it is merged. Use it and report what feels wrong or unclear.</p>
+      <a class="more" href="https://github.com/busssard/OpenRing/releases">Get the nightly</a></div>
+    <div class="card"><h3>Know Bluetooth or Android?</h3>
+      <p>What is known about each device's protocol is written down, with the open questions. Pick one and help read it.</p>
+      <a class="more" href="https://github.com/busssard/OpenRing/blob/dev/docs/PROTOCOLS.md">Read the protocol notes</a></div>
+  </div>
+  <p class="note">Ideas and problems: <a href="https://github.com/busssard/OpenRing/issues/new/choose">open an issue</a>. Please never post health data, raw exports or screenshots of a real night.</p>
+</section>
+
+<footer class="wrap">
+  <p><b>This page</b> loads nothing from other servers and has no tracking or visitor counter. GitHub, which hosts it, keeps its usual server logs.</p>
+  <p>Built on the reverse engineering work of <a href="https://github.com/Th0rgal/open_oura">open_oura</a> and
+    <a href="https://github.com/Th0rgal/open_health">open_health</a> by Thomas Marchand, and cross checked with other open projects
+    (<a href="https://github.com/busssard/OpenRing#credits-and-license">credits</a>).</p>
+  <p>MIT license. Oura and Withings are trademarks of their owners; Open Ring is not affiliated with them.</p>
+</footer>
+
+</body>
+</html>
