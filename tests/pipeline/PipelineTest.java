@@ -950,6 +950,7 @@ public class PipelineTest {
         phoneLarge329();
         phoneTwoPhones329();
         phoneNoRingBackup329();
+        phoneAppend538();
         watchHistory();
         watchReview389();
         watchReaders();
@@ -14888,6 +14889,307 @@ public class PipelineTest {
         check("#329b two phones: each phone's intervals exactly as on its own, none differenced across phones", exact && phoneCount329(nd, "phone_steps") == 58, both.length());
         check("#329b two phones: this phone's id survives the restore (it is never in a backup)", newId.equals(app.openring.data.Prefs.of(now).phoneDevice())
                 && !new String(zipEntry(fromOld, "openring-backup.json"), java.nio.charset.StandardCharsets.UTF_8).contains(oldId), null);
+        clean254();
+    }
+
+    /**
+     * Made up readings for issue #538, as {@code PhoneStore.record} gets them one by one: one or two phones, a reading every 10
+     * to 100 minutes, restarts (a real boot count one up, or a stand in from the start time), counters that fall without a
+     * restart or jump faster than anyone walks, clocks set forward and back (which move a stand in boot key, also within a
+     * boot), readings that arrive late (moved later in the list) and readings that come twice.
+     */
+    static List<app.openring.core.PhoneSteps.Reading> stream538(long seed, int n) {
+        Random r = new Random(seed);
+        String[] devs = {"this538", "other538"};
+        long[] boot = {5, 2}, elapsed = {3_600_000, 7_200_000}, counter = {1000, 50};
+        double[] offset = {0, 0};
+        boolean[] standIn = {false, seed % 3 == 0};
+        double t = LocalDate.of(2024, 1, 10).atStartOfDay(Z58).toEpochSecond() + seed * 7919;
+        List<app.openring.core.PhoneSteps.Reading> out = new ArrayList<app.openring.core.PhoneSteps.Reading>();
+        for (int k = 0; k < n; k++) {
+            int d = seed % 2 == 1 && r.nextInt(8) == 0 ? 1 : 0;
+            double dt = 600 + r.nextInt(5400);
+            t += dt;
+            if (r.nextInt(45) == 0) {
+                // a restart: the counter starts again from the phone's start, a few minutes ago
+                double up = 60 + r.nextInt(600);
+                elapsed[d] = Math.round(up * 1000);
+                counter[d] = r.nextInt(3) == 0 ? 0 : r.nextInt(400);
+                if (r.nextInt(4) == 0) standIn[d] = !standIn[d];
+                if (!standIn[d]) boot[d] = Math.max(boot[d], 0) + 1;
+            } else {
+                elapsed[d] += Math.round(dt * 1000);
+                counter[d] += r.nextInt(900);
+            }
+            if (r.nextInt(70) == 0) counter[d] = Math.max(0, counter[d] - 1500 - r.nextInt(2000));   // falls without a restart
+            if (r.nextInt(90) == 0) counter[d] += 200_000;                                       // faster than anyone walks
+            if (r.nextInt(60) == 0) offset[d] += (r.nextBoolean() ? 1 : -1) * 600.0 * (1 + r.nextInt(18));   // the clock set
+            double wall = t + offset[d];
+            long key = standIn[d] ? app.openring.core.PhoneSteps.bootKey(-1, wall, elapsed[d]) : boot[d];
+            out.add(new app.openring.core.PhoneSteps.Reading(devs[d], key, elapsed[d], counter[d], wall));
+        }
+        // late ones (a reading stored after newer ones) and doubles (the same reading again)
+        for (int k = 0; k < out.size(); k++) {
+            if (r.nextInt(25) == 0 && k + 1 < out.size()) {
+                int to = Math.min(out.size() - 1, k + 1 + r.nextInt(10));
+                out.add(to, out.remove(k));
+            }
+            if (r.nextInt(50) == 0) out.add(Math.min(out.size(), k + 1 + r.nextInt(20)), out.get(k));
+        }
+        return out;
+    }
+
+    /** One interval as a line: device, boot, elapsed, the exact bits of start and stop, steps. */
+    static String line538(String device, long boot, long elapsed, double start, double stop, long steps) {
+        return device + "," + boot + "," + elapsed + "," + Double.doubleToLongBits(start) + "," + Double.doubleToLongBits(stop) + "," + steps + "\n";
+    }
+
+    /** The stored intervals, row for row, in key order. */
+    static String intervalRows538(Db db) {
+        StringBuilder b = new StringBuilder();
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT device, boot, elapsed, start, stop, steps FROM phone_steps ORDER BY device, boot, elapsed", null);
+        try {
+            while (c.moveToNext()) b.append(line538(c.getString(0), c.getLong(1), c.getLong(2), c.getDouble(3), c.getDouble(4), c.getLong(5)));
+        } finally {
+            c.close();
+        }
+        return b.toString();
+    }
+
+    /**
+     * What a full rebuild would store, worked out in memory from every stored reading ({@code PhoneSteps.intervals}), nothing
+     * written; in key order (the same order as {@code PhoneSteps.sorted}, by device, boot and elapsed).
+     */
+    static String memoryRows538(Db db) {
+        StringBuilder b = new StringBuilder();
+        for (app.openring.core.PhoneSteps.Interval i : app.openring.core.PhoneSteps.intervals(app.openring.data.PhoneStore.readings(db))) {
+            b.append(line538(i.device, i.boot, i.elapsed, i.start, i.stop, i.steps));
+        }
+        return b.toString();
+    }
+
+    /** SQLite's count of rows inserted, changed or deleted on this connection so far. */
+    static long changes538(Db db) {
+        return db.count("SELECT total_changes()");
+    }
+
+    /** True when a reading of {@code r}'s phone sorts after {@code r} (by boot key, then time since the start) among {@code stored}. */
+    static boolean laterStored538(List<app.openring.core.PhoneSteps.Reading> stored, app.openring.core.PhoneSteps.Reading r) {
+        for (app.openring.core.PhoneSteps.Reading s : stored) {
+            if (s.device.equals(r.device) && (s.boot > r.boot || s.boot == r.boot && s.elapsed > r.elapsed)) return true;
+        }
+        return false;
+    }
+
+    /** Sets a hook of {@code PhoneStore} (tests only, package private). */
+    static void phoneHook538(String name, Object value) throws Exception {
+        java.lang.reflect.Field f = app.openring.data.PhoneStore.class.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(null, value);
+    }
+
+    /** {@code PhoneStore.record} with a test hook set; true when it stopped (threw). */
+    static boolean recordStopped538(Context c, app.openring.core.PhoneSteps.Reading r, String hook, Object value) throws Exception {
+        phoneHook538(hook, value);
+        try {
+            app.openring.data.PhoneStore.record(c, r, 0);
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        } finally {
+            phoneHook538("failRebuildAfter", -1);
+            phoneHook538("whileWriting", null);
+        }
+    }
+
+    /**
+     * Issue #538, data safety: a new reading writes only its own interval when it is its phone's newest (by boot key, then time
+     * since the start), else its phone's intervals are worked out again as before. Readings added one by one give exactly the
+     * rows {@code PhoneStore.rebuild} gives from all readings, on seeded made up histories; a stop at any point keeps every
+     * row and leaves the reading out; an older rule or a cut upgrade still works everything out again; a restore of this
+     * version and of an older one gives the same rows, and readings after it go on the same way; with three years one reading
+     * changes two rows, not all of them.
+     */
+    static void phoneAppend538() throws Exception {
+        // ---- seeded histories, one reading at a time ----
+        int appends = 0, rebuilds = 0, known = 0, compared = 0;
+        long appendChanges = 0, maxAppend = 0;
+        List<String> differ = new ArrayList<String>();
+        for (long seed = 1; seed <= 8; seed++) {
+            Context c = freshDb("openring538-seed" + seed);
+            MADE_254.add(c);
+            app.openring.data.Prefs.of(c).setDemo(false);
+            Db db = Db.get(c);
+            List<app.openring.core.PhoneSteps.Reading> stored = new ArrayList<app.openring.core.PhoneSteps.Reading>();
+            List<app.openring.core.PhoneSteps.Reading> stream = stream538(seed, 500);
+            for (int k = 0; k < stream.size(); k++) {
+                app.openring.core.PhoneSteps.Reading r = stream.get(k);
+                boolean newest = !laterStored538(stored, r);
+                long before = changes538(db);
+                int res = app.openring.data.PhoneStore.record(c, r, 0);
+                long changed = changes538(db) - before;
+                if (res == app.openring.data.PhoneStore.KNOWN) {
+                    known++;
+                } else if (newest) {
+                    appends++;
+                    appendChanges += changed;
+                    maxAppend = Math.max(maxAppend, changed);
+                    stored.add(r);
+                } else {
+                    rebuilds++;
+                    stored.add(r);
+                }
+                if (k % 25 == 24 || k == stream.size() - 1) {
+                    // against the intervals of all readings worked out in memory: nothing written, so a drift would stay
+                    compared++;
+                    if (!intervalRows538(db).equals(memoryRows538(db))) differ.add("seed " + seed + " after " + (k + 1));
+                }
+            }
+        }
+        System.out.println("  #538 eight seeded histories: " + appends + " newest readings, " + rebuilds + " older ones, " + known + " known, "
+                + appendChanges + " rows changed by the newest ones");
+        check("#538 readings one by one give exactly the rows a full rebuild gives, at " + compared + " points of eight seeded histories", differ.isEmpty(), differ);
+        check("#538 the histories hold both kinds: newest readings and readings with a later one stored, and doubles", appends > 1500 && rebuilds > 100 && known > 20,
+                appends + " " + rebuilds + " " + known);
+        check("#538 each newest reading changes at most two rows (its reading, its interval), none of the others", maxAppend <= 2,
+                maxAppend + " at most, " + appendChanges + " rows for " + appends + " readings");
+        // a reading of an earlier boot that comes after the next boot's: that boot's first reading now has a restart seen
+        // before it, so its steps since the start count (an interval that is not the new reading's own)
+        Context lc = freshDb("openring538-lateboot");
+        MADE_254.add(lc);
+        app.openring.data.Prefs.of(lc).setDemo(false);
+        Db ldb = Db.get(lc);
+        double lt = LocalDate.of(2024, 5, 1).atStartOfDay(Z58).toEpochSecond();
+        app.openring.data.PhoneStore.record(lc, new app.openring.core.PhoneSteps.Reading(8, 600_000, 120, lt + 600), 0);
+        app.openring.data.PhoneStore.record(lc, new app.openring.core.PhoneSteps.Reading(8, 4_200_000, 900, lt + 4200), 0);
+        long baseline = phoneCount329(ldb, "phone_steps");
+        app.openring.data.PhoneStore.record(lc, new app.openring.core.PhoneSteps.Reading(7, 90_000_000, 5000, lt - 3600), 0);
+        check("#538 a late reading of the boot before: the next boot's steps since its start count, as a full rebuild gives them",
+                baseline == 1 && phoneCount329(ldb, "phone_steps") == 2 && phoneRows329(ldb).equals(rebuilt329(ldb)), baseline + " " + phoneCount329(ldb, "phone_steps"));
+        clean254();
+
+        // ---- a stop at any point of a reading ----
+        Context c = phone254("openring538-stop");
+        Db db = Db.get(c);
+        List<app.openring.core.PhoneSteps.Reading> stream = stream538(11, 400);
+        for (app.openring.core.PhoneSteps.Reading r : stream) app.openring.data.PhoneStore.record(c, r, 0);
+        String rows = phoneRows329(db);
+        check("#538 stop: the history before the stops matches a full rebuild", rows.equals(rebuilt329(db)), null);
+        app.openring.core.PhoneSteps.Reading last = stream.get(stream.size() - 1);
+        app.openring.core.PhoneSteps.Reading newest = null;
+        for (app.openring.core.PhoneSteps.Reading r : stream) {
+            if (r.device.equals(last.device) && (newest == null || r.boot > newest.boot || r.boot == newest.boot && r.elapsed > newest.elapsed)) newest = r;
+        }
+        app.openring.core.PhoneSteps.Reading next = new app.openring.core.PhoneSteps.Reading(newest.device, newest.boot, newest.elapsed + 3_600_000,
+                newest.counter + 700, newest.wall + 3600);
+        Runnable stop = new Runnable() {
+            @Override
+            public void run() {
+                throw new IllegalStateException("test stop after the reading is written");
+            }
+        };
+        check("#538 a stop after the reading is written, before its interval: nothing changed, not even the reading",
+                recordStopped538(c, next, "whileWriting", stop) && phoneRows329(db).equals(rows), null);
+        check("#538 a stop after the newest reading's interval is written: nothing changed, neither the reading nor the interval",
+                recordStopped538(c, next, "failRebuildAfter", 0) && phoneRows329(db).equals(rows), null);
+        // an older reading (one stored after it already): its phone's intervals worked out again, stopped half way
+        app.openring.core.PhoneSteps.Reading older = new app.openring.core.PhoneSteps.Reading(newest.device, newest.boot, newest.elapsed - 1,
+                newest.counter, newest.wall - 0.001);
+        check("#538 a stop half way through an older reading's rebuild: nothing changed", recordStopped538(c, older, "failRebuildAfter", 10)
+                && phoneRows329(db).equals(rows), null);
+        check("#538 after the stops both readings go in, the rows those of a full rebuild",
+                app.openring.data.PhoneStore.record(c, next, 0) == app.openring.data.PhoneStore.STORED
+                        && app.openring.data.PhoneStore.record(c, older, 0) == app.openring.data.PhoneStore.STORED
+                        && !phoneRows329(db).equals(rows) && phoneRows329(db).equals(rebuilt329(db)), null);
+
+        // ---- an older rule, a cut upgrade: everything worked out again at the next reading ----
+        rows = phoneRows329(db);
+        db.getWritableDatabase().execSQL("UPDATE kv SET v = '0' WHERE k = 'phone_rule'");
+        db.getWritableDatabase().execSQL("UPDATE phone_steps SET steps = steps + 1");   // as an older rule might have counted
+        app.openring.core.PhoneSteps.Reading after = new app.openring.core.PhoneSteps.Reading(next.device, next.boot, next.elapsed + 3_600_000,
+                next.counter + 300, next.wall + 3600);
+        long before = changes538(db);
+        app.openring.data.PhoneStore.record(c, after, 0);
+        check("#538 an older rule: the next reading works every interval out again under this rule, as before",
+                changes538(db) - before > 100 && db.kv("phone_rule", null).equals(String.valueOf(app.openring.core.PhoneSteps.RULE))
+                        && phoneRows329(db).equals(rebuilt329(db)), changes538(db) - before);
+        restart242();
+        java.io.File file = c.getDatabasePath(Db.REAL);
+        try (java.sql.Connection cn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file.getPath()); java.sql.Statement st = cn.createStatement()) {
+            st.execute("DROP TABLE phone_steps");
+            st.execute("PRAGMA user_version = 10");
+        }
+        db = Db.get(c);
+        app.openring.core.PhoneSteps.Reading upgraded = new app.openring.core.PhoneSteps.Reading(after.device, after.boot, after.elapsed + 3_600_000,
+                after.counter + 300, after.wall + 3600);
+        app.openring.data.PhoneStore.record(c, upgraded, 0);
+        check("#538 an upgrade cut after the first table: the next reading brings every interval back, not only its own",
+                phoneCount329(db, "phone_steps") > 300 && phoneRows329(db).equals(rebuilt329(db)), phoneCount329(db, "phone_steps"));
+
+        // ---- restore of this version and of an older one ----
+        byte[] full = backup252(c);
+        List<app.openring.core.PhoneSteps.Reading> more = new ArrayList<app.openring.core.PhoneSteps.Reading>();
+        app.openring.core.PhoneSteps.Reading p = upgraded;
+        for (int h = 1; h <= 30; h++) {
+            p = new app.openring.core.PhoneSteps.Reading(p.device, p.boot, p.elapsed + 3_600_000, p.counter + 100 + h, p.wall + 3600);
+            more.add(p);
+        }
+        for (app.openring.core.PhoneSteps.Reading r : more) app.openring.data.PhoneStore.record(c, r, 0);
+        rows = phoneRows329(db);
+        long events = db.eventCount();
+        List<String> restored = new ArrayList<String>();
+        for (int v : new int[] {CUR, 10}) {
+            byte[] b = v == CUR ? full : withDb(full, alter(zipEntry(full, "openring.db"), v, DROP11));
+            app.openring.data.Backup.Result res = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(b));
+            db = Db.get(c);
+            boolean same = res.ok && phoneRows329(db).equals(rows) && db.eventCount() == events;
+            // the readings after the restore go on as before: newest ones append, the rows those of a full rebuild
+            app.openring.core.PhoneSteps.Reading q = new app.openring.core.PhoneSteps.Reading(p.device, p.boot, p.elapsed + 3_600_000 * (v == CUR ? 1 : 2),
+                    p.counter + 500 * (v == CUR ? 1 : 2), p.wall + 3600 * (v == CUR ? 1 : 2));
+            before = changes538(db);
+            int stored = app.openring.data.PhoneStore.record(c, q, 0);
+            long changed = changes538(db) - before;
+            String now = phoneRows329(db);
+            same &= stored == app.openring.data.PhoneStore.STORED && changed <= 2 && now.equals(rebuilt329(db));
+            if (!same) restored.add("schema " + v + ": " + res.message + ", " + changed + " rows");
+            rows = now;
+        }
+        check("#538 a restore of this version and of schema 10 keeps every phone row; the next reading appends its own, the same as a full rebuild",
+                restored.isEmpty(), restored);
+        clean254();
+
+        // ---- three years of hourly readings: one reading against the old full rebuild ----
+        c = freshDb("openring538-large");
+        MADE_254.add(c);
+        app.openring.data.Prefs.of(c).setDemo(false);
+        db = Db.get(c);
+        double t0 = LocalDate.of(2016, 3, 1).atStartOfDay(Z58).toEpochSecond();
+        List<app.openring.core.PhoneSteps.Reading> rs = new ArrayList<app.openring.core.PhoneSteps.Reading>();
+        int hours = 3 * 365 * 24;
+        for (int k = 0; k * 720 < hours; k++) rs.addAll(readings329(100 + k, t0 + k * 720 * 3600.0, Math.min(720, hours - k * 720), 0, k));
+        app.openring.data.PhoneStore.addAll(db, rs);
+        app.openring.core.PhoneSteps.Reading tail = rs.get(rs.size() - 1);
+        long[] addMs = new long[21], rebuildMs = new long[21];
+        long maxChanged = 0;
+        for (int k = 0; k < 21; k++) {
+            long ta = System.nanoTime();
+            app.openring.data.PhoneStore.rebuild(db);
+            rebuildMs[k] = System.nanoTime() - ta;
+            tail = new app.openring.core.PhoneSteps.Reading(tail.device, tail.boot, tail.elapsed + 3_600_000, tail.counter + 400, tail.wall + 3600);
+            before = changes538(db);
+            ta = System.nanoTime();
+            app.openring.data.PhoneStore.record(c, tail, 0);
+            addMs[k] = System.nanoTime() - ta;
+            maxChanged = Math.max(maxChanged, changes538(db) - before);
+        }
+        Arrays.sort(addMs);
+        Arrays.sort(rebuildMs);
+        double add = addMs[10] / 1e6, full3 = rebuildMs[10] / 1e6;
+        System.out.println(String.format(java.util.Locale.ROOT, "  #538 three years (%d intervals): one new reading %.2f ms, the old full rebuild %.2f ms (middle of 21)",
+                phoneCount329(db, "phone_steps"), add, full3));
+        check("#538 three years: one new reading changes two rows, not every interval", maxChanged <= 2, maxChanged);
+        check("#538 three years: one new reading takes under a fifth of a full rebuild and under 200 ms", add * 5 < full3 && add < 200, add + " / " + full3);
+        check("#538 three years: the rows after 21 new readings are those of a full rebuild", phoneRows329(db).equals(rebuilt329(db)), null);
         clean254();
     }
 

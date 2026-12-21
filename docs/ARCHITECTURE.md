@@ -1515,8 +1515,10 @@ app) keeps it on. Neither can be checked on the JVM; the log names each reading'
   a restart, and the first reading after a restart that was seen (an earlier boot of the same phone read before this one started,
   both with real boot counts) counts from the start's time, if the counter fits that time; intervals are ordered and measured by (device, boot, elapsed) and end at their second reading's wall time,
   so a clock set back or forward moves an interval but never stretches, shrinks or drops it; a counter that falls without a new
-  boot count, or rises faster than 4 steps a second, gives no interval (counted for the Data check). A new reading works out its
-  phone's intervals again, a new rule (`PhoneSteps.RULE`, kv `phone_rule`) all of them, each in one transaction; the schema step
+  boot count, or rises faster than 4 steps a second, gives no interval (counted for the Data check). A new reading that is its
+  phone's newest (by boot, then elapsed) adds only its own interval (`PhoneStore.append`, `PhoneSteps.interval`: an interval looks only at
+  its end reading and the one directly before it, issue #538), one with a later reading of its phone stored works that phone's intervals
+  out again, a new rule (`PhoneSteps.RULE`, kv `phone_rule`) all of them, each in the reading's own transaction; the schema step
   forgets the rule, so an upgrade stopped half way gets its intervals back at the next day load (`PhoneStore.forDay`, not while
   an analysis runs). The app opening reads only when this boot's newest reading is a minute old or more, before the sensor is on. Readings always go
   to the real file: `PhoneStore.record` takes the real file through `Db.beginWrite`/`endWrite` (`Db.real`, which in demo
