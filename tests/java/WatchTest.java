@@ -423,6 +423,8 @@ public class WatchTest {
         final Deque<byte[]> inbox = new ArrayDeque<byte[]>();
         final Map<Integer, List<byte[]>> answers = new HashMap<Integer, List<byte[]>>();
         final Set<Integer> silent = new HashSet<Integer>();
+        /** Requests the watch ignores this many times before it answers (a watch not ready right after connecting). */
+        final java.util.Map<Integer, Integer> silentFor = new java.util.HashMap<Integer, Integer>();
         Integer dropAt;
         /** The watch takes a message of this type, then closes the link. */
         Integer closeAfter;
@@ -468,6 +470,11 @@ public class WatchTest {
                 return;
             }
             if (silent.contains(t)) return;
+            Integer quiet = silentFor.get(t);
+            if (quiet != null && quiet > 0) {
+                silentFor.put(t, quiet - 1);
+                return;
+            }
             List<byte[]> a = answers.get(t);
             if (a != null) inbox.addAll(a);
         }
@@ -538,6 +545,13 @@ public class WatchTest {
         }
     }
 
+    /** How often the made up watch got a request of {@code type}. */
+    static int count(FakeWatch w, int type) {
+        int n = 0;
+        for (int t : w.types()) if (t == type) n++;
+        return n;
+    }
+
     static Session.Plan plan() {
         Session.Plan p = new Session.Plan();
         p.androidSdk = 33;
@@ -593,6 +607,20 @@ public class WatchTest {
         check("session: no answer to the hello: its sentence, sync done sent", Session.NO_ANSWER.equals(r.ended) && last(w) == Proto.SYNC_DONE, r.ended);
         check("session: the log says which request had no answer", joined(sl.lines).contains("no answer to hello"), sl.lines);
         check("session: the fake answers at once (the test does not wait for timeouts)", System.currentTimeMillis() - t0 < 20000);
+        check("session: a silent watch is greeted 3 times before giving up", count(w, Proto.HELLO) == Session.HELLO_TRIES, count(w, Proto.HELLO));
+        check("session: each new greeting is logged", joined(sl.lines).contains("greeting again, try 2 of 3") && joined(sl.lines).contains("try 3 of 3"), sl.lines);
+
+        // owner, 21 December: the watch is there but not ready for the first hello; the second one on the same link works
+        w = new FakeWatch();
+        w.silentFor.put(Proto.HELLO, 1);
+        Lines once = new Lines();
+        r = Session.run(w, plan(), new Gate(), new Store(), once);
+        check("session: the first hello unanswered, the second answered: the sync goes on to the end", r.ended == null && r.activityDone, r.ended);
+        check("session: greeted twice on one link", count(w, Proto.HELLO) == 2, count(w, Proto.HELLO));
+        w = new FakeWatch();
+        w.silentFor.put(Proto.HELLO, 2);
+        r = Session.run(w, plan(), new Gate(), new Store(), new Lines());
+        check("session: answered on the third hello: still a full sync", r.ended == null && r.activityDone, r.ended);
 
         // a data answer that never ends
         w = new FakeWatch();

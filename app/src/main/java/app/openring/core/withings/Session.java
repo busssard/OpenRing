@@ -239,7 +239,7 @@ public final class Session {
         String current = HELLO;
         try {
             progress(plan, HELLO, STARTED);
-            ask(link, new Step(HELLO, Step.ASK, Proto.hello(plan.androidSdk)), r, gate, sink, log, end, plan);
+            hello(link, r, gate, sink, log, end, plan);
             done(plan, r, HELLO);
             for (Step s : plan.steps()) {
                 current = s.key;
@@ -490,6 +490,29 @@ public final class Session {
     }
 
     /** Sends {@code s} and waits for its answer of its type; other messages are stored and logged on the way. */
+    /**
+     * How often the hello is sent on one link before the session gives up (owner, 21 December: a single tap on Sync showed
+     * "greeting the watch" and then failed, a second tap worked). Right after connecting, a watch may take the link before
+     * it is ready to answer, so a hello can go unanswered although the watch is there; sending it again on the same link
+     * is what the second tap did, without a new connection. The hello changes nothing on the watch, so it is safe to repeat.
+     */
+    public static final int HELLO_TRIES = 3;
+
+    /** The hello, sent again (up to {@link #HELLO_TRIES} times) when the watch gave no answer at all and no sign in started. */
+    private static void hello(Link link, Result r, Gate gate, Sink sink, Log log, long end, Plan plan)
+            throws IOException, InterruptedException, Ended {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                ask(link, new Step(HELLO, Step.ASK, Proto.hello(plan.androidSdk)), r, gate, sink, log, end, plan);
+                return;
+            } catch (Ended e) {
+                boolean silent = NO_ANSWER.equals(e.why) && r.signIn == SIGN_IN_NONE;
+                if (!silent || attempt >= HELLO_TRIES) throw e;
+                log.log("watch: greeting again, try " + (attempt + 1) + " of " + HELLO_TRIES);
+            }
+        }
+    }
+
     private static byte[] ask(Link link, Step s, Result r, Gate gate, Sink sink, Log log, long end, Plan plan)
             throws IOException, InterruptedException, Ended {
         long answerMs = plan.answerMs;
