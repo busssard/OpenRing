@@ -1,0 +1,41 @@
+# Publishes the website in site/ to GitHub Pages (issue #419): busssard.github.io/OpenRing
+# Runs only when site/ or this file changes on dev, or by hand. Takes a few seconds, no Android build.
+# One time setup by the owner: Settings, Pages, Source "GitHub Actions".
+name: pages
+
+on:
+  push:
+    branches: [dev]
+    paths: ['site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the page, the icon and the demo screenshots together
+        run: |
+          mkdir -p _site/shots
+          cp site/index.html _site/
+          cp docs/images/icon.svg _site/icon.svg
+          git fetch --depth 1 origin screenshots
+          for f in today sleep readiness screen body-period-calendar finder; do
+            git show "FETCH_HEAD:$f.png" > "_site/shots/$f.png"
+          done
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
