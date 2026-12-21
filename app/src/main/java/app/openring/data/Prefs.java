@@ -151,16 +151,29 @@ public final class Prefs {
         putText(e, tileKey("folds", tab, false), folds);
         e.apply();
     }
-    /** Back to the standard layout: one tab, or every tab for null (Settings). In demo mode only the demo's layout. */
+    /**
+     * Back to the standard layout: one tab, or every tab for null (Settings). In demo mode only the demo's layout. The charts
+     * go back to Main device too (issue #505, phase 1b).
+     */
     public void resetTiles(String tab) {
         SharedPreferences.Editor e = sp.edit();
         boolean demo = demo();
         for (String t : app.openring.core.Layout.TABS) {
             if (tab != null && !tab.equals(t)) continue;
-            e.remove(tileKey("order", t, demo)).remove(tileKey("folds", t, demo));
+            e.remove(tileKey("order", t, demo)).remove(tileKey("folds", t, demo)).remove(chartKey(t, demo));
         }
         e.apply();
     }
+
+    // ---- which device each chart shows (issue #505, phase 1b, core/ChartDevices): display only, demo mode keeps its own ----
+    private static String chartKey(String tab, boolean demo) { return "charts_" + tab + (demo ? "_demo" : ""); }
+    /** The tab's chart choices ({@code core/ChartDevices.join}), null when every chart shows Main device; demo keeps its own. */
+    public String charts(String tab) { return sp.getString(chartKey(tab, demo()), null); }
+    public void setCharts(String tab, String charts) { SharedPreferences.Editor e = sp.edit(); putText(e, chartKey(tab, demo()), charts); e.apply(); }
+    /** The person's own chart choices, also while demo mode is on (the backup holds them, never the demo's). */
+    public String chartsReal(String tab) { return sp.getString(chartKey(tab, false), null); }
+    /** Sets the person's own chart choices of one tab (a restore); null or empty for Main device everywhere. */
+    public void setChartsReal(String tab, String charts) { SharedPreferences.Editor e = sp.edit(); putText(e, chartKey(tab, false), charts); e.apply(); }
     private static void putText(SharedPreferences.Editor e, String k, String v) {
         if (v == null || v.isEmpty()) e.remove(k);
         else e.putString(k, v);

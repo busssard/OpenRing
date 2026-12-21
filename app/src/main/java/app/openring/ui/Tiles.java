@@ -54,6 +54,17 @@ final class Tiles {
         Layout.Dials dials;
         boolean standardOpen = true;
         Listener listener;
+        /** The card's chart can show Main device, Ring, Watch or Both today (issue #505, phase 1b): its menu offers them. */
+        Chart chart;
+    }
+
+    /** A chart whose device can be picked (issue #505, phase 1b, {@code ui/BothViews}): the tile menu sets it. */
+    interface Chart {
+        /** The choice shown now ({@code core/ChartDevices}). */
+        int choice();
+
+        /** Picks {@code choice} (saved, or in the session's draft while editing) and redraws the chart. */
+        void pick(int choice);
     }
 
     /** Told when the person opens or folds the tile (Further analysis calculates only while open). */
@@ -164,7 +175,10 @@ final class Tiles {
     static void startEditing(Context c) {
         Prefs p = Prefs.of(c);
         LayoutDraft d = new LayoutDraft();
-        for (String t : Layout.TABS) d.load(t, p.tileOrder(t), p.tileFolds(t));
+        for (String t : Layout.TABS) {
+            d.load(t, p.tileOrder(t), p.tileFolds(t));
+            d.loadCharts(t, p.charts(t));
+        }
         draft = d;
     }
 
@@ -175,6 +189,7 @@ final class Tiles {
         for (String t : Layout.TABS) {
             p.setTileOrder(t, draft.order(t));
             p.setTileFolds(t, draft.folds(t));
+            p.setCharts(t, draft.charts(t));
         }
         draft = null;
     }
@@ -197,6 +212,24 @@ final class Tiles {
     /** The order and folds of {@code tab}: the session's while editing, else the saved ones. */
     static String orderOf(Context c, String tab) {
         return draft != null ? draft.order(tab) : Prefs.of(c).tileOrder(tab);
+    }
+
+    /**
+     * The device the chart {@code key} of tab {@code tab} (0 Today .. 5 Screen) shows ({@code core/ChartDevices}): the session's
+     * choice while editing, else the saved one, else Main device (issue #505, phase 1b).
+     */
+    static int chartOf(Context c, int tab, String key) {
+        String t = Layout.tab(tab);
+        if (t == null) return app.openring.core.ChartDevices.MAIN;
+        return app.openring.core.ChartDevices.get(draft != null ? draft.charts(t) : Prefs.of(c).charts(t), key);
+    }
+
+    /** Picks the device of a chart: into the session's draft while editing (saved with Save), else saved at once. */
+    static void setChartOf(Context c, int tab, String key, int choice) {
+        String t = Layout.tab(tab);
+        if (t == null) return;
+        if (draft != null) draft.setCharts(t, app.openring.core.ChartDevices.set(draft.charts(t), key, choice));
+        else Prefs.of(c).setCharts(t, app.openring.core.ChartDevices.set(Prefs.of(c).charts(t), key, choice));
     }
 
     static String foldsOf(Context c, String tab) {
@@ -224,7 +257,8 @@ final class Tiles {
     static int changedTabs(Context c) {
         Prefs p = Prefs.of(c);
         int n = 0;
-        for (String t : Layout.TABS) if (!Layout.standard(p.tileOrder(t), p.tileFolds(t))) n++;
+        // a chart that shows another device than the main one counts too (issue #505, phase 1b), as Reset layout puts it back
+        for (String t : Layout.TABS) if (!Layout.standard(p.tileOrder(t), p.tileFolds(t)) || !app.openring.core.ChartDevices.parse(p.charts(t)).isEmpty()) n++;
         return n;
     }
 
@@ -636,10 +670,21 @@ final class Tiles {
             menu.add(0, 3, 3, "Move to the top").setEnabled(i > 0);
             menu.add(0, 4, 4, "Move to the bottom").setEnabled(i < last);
             menu.add(0, 5, 5, t.fold.isOpen() ? "Fold" : "Open");
+            // a chart that can show the ring, the watch or both today (issue #505, phase 1b): the toggle of the devices
+            final Chart chart = t.spec == null ? null : t.spec.chart;
+            if (chart != null) {
+                for (int k = 0; k < app.openring.core.ChartDevices.count(); k++) {
+                    menu.add(1, 10 + k, 10 + k, app.openring.core.ChartDevices.menu(k)).setCheckable(true).setChecked(k == chart.choice());
+                }
+            }
             m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
                 @Override
                 public boolean onMenuItemClick(MenuItem item) {
                     int id = item.getItemId();
+                    if (id >= 10 && chart != null) {
+                        chart.pick(id - 10);
+                        return true;
+                    }
                     if (id == 5) {
                         show(t, !t.fold.isOpen());
                         return true;

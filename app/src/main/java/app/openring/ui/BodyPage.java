@@ -70,10 +70,32 @@ final class BodyPage {
         // a time left out because someone else wore the ring: a grey band, readable by touch (issue #254)
         // logged times of life factors (issue #435): a band with its name, read by touch, and under the chart what the line
         // measured during each, next to the day's average (measured values only, never a cause)
-        List<app.openring.core.LifeTimes.Band> dayLife = LifeCard.bands(d, ds, de);
-        Charts.LineChart dayChart = new Charts.LineChart(c, line, ds, de, Ui.HEART).unit(" bpm").zone(d.zone).midLabel(noon).leftOut(d.leftOutPieces()).life(dayLife);
-        dayChart.setContentDescription(dayLife.isEmpty() ? "Heart rate of the day, touch to read it" : "Heart rate of the day with your logged times, touch to read them");
-        hr.addView(dayChart, Ui.sized(c, -1, 140));
+        final List<app.openring.core.LifeTimes.Band> dayLife = LifeCard.bands(d, ds, de);
+        // with a ring and a watch on this day: Main device, Ring, Watch or Both (issue #505, phase 1b); the numbers above and
+        // under the chart stay the main device's line, whatever is picked
+        final double fds = ds, fde = de, fnoon = noon;
+        final java.time.ZoneId zone = d.zone;
+        final List<double[]> pieces = d.leftOutPieces();
+        final TS fline = line;
+        boolean both = d.merged != null && app.openring.core.BothDevices.bothDayHeart(d.merged);
+        TS ringLine = d.merged == null ? null : app.openring.core.BothDevices.dayHeart(d.merged, app.openring.core.MainDevice.RING);
+        TS watchLine = d.merged == null ? null : app.openring.core.BothDevices.dayHeart(d.merged, app.openring.core.MainDevice.WATCH);
+        hr.addView(BothViews.chooser(c, hr, Pages.BODY, HEART_KEY, both, line, ringLine, watchLine, 140, new BothViews.Draw() {
+            @Override
+            public View chart(app.openring.core.BothDevices.Lines l) {
+                if (l.deviceA < 0) {
+                    Charts.LineChart dayChart = new Charts.LineChart(c, fline, fds, fde, Ui.HEART).unit(" bpm").zone(zone).midLabel(fnoon).leftOut(pieces).life(dayLife);
+                    dayChart.setContentDescription(dayLife.isEmpty() ? "Heart rate of the day, touch to read it" : "Heart rate of the day with your logged times, touch to read them");
+                    return dayChart;
+                }
+                Charts.LineChart ch = BothViews.heart(c, l, fds, fde).zone(zone).midLabel(fnoon).life(dayLife);
+                // a time left out holds no value of the ring (issue #254); the watch's readings stay
+                if (l.deviceA == app.openring.core.MainDevice.RING) ch.leftOut(pieces);
+                ch.setContentDescription(l.both() ? "Heart rate of the day from the ring and the watch, touch to read both"
+                        : "Heart rate of the day from the " + app.openring.core.MainDevice.label(l.deviceA).toLowerCase(Locale.ROOT) + " alone, touch to read it");
+                return ch;
+            }
+        }), Ui.matchWrap());
         View during = LifeCard.during(c, d, line, dayLife, dh.avg);
         if (during != null) hr.addView(during);
         String fromOther = d.merged == null ? null : app.openring.core.MainDevice.heartLine(d.merged, d.zone);
@@ -177,6 +199,9 @@ final class BodyPage {
         if (effects != null) root.addView(effects);
         return root;
     }
+
+    /** The heart rate card's tile key ({@code core/Layout.key} of its caption), the key of its chart's device choice (issue #505). */
+    static final String HEART_KEY = "heart rate today";
 
     /** The newest readings from the last sync, and whether the ring looks worn. */
     static View rightNow(Context c, app.openring.data.RightNow now) {

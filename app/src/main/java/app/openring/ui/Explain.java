@@ -1144,11 +1144,14 @@ public final class Explain {
             + "To change the order, tap Rearrange tiles. Only the look changes, never a number.";
     /** The line under the header in the edit session (owner's wish of 20 November). */
     public static final String EDIT_HINT = "Drag a tile by its \u2261 to move it, or tap \u2261 for a menu. Tap a title to fold the tile, "
-            + "it then starts folded. Switch tabs to arrange them too, then Save.";
+            + "it then starts folded. On a chart with ring and watch, its chips pick what it shows. Switch tabs to arrange them too, then Save.";
     /** The question before leaving the edit session with changes that were not saved. */
     public static final String EDIT_LEAVE = "Leave without saving? The tabs keep the layout they had before.";
-    /** The question before Reset layout in Settings (owner's words of 18 November). */
-    public static final String LAYOUT_RESET_ALL = "Put every tab's tiles back in their standard order and open state?";
+    /**
+     * The question before Reset layout in Settings (owner's words of 18 November; "and every chart on Main device" since the
+     * charts' device choice of issue #505, phase 1b, which Reset layout also puts back).
+     */
+    public static final String LAYOUT_RESET_ALL = "Put every tab's tiles back in their standard order and open state, and every chart on Main device?";
 
     /** Every text of the tiles, for the tests. */
     public static String[] layoutTexts() {
