@@ -242,7 +242,7 @@ public class CounterCheckTest {
                 + "            return drainNew(c, false, null);\n        } finally {\n            noteCounters(c, ringNow, now, heldBefore, counters);\n        }\n"));
         check("source: the note before the sync is read once, before the attempts", rm.indexOf("app.openring.core.CounterCheck.PerSync counters = counterNotes();") >= 0
                 && rm.indexOf("app.openring.core.CounterCheck.PerSync counters = counterNotes();") < rm.indexOf("for (int attempt = 1; attempt <= plan.maxRounds(); attempt++) {")
-                && rm.contains("res.events += syncSession(s, key, prefs, counters);"));
+                && rm.contains("res.events += syncSession(s, login, prefs, counters);"));
         int a = rm.indexOf("private void noteCounters("), b = a < 0 ? -1 : rm.indexOf("\n    }\n", a);
         String note = a < 0 || b < 0 ? "" : rm.substring(a, b);
         int puts = 0;
