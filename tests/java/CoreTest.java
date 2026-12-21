@@ -798,6 +798,247 @@ public class CoreTest {
         }
     }
 
+    // ------------------------------------------------------------------ ring and watch actions once Android no longer asks (issues #290, #401)
+
+    static void permissionActions() throws IOException {
+        final int GO = PermissionAsk.GO, ASK = PermissionAsk.ASK, OFFER = PermissionAsk.OFFER, SET = PermissionAsk.SETTINGS,
+                LOC = PermissionAsk.LOCATION, NOTHING = PermissionAsk.NOTHING;
+        check("#290: the decisions are six different values", new java.util.HashSet<Integer>(java.util.Arrays.asList(GO, ASK, OFFER, SET, LOC, NOTHING)).size() == 6);
+        // before an action, for every Android version from 8 to 15 and every answer
+        for (int sdk = 26; sdk <= 35; sdk++) {
+            for (boolean loc : new boolean[] {true, false}) {
+                for (boolean scan : new boolean[] {true, false}) {
+                    String at = " (Android sdk " + sdk + ", Location " + (loc ? "on" : "off") + (scan ? ", a scan)" : ", a ring action)");
+                    eq("#290: not granted, Android still asks, a tap: Android's dialog" + at, PermissionAsk.before(sdk, false, false, true, scan, loc), ASK);
+                    eq("#401: not granted, the screen asked by itself already, no tap: Allow, no new ask" + at,
+                            PermissionAsk.before(sdk, false, false, false, scan, loc), OFFER);
+                    eq("#290: Android no longer asks, a tap: the way to the app's settings, never the dialog again" + at,
+                            PermissionAsk.before(sdk, false, true, true, scan, loc), SET);
+                    eq("#401: Android no longer asks, from onResume: the way to the app's settings" + at, PermissionAsk.before(sdk, false, true, false, scan, loc), SET);
+                    int granted = PermissionAsk.before(sdk, true, false, true, scan, loc);
+                    eq("#401: granted: a scan on Android 11 and older with Location off stops with the Location text, everything else goes on" + at,
+                            granted, scan && sdk < 31 && !loc ? LOC : GO);
+                    eq("#290: granted, an old blocked flag changes nothing" + at, PermissionAsk.before(sdk, true, true, false, scan, loc), granted);
+                }
+            }
+        }
+        // after Android's answer
+        eq("#290: allowed after a tap: the tapped action goes on", PermissionAsk.after(true, true, false), GO);
+        eq("#290: allowed, even with a blocked answer before", PermissionAsk.after(true, true, true), GO);
+        eq("#290: refused for good after a tap: the way to the app's settings", PermissionAsk.after(true, false, true), SET);
+        eq("#290: a first refusal: nothing more, the next tap asks again", PermissionAsk.after(true, false, false), NOTHING);
+        for (boolean g : new boolean[] {true, false}) for (boolean bl : new boolean[] {true, false})
+            eq("#290: an answer no tap of this screen asked for changes nothing (granted " + g + ", blocked " + bl + ")", PermissionAsk.after(false, g, bl), NOTHING);
+        // Setup's Connect, the permission removed in system settings and refused twice (issue #290, how to reproduce)
+        final int G = PermissionAsk.GRANTED, D = PermissionAsk.DENIED;
+        String[] need = {"SCAN", "CONNECT"}, asked = {"SCAN", "CONNECT", "NOTIFY"};
+        boolean[] none = {false, false}, both = {true, true};
+        int[] refused = {D, D, D};
+        boolean blocked = false, quiet = false, denied = false;
+        eq("#290 Connect: the first tap asks", PermissionAsk.before(34, false, blocked, true, false, true), ASK);
+        PermissionAsk.Answer a = PermissionAsk.answer(false, asked, refused, need, both, denied, quiet);
+        blocked = a.blocked; quiet = a.quiet; denied = a.denied;
+        eq("#290 Connect: refused once, nothing more", PermissionAsk.after(true, false, a.blocked), NOTHING);
+        eq("#290 Connect: the second tap asks again", PermissionAsk.before(34, false, blocked, true, false, true), ASK);
+        a = PermissionAsk.answer(false, asked, refused, need, none, denied, quiet);
+        blocked = a.blocked; quiet = a.quiet; denied = a.denied;
+        eq("#290 Connect: refused again without explanation: the window with Open app settings", PermissionAsk.after(true, false, a.blocked), SET);
+        eq("#290 Connect: the third tap opens the window at once", PermissionAsk.before(34, false, blocked, true, false, true), SET);
+        a = PermissionAsk.answer(true, asked, new int[] {G, G, G}, need, none, denied, quiet);
+        check("#290 Connect: allowed in the app's settings, the refusal is forgotten", !a.blocked && !a.denied);
+        eq("#290 Connect: back from the settings the pairing goes on", PermissionAsk.before(34, true, false, true, false, true), GO);
+        // Watch setup: opened without the permission (issue #401); mayAsk is tapped || !autoAsked in startScan (pinned below)
+        eq("#401 Watch setup: opened, never asked here: Android's dialog once", PermissionAsk.before(34, false, false, true, true, true), ASK);
+        eq("#401 Watch setup: refused, then onResume: Allow on the find step, no new dialog", PermissionAsk.before(34, false, false, false, true, true), OFFER);
+        eq("#401 Watch setup: Allow tapped: Android's dialog", PermissionAsk.before(34, false, false, true, true, true), ASK);
+        eq("#401 Watch setup on Android 11, Location off: the Location text", PermissionAsk.before(30, true, false, false, true, false), LOC);
+        eq("#401 Watch setup on Android 12, Location off: scans (Nearby devices needs no Location)", PermissionAsk.before(31, true, false, false, true, false), GO);
+
+        permissionGate();
+
+        // texts: word for word as the Watch check had them inline (the Watch check now uses them, so nothing changed there)
+        for (int sdk : new int[] {26, 30, 31, 34}) {
+            String what = PermissionAsk.neededText(sdk);
+            eq("#401: the Watch check's sentence kept (" + sdk + ")", PermissionAsk.findText("the device", sdk, false), "To find the device, this app needs " + what + ".");
+            eq("#401: the Watch check's blocked sentence kept (" + sdk + ")", PermissionAsk.findText("the device", sdk, true),
+                    "To find the device, this app needs " + what + ". Android no longer asks, so switch it on in the app's settings.");
+            eq("#401: Watch setup names the watch (" + sdk + ")", PermissionAsk.findText("the watch", sdk, false), "To find the watch, this app needs " + what + ".");
+        }
+        eq("#401: the Location text of the Watch check and Find my ring", PermissionAsk.LOCATION_OFF,
+                "Location is off. Android 11 and older only find Bluetooth devices while Location is on.");
+        eq("#401: the Location button", PermissionAsk.LOCATION_BUTTON, "Open Location settings");
+        eq("#401: the ask button", PermissionAsk.ALLOW_BUTTON, "Allow");
+        eq("#290: Setup's pairing says what it needs, as Sync does", PermissionAsk.accessText("Pairing", false), "Pairing needs Bluetooth access to reach your ring.");
+        eq("#290: the watch sync in Settings", PermissionAsk.accessText("Sync", true), "Sync needs Bluetooth access to reach your watch.");
+        eq("#290: Settings' Sync now says what the main screen's Sync says", PermissionAsk.accessText("Sync", false),
+                SyncPlan.accessText(SyncPlan.of(false, KeyState.READABLE, false)));
+        List<String> texts = new ArrayList<String>(java.util.Arrays.asList(PermissionAsk.LOCATION_OFF, PermissionAsk.LOCATION_BUTTON, PermissionAsk.ALLOW_BUTTON,
+                PermissionAsk.findText("the watch", 30, true), PermissionAsk.findText("the watch", 34, true)));
+        for (String t : new String[] {"Pairing", "Sync", "Reading the measurements", "Switching a measurement", "The factory reset"}) {
+            texts.add(PermissionAsk.accessText(t, false) + " " + PermissionAsk.settingsText(34));
+            texts.add(PermissionAsk.accessText(t, false) + " " + PermissionAsk.settingsText(30));
+        }
+        for (String x : texts) check("#290: plain text without dashes: " + x, !x.contains(" - ") && !x.contains("\u2013") && !x.contains("\u2014"));
+
+        // the screens use these decisions (Android code, read as source)
+        String ui = "app/src/main/java/app/openring/ui/";
+        String perm = src(ui + "Permissions.java"), setup = src(ui + "SetupActivity.java"), settings = src(ui + "SettingsActivity.java"),
+                ws = src(ui + "WatchSetupActivity.java"), wc = src(ui + "WatchActivity.java"), main = src(ui + "MainActivity.java");
+        check("#290: the screens' gate keeps its state in core/PermissionGate and only reads Android",
+                perm.contains("final app.openring.core.PermissionGate state = new app.openring.core.PermissionGate();")
+                && perm.contains("state.ready(Build.VERSION.SDK_INT, granted(a), action)") && perm.contains("state.answer(granted(a), r) == PermissionAsk.SETTINGS")
+                && perm.contains("state.resumed(granted(a));") && perm.contains("state.settingsOpened(true);")
+                && perm.contains("if (openSettings(a) && opened != null) opened.run();"));
+        check("#290: a turn of the phone keeps the flags in Settings and Setup", settings.contains("out.putBoolean(\"accessBlocked\", access.state.blocked);")
+                && settings.contains("access.state.blocked = b.getBoolean(\"accessBlocked\", false);") && setup.contains("out.putBoolean(\"pairBlocked\", pairAccess.state.blocked);"));
+        check("#290: one window for Sync, Setup's pairing and Settings", perm.contains(".setMessage(lead + \" \" + PermissionAsk.settingsText(Build.VERSION.SDK_INT))")
+                && perm.contains(".setPositiveButton(PermissionAsk.SETTINGS_BUTTON,") && main.contains("Permissions.askSettings(this, ") && !main.contains("AlertDialog.Builder(this)\n                .setTitle(\"Bluetooth access\")"));
+        int rp = setup.indexOf("void runPair(");
+        String runPair = rp < 0 ? "" : setup.substring(rp, setup.indexOf("TASKS.pairRefusal()", rp));
+        check("#290: Setup's Connect goes through the gate, not a silent ask", runPair.contains("pairAccess.ready(this, ") && !runPair.contains("Permissions.request("));
+        check("#290: Setup passes the answer on Connect's page and its return from the settings to the gate",
+                setup.contains("if (step == 3) {\n            pairAccess.answer(this, perms, results);") && setup.contains("if (step == 3) pairAccess.resumed(this);"));
+        check("#290: Settings asks only through the gate", !settings.contains("Permissions.request(") && occurrences(settings, "access.ready(SettingsActivity.this, ") == 2
+                && occurrences(settings, "if (!ringReady(\"") == 3 && settings.contains("if (code == Permissions.REQUEST) access.answer(this, perms, results);")
+                && settings.contains("access.resumed(this);"));
+        int ss = ws.indexOf("void startScan(boolean tapped) {");
+        String scan = ss < 0 ? "" : ws.substring(ss, ws.indexOf("void accessRow(", ss));
+        check("#401: Watch setup decides with before, Location included", scan.contains("PermissionAsk.before(sdk, Permissions.granted(this), permissionBlocked, tapped || !autoAsked, true,")
+                && scan.contains("sdk >= 31 || Permissions.locationOn(this)"));
+        check("#401: Watch setup asks only in the ASK case", occurrences(ws, "Permissions.request(this);") == 1 && scan.contains("autoAsked = askedPermission = true;\n            Permissions.request(this);"));
+        int or = ws.indexOf("public void onRequestPermissionsResult(");
+        String answer = or < 0 ? "" : ws.substring(or, ws.indexOf("int state(String k)", or));
+        int rs = ws.indexOf("protected void onResume() {");
+        String resume = rs < 0 ? "" : ws.substring(rs, ws.indexOf("protected void onPause()", rs));
+        check("#401: the answer and onResume never count as a tap", answer.contains("startScan(false)") && !answer.contains("startScan(true)")
+                && resume.contains("startScan(false)") && !resume.contains("startScan(true)") && answer.contains("Permissions.answer(this, perms, results, quietDenial)"));
+        check("#401: the start wait's retry is one field, removed in onPause", scan.contains("h.removeCallbacks(retry);\n            h.postDelayed(retry, RingScanner.startWaitMs());")
+                && scan.indexOf("new Runnable()") > scan.indexOf("synchronized (found)") && ws.contains("h.removeCallbacks(tick);\n        h.removeCallbacks(retry);"));
+        check("#401: Watch setup's scan length is SCAN_MS", ws.contains("WatchCheck.SCAN_MS") && !ws.contains("+ 10000"));
+        check("#401: the Watch check shows the shared texts", wc.contains("PermissionAsk.findText(\"the device\", Build.VERSION.SDK_INT, permissionBlocked)")
+                && wc.contains("issue(PermissionAsk.LOCATION_OFF, PermissionAsk.LOCATION_BUTTON, "));
+    }
+
+    /** One made up answer of Android, as Permissions.answer passes it on. */
+    static PermissionAsk.Answer gateAnswer(boolean blocked, boolean quiet) {
+        PermissionAsk.Answer a = new PermissionAsk.Answer();
+        a.blocked = blocked;
+        a.quiet = quiet;
+        return a;
+    }
+
+    /** The lifecycle of the tapped action that waits for Bluetooth access, core/PermissionGate (issue #290, review of #545). */
+    static void permissionGate() {
+        final int[] runs = {0};
+        Runnable action = new Runnable() {
+            @Override
+            public void run() {
+                runs[0]++;
+            }
+        };
+        for (int sdk : new int[] {30, 34}) {
+            String at = " (sdk " + sdk + ")";
+            // allowed in Android's dialog: runs once, the onResume after the dialog does not run it again
+            PermissionGate g = new PermissionGate();
+            runs[0] = 0;
+            eq("gate: granted, the tap runs at once (the caller runs it)" + at, g.ready(sdk, true, action), PermissionAsk.GO);
+            check("gate: nothing waits when granted" + at, !g.waiting() && runs[0] == 0);
+            eq("gate: missing, the tap asks Android" + at, g.ready(sdk, false, action), PermissionAsk.ASK);
+            check("gate: the action waits" + at, g.waiting() && runs[0] == 0);
+            eq("gate: allowed in the dialog" + at, g.answer(true, gateAnswer(false, false)), PermissionAsk.GO);
+            eq("gate: the action ran once" + at, runs[0], 1);
+            g.resumed(true);
+            eq("gate: the onResume after the dialog does not run it again" + at, runs[0], 1);
+            check("gate: nothing waits after it ran" + at, !g.waiting() && !g.blocked && !g.quiet);
+
+            // a first refusal: cleared, the next tap asks again
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            eq("gate: a first refusal shows nothing more" + at, g.answer(false, gateAnswer(false, false)), PermissionAsk.NOTHING);
+            check("gate: a first refusal drops the action" + at, !g.waiting() && runs[0] == 0);
+            g.resumed(false);
+            g.resumed(true);
+            eq("gate: allowed later by hand, the dropped action never runs" + at, runs[0], 0);
+            eq("gate: the next tap asks again" + at, g.ready(sdk, false, action), PermissionAsk.ASK);
+
+            // blocked, Not now, then allowed by hand in Android's settings: does not run
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            eq("gate: refused for good: the window" + at, g.answer(false, gateAnswer(true, true)), PermissionAsk.SETTINGS);
+            check("gate: blocked, the action still waits for the window's button" + at, g.blocked && g.quiet && g.waiting());
+            eq("gate: the next tap opens the window at once" + at, g.ready(sdk, false, action), PermissionAsk.SETTINGS);
+            g.resumed(false); // the window's Not now, the screen resumes later without access
+            check("gate: Not now keeps the flags" + at, g.blocked);
+            g.resumed(true); // allowed by hand in Android's settings, not from the window
+            eq("gate: allowed by hand after Not now: nothing runs without a tap" + at, runs[0], 0);
+            check("gate: and nothing waits any more, the flags are forgotten" + at, !g.waiting() && !g.blocked && !g.quiet);
+
+            // Open app settings, back allowed: runs once
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            g.answer(false, gateAnswer(true, true));
+            g.settingsOpened(true);
+            g.resumed(true);
+            eq("gate: back from the app's settings with it allowed: runs once" + at, runs[0], 1);
+            g.resumed(true);
+            eq("gate: a later onResume does not run it again" + at, runs[0], 1);
+            check("gate: allowed, the flags are forgotten" + at, !g.blocked && !g.quiet && !g.waiting());
+
+            // Open app settings, back without allowing it: cleared
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            g.answer(false, gateAnswer(true, true));
+            g.settingsOpened(true);
+            g.resumed(false);
+            check("gate: back without allowing it: the action is dropped, the window stays the way" + at, !g.waiting() && g.blocked && runs[0] == 0);
+            g.resumed(true);
+            eq("gate: allowed later, the dropped action never runs" + at, runs[0], 0);
+
+            // the app's settings did not open (the toast): a later onResume never runs the old action
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            g.answer(false, gateAnswer(true, true));
+            g.settingsOpened(false);
+            g.resumed(true);
+            eq("gate: the settings did not open: no run on a later onResume" + at, runs[0], 0);
+
+            // a new tap after the window forgets an earlier Open app settings
+            g = new PermissionGate();
+            runs[0] = 0;
+            g.ready(sdk, false, action);
+            g.answer(false, gateAnswer(true, true));
+            g.settingsOpened(true);
+            g.ready(sdk, false, action);
+            g.resumed(true);
+            eq("gate: a tap after Open app settings waits for its own window's button" + at, runs[0], 0);
+
+            // a turn of the phone during Android's dialog: the new screen's gate has no action, the answer still sets the flags
+            g = new PermissionGate();
+            runs[0] = 0;
+            eq("gate: an answer with nothing waiting shows nothing" + at, g.answer(false, gateAnswer(true, true)), PermissionAsk.NOTHING);
+            check("gate: but it keeps Android no longer asks for the next tap" + at, g.blocked && g.quiet);
+            eq("gate: so the next tap opens the window at once" + at, g.ready(sdk, false, action), PermissionAsk.SETTINGS);
+            g = new PermissionGate();
+            eq("gate: an allowed answer with nothing waiting runs nothing" + at, g.answer(true, gateAnswer(false, false)), PermissionAsk.NOTHING);
+            eq("gate: nothing ran" + at, runs[0], 0);
+        }
+    }
+
+    static int occurrences(String s, String part) {
+        int n = 0;
+        for (int i = s.indexOf(part); i >= 0; i = s.indexOf(part, i + part.length())) n++;
+        return n;
+    }
+
+    static String src(String path) throws IOException {
+        return new String(java.nio.file.Files.readAllBytes(new java.io.File(path).toPath()), "UTF-8");
+    }
+
     static void pattern() {
         app.openring.core.analysis.SleepPattern p = new app.openring.core.analysis.SleepPattern();
         // night 1: 23:00 to 07:00 all light; night 2: 00:00 to 06:00 all deep
@@ -1435,6 +1676,7 @@ public class CoreTest {
 
     public static void main(String[] args) throws Exception {
         permissionSettings();
+        permissionActions();
         keyState199();
         keyStateNoRing329();
         inputLimit();
