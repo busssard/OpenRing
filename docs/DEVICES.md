@@ -18,7 +18,8 @@ health device you own can be read this way, one by one. "In the nightly" means i
 | This phone | Works on Android 8.0 or newer (steps need a phone with a step counter) | Steps from the phone's own step counter, screen time |
 
 A ring and a watch can be used together: the main device you choose in Settings gives the numbers,
-the other one fills the time it was not worn.
+the other one fills the time it was not worn. In the nightly, on days you wore both, Sleep and Activity
+also show what each one measured, so you can compare them.
 
 ## Wanted
 
