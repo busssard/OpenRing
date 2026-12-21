@@ -557,7 +557,10 @@ a loud room or no sound changes nothing); the sentence is held in memory,
 played once and dropped. `sync/SoundReminder` posts "Ready for the night?" 30 minutes before the usual bedtime of the last 14
 ring nights (22:30 until 7), once a day, after the consent, with the microphone allowed and while the switch is on. Settings in a backup: `sound_keep`,
 `sound_threshold`, `sound_tested`, `sound_margin`, `sound_remind`; never the consent. The demo file gets last night's made up
-sounds (`Sounds.demo`: tones made in code in `no_backup/sounds-demo`, never a voice). Marks on the night timeline come in 1c.
+sounds (`Sounds.demo`: tones made in code in `no_backup/sounds-demo`, never a voice) and, after its tags, about five in six nights
+of the 8 weeks before (`Sounds.demoEarlier`, `SleepSounds.demoNight`: around each demo ring night, more snoring after an Alcohol
+evening, coughs while ill; tones for the last 7 mornings, older marks without sound as the retention leaves them; under two
+months so the demo shown as only a watch keeps its line for under two months in Trends). Marks on the night timeline come in 1c.
 
 **Sleep sounds, phase 1c: the marks on the night.** Reading only: no schema, setting or row changes. `data/Sounds` reads each night's
 `sound_gaps` rows into `Night.gaps` (every kind, in the same range as its marks; `silent` stays the silence total) and gives the zone a

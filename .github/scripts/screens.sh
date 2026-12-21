@@ -479,6 +479,9 @@ shot body-life-effect 1
 launch --ei tab 4 --es card LIFE_FACTORS_AND --es life_effect alcohol; sleep 3
 scroll_to "After a day with Alcohol" 4 || echo "::warning::issue #292 step: Alcohol's row was not open on Body"
 shot body-life-effect-clear 1
+# the demo's nights listened (8 weeks, #533's Demo line): Alcohol's open row has a snoring line under the ring's measures
+if scroll_to "Snoring: " 4; then shot body-life-effect-snoring 1
+else echo "::warning::issue #533 step: the Snoring line was not found in Alcohol's open row"; fi
 launch --ei tab 4 --es card LIFE_FACTORS_AND --es life_effect meditation; sleep 3
 scroll_to "After a day with Meditation" 4 || echo "::warning::issue #292 step: Meditation's row was not open on Body"
 shot body-life-effect-unclear 1
@@ -616,6 +619,8 @@ if touch_desc "Trends chart" 70; then shot trends-life-touch 1
 else echo "::warning::issue #374 phase 3 step: the Life chart was not on screen to touch it"; shot trends-life-touch 1; fi
 launch --ei trends 0 --es trends_factor alcohol; shot trends-marks 4
 launch --ei trends 0 --ei devices 1;        shot trends-watch-only 4
+# Sounds and Snoring in Trends (#533's Demo line): snoring by week (trends_measure 17) over the demo's 8 weeks of nights listened
+launch --ei trends 0 --ei trends_measure 17 --ei trends_period 0; shot trends-snoring 4
 launch --es settings top;                   shot settings
 # The short tour (issue #453): Show the tour again on the demo's card in Settings opens it at its first step (Sync); then
 # the steps by the extra tour: the scores, the chart on Sleep (the tour opens the tab), its tile's title, the life factors on
@@ -718,6 +723,26 @@ launch --ez finder true --ez finder_blink true; shot finder-blink 3
 # 20 s in and arrives with the batch at 24 s, so the shot waits 26 s. Then the charts below the tiles
 launch --ez live true --ez live_spo2 true;  shot live 26
 swipe_up; swipe_up;                         shot live-charts 1
+# Touch the heart rate chart (#519): its readout (time and value) stays through the next batch of readings, which comes every
+# 4 s, so the shot waits 6 s after the tap. The chart has no text of its own: it is the 150 dp box under the card's caption
+# "HEART RATE" (the last one on screen, the first is the tile's), so the tap goes 75 dp below that caption, a little left of
+# the right end (60 dp in), where the newest readings are.
+live_hr_xy() {
+  local b
+  b=$(ui_dump | grep -o 'text="HEART RATE"[^>]*bounds="[^"]*"' | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  set -- $b
+  [ $# -eq 4 ] || return 1
+  local y=$(( $4 + 75 * ${DENSITY:-420} / 160 ))
+  [ "$y" -lt $(( ${SCREEN_H:-2400} - 450 )) ] || return 1
+  local w; w=$(adb shell wm size 2>/dev/null | grep -o '[0-9]\+x[0-9]\+' | tail -1 | cut -dx -f1 | tr -d '\r')
+  echo "$(( ${w:-1080} - 60 * ${DENSITY:-420} / 160 )) $y"
+}
+if xy=$(live_hr_xy); then
+  log "live heart rate chart touch at $xy"
+  adb shell input tap $xy; sleep 6;          shot live-chart-touch 1
+else
+  echo "::warning::issue #519 step skipped: the Live heart rate chart was not found on screen"
+fi
 # A saved ring key this phone cannot read (issue #199): the status line says so and leads to Setup. key_unreadable
 # only shows the line in demo mode, nothing is stored or sent to a ring
 launch --ez key_unreadable true --ei tab 0; shot today-key-unreadable

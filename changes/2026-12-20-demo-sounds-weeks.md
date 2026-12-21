@@ -1,0 +1,1 @@
+* Demo mode: the made up person now listened for sleep sounds on most nights of the last 8 weeks, so Trends shows Sounds and Snoring over weeks and months, and Life factors and your nights shows a snoring line (more snoring after an evening with Alcohol).

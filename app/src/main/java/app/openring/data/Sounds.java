@@ -631,6 +631,62 @@ public final class Sounds {
         addNight(db, start, stop, -62.0, clips, ENDED_TIME);
     }
 
+    /**
+     * The demo's earlier nights listened (#380 phase 2, shown by the tutorial run): about five in six of the
+     * {@code SleepSounds.DEMO_LISTEN_DAYS} mornings before today that have a main night of the demo ring (the five weeks and
+     * the made up year), each around that night ({@code SleepSounds.demoNight}), more snoring after an evening with Alcohol
+     * and coughs while ill, both read from the demo's own life factors. Marks of the last 7 mornings keep a short tone clip, as
+     * the standard 7 days of sound keep them; older marks are stored without sound, as the retention leaves them. Last night's
+     * {@link #demo} stays as it is. Only into the demo file and its folder, in one transaction; after {@code LifeLog.demoYear}.
+     * Returns the nights stored.
+     */
+    static int demoEarlier(Context c, final Db db, final java.time.LocalDate today, final java.time.ZoneId zone) {
+        if (!Db.DEMO.equals(db.fileName)) throw new IllegalStateException("demo nights only go into the demo file");
+        final File folder = folder(c, db);
+        final boolean ok = folder.mkdirs() || folder.isDirectory();
+        java.time.LocalDate first = today.minusDays(SleepSounds.DEMO_LISTEN_DAYS);
+        final java.util.TreeMap<java.time.LocalDate, List<String>> tags = LifeLog.days(db, first.minusDays(1).toString(), today.toString());
+        // the main night of each morning (the morning as Trends files a night listened: its start plus 12 hours)
+        final java.util.TreeMap<java.time.LocalDate, double[]> sleep = new java.util.TreeMap<java.time.LocalDate, double[]>();
+        for (String s : db.nightsJson(first.minusDays(1).toString(), today.toString(), true)) {
+            org.json.JSONObject o = Json.parse(s);
+            if (o == null) continue;
+            double a = Json.d(o, "start"), b = Json.d(o, "end");
+            if (Double.isNaN(a) || Double.isNaN(b)) continue;
+            java.time.LocalDate m = SleepSounds.nightDay(a, zone);
+            if (!m.isBefore(first) && m.isBefore(today)) sleep.put(m, new double[] {a, b});
+        }
+        final java.time.LocalDate keepFrom = today.minusDays(SleepSounds.KEEP_DEFAULT - 1);
+        final int[] stored = {0};
+        db.inTransaction(new Runnable() {
+            @Override
+            public void run() {
+                for (java.util.Map.Entry<java.time.LocalDate, double[]> e : sleep.entrySet()) {
+                    java.time.LocalDate m = e.getKey();
+                    if (!SleepSounds.demoListened(m)) continue;
+                    List<String> eve = tags.get(m.minusDays(1)), day = tags.get(m);
+                    boolean alcohol = eve != null && eve.contains(app.openring.core.LifeTags.ALCOHOL);
+                    boolean ill = eve != null && eve.contains(app.openring.core.LifeTags.ILLNESS) || day != null && day.contains(app.openring.core.LifeTags.ILLNESS);
+                    SleepSounds.DemoNight n = SleepSounds.demoNight(m, e.getValue()[0], e.getValue()[1], alcohol, ill);
+                    if (n == null) continue;
+                    boolean sound = ok && !m.isBefore(keepFrom);
+                    int clips = 0;
+                    for (SleepSounds.DemoMark k : n.marks) {
+                        if (sound) {
+                            double len = SoundDetector.SNORE.equals(k.kind) ? 7 : SoundDetector.COUGH.equals(k.kind) ? 2 : 4;
+                            clips += demoClip(db, folder, k.start, k.stop, k.kind, k.peak, k.start + Math.min(60, (k.stop - k.start) / 2), len);
+                        } else {
+                            addMark(db, k.start, k.stop, k.kind, k.peak);
+                        }
+                    }
+                    addNight(db, n.start, n.stop, n.floor, clips, n.ended);
+                    stored[0]++;
+                }
+            }
+        });
+        return stored[0];
+    }
+
     private static double at(java.time.LocalDate day, int h, int m, java.time.ZoneId zone) {
         return day.atTime(h, m).atZone(zone).toEpochSecond();
     }
