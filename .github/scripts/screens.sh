@@ -4,7 +4,8 @@
 set -u
 OUT=${OUT:-screenshots}
 PKG=app.openring
-MAIN=$PKG/app.openring.ui.MainActivity
+# the test entry (issue #604): the main screen obeys its test extras only when started through it (shell only)
+MAIN=$PKG/app.openring.ui.TestEntry
 mkdir -p "$OUT"
 log() { echo "== $*"; }
 

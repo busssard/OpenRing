@@ -1,0 +1,1 @@
+* Other apps on the phone can no longer switch Open Ring into demo mode or start the night's sound recording by opening its main screen with hidden options. They can still open it at a tab or a day; everything else only works when Open Ring itself asks for it.

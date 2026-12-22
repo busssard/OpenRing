@@ -1685,6 +1685,7 @@ public class CoreTest {
         history();
         bundles();
         client();
+        launchExtras604();
         drainGuards();
         analysis();
         dayHeart();
@@ -6805,6 +6806,51 @@ public class CoreTest {
         java.util.regex.Matcher setBeforeReturn = java.util.regex.Pattern.compile("opened = true;\\s*return l;").matcher(open);
         check("GattLink.open sets opened right before return l", setBeforeReturn.find() && (fin < 0 || setBeforeReturn.end() < fin), open);
         check("GattLink.open catches nothing it would not throw again", !open.contains("catch ("), open);
+    }
+
+    static void launchExtras604() throws Exception {
+        String own = "0123456789abcdef0123456789abcdef";
+        check("#604 the test entry is trusted", LaunchExtras.trusted(LaunchExtras.TEST_ENTRY, null, own));
+        check("#604 an intent with this app's key is trusted", LaunchExtras.trusted("app.openring.ui.MainActivity", own, own));
+        check("#604 another app's intent is not", !LaunchExtras.trusted("app.openring.ui.MainActivity", null, own)
+                && !LaunchExtras.trusted("app.openring.ui.MainActivity", "guess", own) && !LaunchExtras.trusted(null, "", own)
+                && !LaunchExtras.trusted("app.openring.ui.MainActivity", own.substring(0, 31) + "0", own));
+        check("#604 no key on this phone trusts nothing but the test entry", !LaunchExtras.trusted("x", "", "") && !LaunchExtras.trusted("x", null, null));
+        check("#604 a tab and a day are open to everyone", LaunchExtras.obeyed("tab", false) && LaunchExtras.obeyed("day", false));
+        check("#604 demo and the recording are not", !LaunchExtras.obeyed("demo", false) && !LaunchExtras.obeyed("sounds_start", false)
+                && LaunchExtras.obeyed("demo", true));
+        String main = src("app/src/main/java/app/openring/ui/MainActivity.java");
+        int h = main.indexOf("void handleExtras(Intent i) {");
+        int g = main.indexOf("i = Trusted.obeyed(this, i);", h), first = main.indexOf("getBooleanExtra", h);
+        check("#604 handleExtras filters the intent before it reads any extra", h > 0 && g > h && g < first && g < main.indexOf("hasExtra", h));
+        String trusted = src("app/src/main/java/app/openring/ui/Trusted.java");
+        java.util.regex.Matcher put = java.util.regex.Pattern.compile("safe\\.putExtra\\(\"([a-z_]+)\"").matcher(trusted);
+        java.util.List<String> copied = new java.util.ArrayList<String>();
+        while (put.find()) copied.add(put.group(1));
+        check("#604 an untrusted intent keeps exactly the open extras", copied.equals(LaunchExtras.OPEN), copied);
+        // every intent this app makes for the main screen with an extra beyond the open ones carries the key
+        java.util.List<String> unmarked = new java.util.ArrayList<String>();
+        for (String f : new String[] {"ui/SetupActivity.java", "ui/SettingsActivity.java", "ui/BadgesActivity.java", "ui/MainActivity.java",
+                "sync/SoundReminder.java", "sync/SoundService.java", "sync/PeriodReminder.java", "sync/SyncService.java"}) {
+            String code = src("app/src/main/java/app/openring/" + f);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("MainActivity\\.class\\)\\)?((?:\\s*\\.putExtra\\(\"[a-z_]+\"[^;]*?)*)").matcher(code);
+            while (m.find()) {
+                java.util.regex.Matcher ex = java.util.regex.Pattern.compile("putExtra\\(\"([a-z_]+)\"").matcher(m.group(1));
+                boolean closed = true;
+                while (ex.find()) if (!LaunchExtras.OPEN.contains(ex.group(1))) closed = false;
+                int at = m.start();
+                boolean marked = code.lastIndexOf("Trusted.mark(", at) > Math.max(code.lastIndexOf(";", at), code.lastIndexOf("{", at));
+                if (!closed && !marked) unmarked.add(f + " at " + at);
+            }
+        }
+        check("#604 every intent of this app with a test or action extra carries the key", unmarked.isEmpty(), unmarked);
+        String manifest = src("app/src/main/AndroidManifest.xml");
+        int a = manifest.indexOf("android:name=\"" + LaunchExtras.TEST_ENTRY + "\"");
+        String alias = a < 0 ? "" : manifest.substring(manifest.lastIndexOf("<activity-alias", a), manifest.indexOf("/>", a));
+        check("#604 the test entry needs DUMP, which only the shell has", alias.contains("android:permission=\"android.permission.DUMP\"")
+                && alias.contains("android:targetActivity=\"app.openring.ui.MainActivity\"") && !alias.contains("intent-filter"), alias);
+        String screens = src(".github/scripts/screens.sh");
+        check("#604 the screen test starts the app through the test entry", screens.contains("MAIN=$PKG/" + LaunchExtras.TEST_ENTRY));
     }
 
     /** A link that is lost after {@code req}: once its frames are read, poll fails as {@code GattLink.poll} does. */

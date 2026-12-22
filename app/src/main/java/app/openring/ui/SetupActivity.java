@@ -641,7 +641,7 @@ public final class SetupActivity extends Activity {
         secondary(l, "Just looking? Explore with demo data", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(SetupActivity.this, MainActivity.class).putExtra("demo", true)
+                startActivity(Trusted.mark(SetupActivity.this, new Intent(SetupActivity.this, MainActivity.class)).putExtra("demo", true)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 finish();
             }
