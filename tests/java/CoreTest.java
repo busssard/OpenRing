@@ -1685,6 +1685,7 @@ public class CoreTest {
         history();
         bundles();
         client();
+        logPrivacy575();
         drainGuards();
         analysis();
         dayHeart();
@@ -3842,7 +3843,7 @@ public class CoreTest {
     }
 
     /** Issue #251, phase 1a: the Watch check's report, names, the 2 byte rule, the length limit, the demo and the ring lock. */
-    static void updatesLink() {
+    static void updatesLink() throws Exception {
         eq("updates: stable opens the latest release", Updates.url("1.93"), Updates.LATEST);
         eq("updates: nightly opens all releases", Updates.url("1.93 nightly abc1234"), Updates.ALL);
         eq("updates: unknown version opens the latest release", Updates.url(""), Updates.LATEST);
@@ -3852,6 +3853,15 @@ public class CoreTest {
         check("updates: the nightly note names both", Updates.note("1.93 nightly abc1234").contains("nightly at the top")
                 && Updates.note("1.93 nightly abc1234").contains("stable release below"));
         check("updates: the stable note says no internet", Updates.note("1.93").contains("no internet access"));
+        // issue #576: a nightly cannot go back to the older stable release; the note says so instead of "installing either"
+        check("#576 the nightly note no longer says either installs", !Updates.note("1.93 nightly abc1234").contains("Installing either"));
+        check("#576 the nightly note says back to stable needs the next stable release", Updates.note("1.93 nightly abc1234").contains("next stable release")
+                && Updates.note("1.93 nightly abc1234").contains("uninstalling first would delete your history"));
+        String readme = src("README.md"), guide = src("docs/GUIDE.md");
+        check("#576 README and guide no longer say stable and nightly install over each other", !readme.contains("install over each\nother")
+                && !readme.contains("install over each other") && !guide.contains("Either\ninstalls over the other") && !guide.contains("Either installs over the other"));
+        check("#576 README and guide say how to go back", readme.contains("back from a nightly to stable works once the next stable release is out")
+                && guide.contains("Back from a nightly to stable works with the **next** stable"));
         for (String v : new String[] {"1.93", "1.93 nightly abc1234"}) {
             String n = Updates.note(v);
             check("updates: no dash in the note " + v, !n.contains(" - ") && !n.contains("\u2013") && !n.contains("\u2014"));
@@ -6805,6 +6815,42 @@ public class CoreTest {
         java.util.regex.Matcher setBeforeReturn = java.util.regex.Pattern.compile("opened = true;\\s*return l;").matcher(open);
         check("GattLink.open sets opened right before return l", setBeforeReturn.find() && (fin < 0 || setBeforeReturn.end() < fin), open);
         check("GattLink.open catches nothing it would not throw again", !open.contains("catch ("), open);
+    }
+
+    static void logPrivacy575() throws Exception {
+        String line = "sleep for 2026-10-14: " + LogPrivacy.v("23:10 to 06:45, 448 min asleep, score 87") + ", stages from signals";
+        eq("#575 the Log tab shows the line whole", LogPrivacy.shown(line), "sleep for 2026-10-14: 23:10 to 06:45, 448 min asleep, score 87, stages from signals");
+        eq("#575 the copy for sharing hides the values", LogPrivacy.shared(line), "sleep for 2026-10-14: (hidden), stages from signals");
+        check("#575 a line without values is the same both ways", LogPrivacy.shared("synced 12 events").equals("synced 12 events")
+                && LogPrivacy.shown("synced 12 events").equals("synced 12 events") && !LogPrivacy.marked("synced 12 events") && LogPrivacy.marked(line));
+        eq("#575 two values in one line", LogPrivacy.shared("a " + LogPrivacy.v(1) + " b " + LogPrivacy.v("x y") + " c"), "a (hidden) b (hidden) c");
+        eq("#575 a mark left open hides the rest", LogPrivacy.shared("a \u0001secret"), "a (hidden)");
+        check("#575 null stays null", LogPrivacy.shared(null) == null && LogPrivacy.shown(null) == null);
+        // every place that writes a health value into the log marks it: the source of the lines named in the issue
+        String an = src("app/src/main/java/app/openring/data/Analyzer.java");
+        String rm = src("app/src/main/java/app/openring/ble/RingManager.java");
+        String gl = src("app/src/main/java/app/openring/ble/GattLink.java");
+        java.util.List<String> open = new java.util.ArrayList<String>();
+        for (String[] f : new String[][] {{"Analyzer", an}, {"RingManager", rm}, {"GattLink", gl}}) {
+            for (String l : f[1].split("\n")) {
+                String t = l.trim();
+                if (!(t.startsWith("log(") || t.startsWith("log.log(") || t.contains(" log(\"") || t.contains("log.log(\""))) continue;
+                boolean health = t.contains("Hex.encode(") || t.contains("min asleep") || t.contains("skinTemp") || t.contains(".brief()")
+                        || t.contains("skipped a sleep window \" + clock") || t.contains("on demand reply");
+                if (health && !t.contains("LogPrivacy.v(")) open.add(f[0] + ": " + t);
+            }
+        }
+        check("#575 every log line with a raw frame, sleep times, a score, a temperature or a finder answer marks it", open.isEmpty(), open);
+        check("#575 the sleep line marks its numbers", an.contains("LogPrivacy.v(String.format(java.util.Locale.US, \"%s to %s, %.0f min asleep, score %d\""));
+        check("#575 Android's log gets the copy for sharing", rm.contains("android.util.Log.i(\"OpenRing\", app.openring.core.LogPrivacy.shared(msg))"));
+        String la = src("app/src/main/java/app/openring/ui/LogActivity.java");
+        check("#575 Copy this page on the log copies the version for sharing", la.contains("copyText = shared.length() == 0 ? none : shared.toString();")
+                && la.contains("logLines(true)"));
+        check("#575 the copy with health values warns", la.contains("LogPrivacy.COPIED_ALL") && LogPrivacy.COPIED_ALL.contains("public issue"));
+        String tpl = src(".github/ISSUE_TEMPLATE/device_report.md");
+        check("#575 the Device report no longer promises a log without health values", !tpl.contains("it holds counts and dates, no health values")
+                && tpl.contains("Copy this page"));
+        check("#575 no dashes in the new texts", !LogPrivacy.COPIED_ALL.contains(" - ") && !LogPrivacy.COPIED_SHARED.contains(" - "));
     }
 
     /** A link that is lost after {@code req}: once its frames are read, poll fails as {@code GattLink.poll} does. */

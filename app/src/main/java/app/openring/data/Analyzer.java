@@ -801,7 +801,7 @@ public final class Analyzer {
                 double[] w = ScreenTime.trim(p.start, p.end, screen);
                 if (w[1] - w[0] < ScreenTime.MIN_WINDOW_S) {
                     ZoneId pz = zoneAt(p.end);
-                    log.log("skipped a sleep window " + clock(p.start, pz) + " to " + clock(p.end, pz) + ": the phone was in use");
+                    log.log("skipped a sleep window " + app.openring.core.LogPrivacy.v(clock(p.start, pz) + " to " + clock(p.end, pz)) + ": the phone was in use");
                     continue;
                 }
                 start = w[0];
@@ -813,7 +813,7 @@ public final class Analyzer {
                 double[] w = left.window(start, end);
                 if (w == null) {
                     ZoneId pz = zoneAt(p.end);
-                    log.log("skipped a sleep window " + clock(start, pz) + " to " + clock(end, pz) + ": left out");
+                    log.log("skipped a sleep window " + app.openring.core.LogPrivacy.v(clock(start, pz) + " to " + clock(end, pz)) + ": left out");
                     continue;
                 }
                 start = w[0];
@@ -857,7 +857,7 @@ public final class Analyzer {
                 // a left out day would otherwise give that day a sleep, a score and a usual value of someone else's night
                 LocalDate ld = LocalDate.parse(d);
                 if (left.covers(ld.atStartOfDay(nz).toEpochSecond(), ld.plusDays(1).atStartOfDay(nz).toEpochSecond())) {
-                    log.log("skipped a sleep window " + clock(n.start, nz) + " to " + clock(n.end, nz) + ": its day " + d + " is left out");
+                    log.log("skipped a sleep window " + app.openring.core.LogPrivacy.v(clock(n.start, nz) + " to " + clock(n.end, nz)) + ": its day " + d + " is left out");
                     it.remove();
                     zoneIds.remove(n);
                     continue;
@@ -910,8 +910,10 @@ public final class Analyzer {
                 Json.put(js, "clock_change_to", cc.to);
             }
             out.add(new Object[] {n.start, n.end, d, n.main ? 1 : 0, n.score.value, js.toString()});
-            log.log(String.format(java.util.Locale.US, "sleep for %s%s: %s to %s, %.0f min asleep, score %d, stages from %s",
-                    d, n.main ? "" : " (nap)", clock(n.start, nz), clock(n.end, nz), n.asleepMin, n.score.value, n.stageSource));
+            // times, minutes and score are health values: hidden in the copy for sharing (issue #575)
+            log.log(String.format(java.util.Locale.US, "sleep for %s%s: %s, stages from %s", d, n.main ? "" : " (nap)",
+                    app.openring.core.LogPrivacy.v(String.format(java.util.Locale.US, "%s to %s, %.0f min asleep, score %d", clock(n.start, nz), clock(n.end, nz), n.asleepMin, n.score.value)),
+                    n.stageSource));
         }
         String changed = db.firstNightDay(lo);
         for (Object[] r : out) if (changed == null || ((String) r[2]).compareTo(changed) < 0) changed = (String) r[2];

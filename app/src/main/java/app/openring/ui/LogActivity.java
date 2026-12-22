@@ -48,6 +48,9 @@ public final class LogActivity extends Activity {
     /** Counts refresh calls; a result from an older call is dropped, so it cannot cover a newer one. */
     private int refreshGen;
     private String copyText = "";
+    /** The log with its health values, for "Copy with health values" (issue #575); copyText then is the copy for sharing. */
+    private String copyAll = "";
+    private TextView copyAllButton;
     private int view; // 0 check, 1 log, 2 raw
 
     @Override
@@ -89,12 +92,28 @@ public final class LogActivity extends Activity {
             public void onClick(View v) {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("Open Ring diagnostics", copyText));
-                Toast.makeText(LogActivity.this, view == 2 ? "Copied. Note: raw events contain health values" : "Copied", Toast.LENGTH_LONG).show();
+                Toast.makeText(LogActivity.this, view == 2 ? "Copied. Note: raw events contain health values"
+                        : view == 1 ? app.openring.core.LogPrivacy.COPIED_SHARED : "Copied", Toast.LENGTH_LONG).show();
             }
         });
         LinearLayout.LayoutParams clp = Ui.matchWrap();
         clp.setMargins(0, Ui.dp(this, 8), 0, 0);
         root.addView(copy, clp);
+        // the log with its sleep times, scores and raw readings, only on the Log view and with a warning (issue #575)
+        copyAllButton = Ui.button(this, "Copy with health values", Ui.TEXT_2, false);
+        copyAllButton.setTextSize(13);
+        copyAllButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("Open Ring log", copyAll));
+                Toast.makeText(LogActivity.this, app.openring.core.LogPrivacy.COPIED_ALL, Toast.LENGTH_LONG).show();
+            }
+        });
+        LinearLayout.LayoutParams alp = Ui.matchWrap();
+        alp.setMargins(0, Ui.dp(this, 4), 0, 0);
+        root.addView(copyAllButton, alp);
+        copyAllButton.setVisibility(View.GONE);
         setContentView(root);
         refresh();
     }
@@ -124,11 +143,16 @@ public final class LogActivity extends Activity {
         content.removeAllViews();
         repairButton = null;
         repairNote = null;
+        if (copyAllButton != null) copyAllButton.setVisibility(view == 1 ? View.VISIBLE : View.GONE);
         if (view == 1) {
-            StringBuilder sb = new StringBuilder();
-            for (String l : RingManager.get(this).logLines()) sb.append(l).append('\n');
-            copyText = sb.length() == 0 ? "Nothing logged since the app started." : sb.toString();
-            content.addView(mono(copyText));
+            // shown whole; "Copy this page" gives the copy for sharing, health values hidden (issue #575)
+            StringBuilder all = new StringBuilder(), shared = new StringBuilder();
+            for (String l : RingManager.get(this).logLines(false)) all.append(l).append('\n');
+            for (String l : RingManager.get(this).logLines(true)) shared.append(l).append('\n');
+            String none = "Nothing logged since the app started.";
+            copyAll = all.length() == 0 ? none : all.toString();
+            copyText = shared.length() == 0 ? none : shared.toString();
+            content.addView(mono(copyAll));
             return;
         }
         content.addView(Ui.body(this, "Working"));
