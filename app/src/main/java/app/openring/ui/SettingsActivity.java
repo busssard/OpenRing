@@ -3232,6 +3232,21 @@ public final class SettingsActivity extends Activity implements RingManager.List
             }
         }
 
+        /** The picked file's size as its app reports it, -1 when it reports none (issue #360). */
+        private long pickedSize() {
+            android.database.Cursor cur = null;
+            try {
+                cur = ctx.getContentResolver().query(uri, new String[] {android.provider.DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
+                if (cur == null || !cur.moveToFirst() || cur.isNull(0)) return -1;
+                return cur.getLong(0);
+            } catch (Exception x) {
+                RingManager.get(ctx).log("the saved file's size could not be read: " + x);
+                return -1;
+            } finally {
+                if (cur != null) cur.close();
+            }
+        }
+
         private String save() {
             String what = backup ? "backup" : "export";
             // the checked copy of the history first, before the picked file is opened (review of #340): a copy that fails
@@ -3259,18 +3274,25 @@ public final class SettingsActivity extends Activity implements RingManager.List
             final java.io.File copy = snap;
             final boolean[] withKey = {true};
             app.openring.core.FileSave.Outcome o;
-            try {
-                o = app.openring.core.FileSave.save(new app.openring.core.FileSave.Target() {
-                    @Override
-                    public OutputStream open() throws Exception {
-                        return ctx.getContentResolver().openOutputStream(uri);
-                    }
+            // cut first, so a smaller file never keeps the old file's last bytes (issue #360)
+            final app.openring.core.FileSave.Picked picked = new app.openring.core.FileSave.Picked() {
+                @Override
+                protected OutputStream open(String mode) throws Exception {
+                    return ctx.getContentResolver().openOutputStream(uri, mode);
+                }
 
-                    @Override
-                    public boolean delete() throws Exception {
-                        return android.provider.DocumentsContract.deleteDocument(ctx.getContentResolver(), uri);
-                    }
-                }, new app.openring.core.FileSave.Body() {
+                @Override
+                protected long size() {
+                    return pickedSize();
+                }
+
+                @Override
+                public boolean delete() throws Exception {
+                    return android.provider.DocumentsContract.deleteDocument(ctx.getContentResolver(), uri);
+                }
+            };
+            try {
+                o = app.openring.core.FileSave.save(picked, new app.openring.core.FileSave.Body() {
                     @Override
                     public void write(OutputStream os) throws Exception {
                         if (code == EXPORT_CSV) Exporter.dailyCsv(ctx, os);
@@ -3282,6 +3304,12 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 Backup.release(b);
                 Exporter.release(copy);
             }
+            if (picked.mode != null) {
+                RingManager.get(ctx).log(what + " file opened with mode " + picked.mode + (picked.refused.length() > 0 ? " (refused: " + picked.refused + ")" : "")
+                        + ("w".equals(picked.mode) && o.ok() && o.sizeAfter < 0 ? ", not checked for old bytes at its end" : ""));
+            }
+            // not opened: nothing was written, a file picked to replace another stays, only the picker's empty new file goes
+            if (!o.opened) removeIfEmpty();
             if (o.ok()) {
                 // without a ring by choice (issue #329) there is no key to leave out: a plain "Backup saved"
                 boolean noRing = !Prefs.of(ctx).hasKey() && Prefs.of(ctx).withoutRing();
@@ -3291,7 +3319,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
             failed = true;
             if (o.removeError != null) RingManager.get(ctx).log("the " + what + " file that was started could not be removed: " + o.removeError);
             // the raw reason goes to the log, the screen gets a sentence that says what to do (issue #89)
-            RingManager.get(ctx).log(what + " failed after " + o.bytes + " bytes" + (o.removed ? ", the file was removed" : o.leftOver ? ", the incomplete file stays" : "")
+            RingManager.get(ctx).log(what + " failed after " + o.bytes + " bytes" + (o.fatal ? " (an error of the app, such as out of memory)" : "") + (o.removed ? ", the file was removed" : o.leftOver ? ", the incomplete file stays" : "")
                     + ": " + android.util.Log.getStackTraceString(o.error));
             shortText = Texts.saveFailedToast(backup, o.leftOver);
             return Texts.saveFailed(backup, o.leftOver);
