@@ -59,7 +59,9 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
 * Framing: `tag | length | payload`, little endian. Extended operations sit under tag `0x2f`.
 * Authentication: the app asks for a nonce (`2f 01 2b`), the ring replies with 15 bytes, and the app
   answers with the nonce padded to 16 bytes and encrypted with the 16 byte key (AES/ECB, `2f 11 2d`). Pairing a reset ring writes a new key (`24 10 <key>`).
-  The key is stored encrypted with an Android Keystore key (`Prefs`). The Keystore key does not move with a phone to
+  The key is stored encrypted with an Android Keystore key (`Prefs`, `core/KeySeal`), only once the encrypted key reads
+  back the same. When the Keystore fails the key is kept readable as `plain:<hex>` (never lost, a lost key locks the person
+  out of the ring) and encrypted at the next sync once it works (`Prefs.sealPlainKey`, issue #550). The Keystore key does not move with a phone to
   phone transfer, so a stored key can be unreadable (`core/KeyState`, issue #199): that is not "no key". The main
   screen says so and leads to Setup, no sync starts, and the stored key is never deleted or overwritten for it; only a
   key the ring accepted, a restore or "Use a different key or ring" replace it. `KeyState.NO_RING` is "no ring by choice"

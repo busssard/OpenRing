@@ -1,0 +1,1 @@
+* A ring key that had to be saved without encryption (when the phone's key store failed) is now encrypted at the next sync, and the Bluetooth log says so. The key itself stays the same, so the ring keeps working.
