@@ -623,39 +623,50 @@ final class SleepPage {
         final java.time.LocalDate shown = d.date;
         final java.time.ZoneId shownZone = d.zone;
         final int age = Prefs.of(c).age();
-        new android.os.AsyncTask<Void, Void, app.openring.data.SleepHistory>() {
+        new android.os.AsyncTask<Void, Void, app.openring.data.SafeRead.Read<app.openring.data.SleepHistory>>() {
             @Override
-            protected app.openring.data.SleepHistory doInBackground(Void... v) {
+            protected app.openring.data.SafeRead.Read<app.openring.data.SleepHistory> doInBackground(Void... v) {
                 // a newer load was asked for while this one waited (another day, tab or period): its card is gone
                 if (load != analysisLoad.get()) return null;
-                if (watch) {
-                    // each night in its day's zone, as its dial and the charts (code review of #389), the shown day in the dial's
-                    app.openring.data.Db db = app.openring.data.Db.get(c);
-                    final app.openring.core.DeviceHistory.DayZones noted = app.openring.data.WatchHistory.dayZones(db, java.time.ZoneId.systemDefault());
-                    app.openring.core.DeviceHistory.DayZones zones = new app.openring.core.DeviceHistory.DayZones() {
-                        @Override
-                        public java.time.ZoneId of(java.time.LocalDate day) {
-                            return day.equals(shown) ? shownZone : noted.of(day);
-                        }
-                    };
-                    return app.openring.data.WatchHistory.load(db, from.toString(), to.toString(), zones, java.time.ZoneId.systemDefault(), age, rem);
+                // a history that cannot be read (a damaged file is kept since issue #255) must not close the app: "All time"
+                // reads every night, also old pages the day load never touches; the read returns its error (issue #561)
+                app.openring.data.SafeRead.Read<app.openring.data.SleepHistory> r = watch
+                        // without a ring the watch's nights (owner's report of 13 November), each in its day's zone (code review of #389)
+                        ? app.openring.data.SafeRead.watchHistory(c, from.toString(), to.toString(), shown, shownZone,
+                                java.time.ZoneId.systemDefault(), age, rem)
+                        : app.openring.data.SafeRead.sleepHistory(c, from.toString(), to.toString(), java.time.ZoneId.systemDefault());
+                if (!r.ok()) {
+                    try {
+                        // the full text goes to the Log tab, the card shows the main screen's sentence
+                        app.openring.ble.RingManager.get(c).log("further analysis: history could not be read: " + r.error);
+                    } catch (RuntimeException ignored) {
+                        // the card says so anyway
+                    }
                 }
-                return app.openring.data.SleepHistory.load(app.openring.data.Db.get(c), from.toString(), to.toString(),
-                        java.time.ZoneId.systemDefault());
+                return r;
             }
 
             @Override
-            protected void onPostExecute(app.openring.data.SleepHistory h) {
+            protected void onPostExecute(app.openring.data.SafeRead.Read<app.openring.data.SleepHistory> r) {
                 // a later tap wins; its own result replaces this one
-                if (h == null || load != analysisLoad.get() || period != analysisPeriod || !analysisOpen) return;
+                if (r == null || load != analysisLoad.get() || period != analysisPeriod || !analysisOpen) return;
                 // a screen gone with a turn of the phone shows nothing; the new one loads its own
                 if (c instanceof android.app.Activity && ((android.app.Activity) c).isDestroyed()) return;
                 // the old views go and the new ones come in the same step, before the next layout
-                showAnalysis(c, h, result, period, watch, watch && h.lightRem);
+                if (r.ok()) {
+                    showAnalysis(c, r.value, result, period, watch, watch && r.value.lightRem);
+                    result.setTag(null);
+                } else {
+                    // the main screen's sentence instead of the averages (issue #561); the chips stay usable, a tap tries again.
+                    // Tagged as calculating, so this short line is not kept as the height of a result.
+                    result.setTag(CALCULATING);
+                    result.removeAllViews();
+                    result.addView(Ui.gap(c, 10));
+                    result.addView(Ui.text(c, app.openring.core.Backups.unreadable(r.error.toString()), 13, Ui.WARN, Ui.REGULAR));
+                }
                 result.setAlpha(1f);
                 setTouchable(result, true);
                 result.setMinimumHeight(0);
-                result.setTag(null);
             }
         }.executeOnExecutor(ANALYSIS_LOADS);
     }
