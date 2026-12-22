@@ -985,6 +985,7 @@ public class PipelineTest {
         soundUpgrade380();
         soundRestore380();
         soundKeptTables380();
+        restoreCarries606();
         soundResets380();
         soundSweep380();
         soundRetain380();
@@ -17456,6 +17457,68 @@ public class PipelineTest {
         check("#380 a clip folder that cannot be read: nothing restored, the phone's sounds and history as they were", !r.ok && soundRows380(db).equals(merged)
                 && db.eventCount() == events && files380(dir).equals(files), r.message);
         noTemp(c, "after the #380 restores");
+        clean254();
+    }
+
+    /**
+     * Issue #606: a restore carried the period log, life factors, watch, phone steps, sounds and nights by hand from the phone,
+     * but not its screen time, the apps in front, the read spans, its time zones and the left out times, which nothing can
+     * bring back either. Every table of the schema must be carried or on the short list a restore replaces.
+     */
+    static void restoreCarries606() throws Exception {
+        List<String> carried = Arrays.asList((String[]) field252(Db.class, "RESTORE_CARRIED"));
+        List<String> replaced = Arrays.asList((String[]) field252(Db.class, "RESTORE_REPLACED"));
+        List<String> all = Arrays.asList((String[]) field252(Db.class, "ALL_TABLES"));
+        List<String> neither = new ArrayList<String>(), both = new ArrayList<String>();
+        for (String t : all) {
+            if (!carried.contains(t) && !replaced.contains(t)) neither.add(t);
+            if (carried.contains(t) && replaced.contains(t)) both.add(t);
+        }
+        check("#606 every table is carried over by a restore or replaced by the backup (a new table must be put on one list)", neither.isEmpty(), neither);
+        check("#606 no table is on both lists", both.isEmpty(), both);
+        check("#606 the lists name only tables of the schema", all.containsAll(carried) && all.containsAll(replaced), null);
+        Context c = phone254("openring606-carry");
+        Db db = Db.get(c);
+        byte[] full = backup252(c);
+        // after the backup: the other kept tables, then 10 days of screen time, apps, a read span, a time zone, a left out time
+        otherKept380(db);
+        someSounds380(c, db);
+        double t0 = 1.7e9;
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        for (int d = 0; d < 10; d++) sc.add(new double[] {t0 + d * 86400, t0 + d * 86400 + 900});
+        db.putScreen(sc);
+        db.putScreenRead(t0, t0 + 10 * 86400);
+        db.getWritableDatabase().execSQL("INSERT INTO apps(pkg, start, stop) VALUES ('app.example', ?, ?)", new Object[] {t0, t0 + 600});
+        db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO zones(start, stop, id) VALUES (?, ?, 'Europe/Zurich')", new Object[] {t0, t0 + 10 * 86400});
+        db.getWritableDatabase().execSQL("INSERT INTO excluded(start, stop, made, note) VALUES (?, ?, ?, 'a friend')", new Object[] {t0 + 3 * 86400, t0 + 3 * 86400 + 8 * 3600, t0 + 4 * 86400});
+        db.put("analyzed_until", (long) (t0 + 9 * 86400));
+        java.util.Map<String, List<String>> phone = new java.util.LinkedHashMap<String, List<String>>();
+        List<String> empty = new ArrayList<String>();
+        for (String t : carried) {
+            phone.put(t, tableRows380(db, t));
+            if (phone.get(t).isEmpty()) empty.add(t);
+        }
+        check("#606 this test fills every carried table (a new one must be added here, with its restore merge)", empty.isEmpty(), empty);
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        List<String> lost = new ArrayList<String>();
+        for (String t : carried) {
+            List<String> after = tableRows380(db, t);
+            for (String row : phone.get(t)) if (!after.contains(row)) lost.add(t + ": " + row);
+        }
+        check("#606 a restore of a full backup keeps every row of every carried table (" + carried.size() + " tables)", r.ok && r.history && lost.isEmpty(),
+                lost.size() > 5 ? lost.subList(0, 5) + " and " + (lost.size() - 5) + " more" : lost);
+        check("#606 the screen sessions after the backup are all there", db.count("SELECT COUNT(*) FROM screen WHERE start >= " + t0) == 10, null);
+        check("#606 the left out time is there", db.count("SELECT COUNT(*) FROM excluded WHERE note = 'a friend'") == 1, null);
+        check("#606 the nights from the left out time on are analysed again", db.kvLong("analyzed_until", 0) <= (long) (t0 + 3 * 86400), db.kvLong("analyzed_until", 0));
+        // the same restore again changes nothing (safe to run twice)
+        java.util.Map<String, List<String>> once = new java.util.LinkedHashMap<String, List<String>>();
+        for (String t : carried) once.put(t, tableRows380(db, t));
+        app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        boolean same = true;
+        for (String t : carried) same &= once.get(t).equals(tableRows380(db, t));
+        check("#606 restoring the same backup again gives the same rows", same, null);
         clean254();
     }
 

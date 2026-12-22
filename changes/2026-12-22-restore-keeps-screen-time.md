@@ -1,0 +1,1 @@
+* Restoring a full backup now keeps this phone's screen time, the apps in front, its time zones and the times you left out because someone else wore the ring, like it already kept period days, life factors and watch data. Android keeps its screen log only about a week, so these could not come back otherwise. Nights touched by a kept left out time are analysed again.
