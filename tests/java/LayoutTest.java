@@ -325,6 +325,12 @@ public class LayoutTest {
         for (int k = 0; k < ChartDevices.count(); k++) round &= ChartDevices.of(ChartDevices.word(k)) == k;
         check("charts: every word reads back as its choice", round && ChartDevices.of("nope") == -1 && ChartDevices.of(null) == -1);
         eq("charts: the stored words never change", ChartDevices.word(0) + ChartDevices.word(1) + ChartDevices.word(2) + ChartDevices.word(3), "mainringwatchboth");
+        // phase 1b2: the night's stages next to the night's heart rate on the Sleep tab, each kept on its own
+        String sleep = ChartDevices.set(ChartDevices.set(null, "heart rate", ChartDevices.BOTH), "sleep depth through the night", ChartDevices.WATCH);
+        eq("charts 1b2: two charts of one tab side by side", sleep, "heart rate=both|sleep depth through the night=watch");
+        check("charts 1b2: each reads back its own", ChartDevices.get(sleep, "heart rate") == ChartDevices.BOTH && ChartDevices.get(sleep, "sleep depth through the night") == ChartDevices.WATCH);
+        eq("charts 1b2: setting the night chart back to Main device keeps the heart rate's", ChartDevices.set(sleep, "sleep depth through the night", ChartDevices.MAIN), "heart rate=both");
+        eq("charts 1b2: the night chart's key is its caption's", Layout.key("Sleep depth through the night"), "sleep depth through the night");
         check("charts: the saved choice shows only with data from both", ChartDevices.shown(ChartDevices.WATCH, true) == ChartDevices.WATCH
                 && ChartDevices.shown(ChartDevices.WATCH, false) == ChartDevices.MAIN && ChartDevices.shown(-3, true) == ChartDevices.MAIN);
         for (String t : ChartDevices.texts()) check("charts: no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("–") && !t.contains("—"));

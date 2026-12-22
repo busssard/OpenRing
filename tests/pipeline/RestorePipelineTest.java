@@ -737,5 +737,24 @@ public class RestorePipelineTest {
         Backup.Result r4 = Backup.read(b, new java.io.ByteArrayInputStream(PipelineTest.zipJson(o.toString())));
         check("#505 charts: a broken value keeps only real keys with known words", r4.ok && "x=ring".equals(pb.charts("body")) && pb.charts("sleep") == null, r4.message + " " + pb.charts("body"));
         check("#505 charts: the choices change nothing of the history", app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events") == events, events);
+        // phase 1b2: the night's stages next to the night's heart rate on the Sleep tab, both in the backup and back on a new phone
+        p.setCharts("sleep", app.openring.core.ChartDevices.set(app.openring.core.ChartDevices.set(null, "heart rate", app.openring.core.ChartDevices.BOTH),
+                "sleep depth through the night", app.openring.core.ChartDevices.WATCH));
+        java.io.ByteArrayOutputStream two = new java.io.ByteArrayOutputStream();
+        Backup.write(c, two, false);
+        org.json.JSONObject sleepJson = new org.json.JSONObject(new String(PipelineTest.zipEntry(two.toByteArray(), "openring-backup.json"), "UTF-8"))
+                .getJSONObject("charts").optJSONObject("sleep");
+        check("#505 1b2 charts: the backup holds both Sleep charts key by key", sleepJson != null && "both".equals(sleepJson.optString("heart rate"))
+                && "watch".equals(sleepJson.optString("sleep depth through the night")) && sleepJson.length() == 2, sleepJson);
+        Context b2 = PipelineTest.freshDb("openring505-charts-1b2");
+        app.openring.data.Prefs pb2 = app.openring.data.Prefs.of(b2);
+        Backup.Result r5 = Backup.read(b2, new java.io.ByteArrayInputStream(two.toByteArray()));
+        check("#505 1b2 charts: both Sleep charts come back on a new phone", r5.ok && app.openring.core.ChartDevices.get(pb2.charts("sleep"), "heart rate") == app.openring.core.ChartDevices.BOTH
+                && app.openring.core.ChartDevices.get(pb2.charts("sleep"), "sleep depth through the night") == app.openring.core.ChartDevices.WATCH, pb2.charts("sleep"));
+        p.setDemo(true);
+        check("#505 1b2 charts: demo mode does not see them", p.charts("sleep") == null, p.charts("sleep"));
+        p.setDemo(false);
+        p.resetTiles(null);
+        check("#505 1b2 charts: Reset layout puts the night chart back to Main device too", p.charts("sleep") == null, p.charts("sleep"));
     }
 }
