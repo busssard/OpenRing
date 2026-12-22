@@ -105,8 +105,6 @@ public final class BadgesActivity extends Activity {
                     l.device = dev.history;
                     l.history = BadgeDays.all(db, p.targetKcal(), p.screenExcluded(), l.today, System.currentTimeMillis() / 1000.0, dev);
                     l.seen = BadgeViews.seen(db);
-                    // opening the page marks every badge as seen; written here, before Today can load again
-                    BadgeViews.writeSeen(db, Badges.newest(l.history.badges));
                 } catch (Throwable e) {
                     l.failed = true;
                     try {
@@ -122,8 +120,30 @@ public final class BadgesActivity extends Activity {
             protected void onPostExecute(Loaded l) {
                 if (mine != loads || isFinishing() || isDestroyed()) return;
                 fill(l);
+                // opening the page marks every badge as seen, written once the page is shown (issue #554)
+                if (!l.failed && l.history != null) noteSeen(ctx, Badges.newest(l.history.badges));
             }
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
+    /**
+     * Notes {@code newest} as seen in its own background step (issue #554): never inside the read, so the page never waits
+     * for the write and a failed write never shows the page as failed. Skipped while an analysis runs (Re analyse all or
+     * Repair hold their write for minutes), as {@code DayData.allRead} does; then, as on a failed write, only the New marks
+     * stay until Badges is opened again (what {@link BadgeViews#markSeen} accepts too).
+     */
+    static void noteSeen(final android.content.Context ctx, final LocalDate newest) {
+        if (newest == null) return;
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!app.openring.data.Analyzer.running()) BadgeViews.writeSeen(Db.get(ctx), newest);
+                } catch (Throwable ignored) {
+                    // only the New marks stay a little longer
+                }
+            }
+        });
     }
 
     void fill(Loaded l) {

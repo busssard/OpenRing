@@ -246,35 +246,55 @@ final class ScreenPage {
         final Prefs p = Prefs.of(c);
         final java.util.Set<String> ex = p.screenExcluded();
         // the stored app times and the app names are read in the background, so the tap never holds the screen (issue #223)
-        new android.os.AsyncTask<Void, Void, List<List<String>>>() {
+        new android.os.AsyncTask<Void, Void, Object>() {
             @Override
-            protected List<List<String>> doInBackground(Void... v) {
-                List<String> pkgs = new ArrayList<String>(), labels = new ArrayList<String>();
-                app.openring.data.Db db = app.openring.data.Db.get(c);
-                // per day over the days app times are known (fewer than 10 right after installing 1.15)
-                double since = db.appsStart();
-                double days = since < 0 ? 10 : Math.max(1, Math.min(10, (System.currentTimeMillis() / 1000.0 - since) / 86400));
-                for (java.util.Map.Entry<String, Double> e : app.openring.data.ScreenDays.recentApps(db, 10)) {
-                    pkgs.add(e.getKey());
-                    labels.add(app.openring.data.ScreenUse.label(c, e.getKey()) + "  (" + span(e.getValue() / days) + " a day)");
+            protected Object doInBackground(Void... v) {
+                // a history that cannot be read (a damaged file is kept since issue #255) must not close the app or leave this
+                // button dead: the read returns its error, shown as the main screen's sentence (issue #555)
+                app.openring.data.SafeRead.Read<app.openring.data.SafeRead.RecentApps> read = app.openring.data.SafeRead.recentApps(c, 10);
+                RuntimeException error = read.error;
+                if (read.ok()) {
+                    try {
+                        List<String> pkgs = new ArrayList<String>(), labels = new ArrayList<String>();
+                        for (java.util.Map.Entry<String, Double> e : read.value.apps) {
+                            pkgs.add(e.getKey());
+                            labels.add(app.openring.data.ScreenUse.label(c, e.getKey()) + "  (" + span(e.getValue() / read.value.days) + " a day)");
+                        }
+                        for (String x : ex) {
+                            if (pkgs.contains(x)) continue;
+                            pkgs.add(x);
+                            labels.add(app.openring.data.ScreenUse.label(c, x) + "  (not used lately)");
+                        }
+                        List<List<String>> r = new ArrayList<List<String>>();
+                        r.add(pkgs);
+                        r.add(labels);
+                        return r;
+                    } catch (RuntimeException e) {
+                        error = e;
+                    }
                 }
-                for (String x : ex) {
-                    if (pkgs.contains(x)) continue;
-                    pkgs.add(x);
-                    labels.add(app.openring.data.ScreenUse.label(c, x) + "  (not used lately)");
+                try {
+                    // the full text goes to the Log tab, the toast shows the main screen's sentence
+                    app.openring.ble.RingManager.get(c).log("apps not to count: history could not be read: " + error);
+                } catch (RuntimeException ignored) {
+                    // the toast says so anyway
                 }
-                List<List<String>> r = new ArrayList<List<String>>();
-                r.add(pkgs);
-                r.add(labels);
-                return r;
+                return app.openring.core.Backups.unreadable(error.toString());
             }
 
             @Override
-            protected void onPostExecute(List<List<String>> r) {
+            @SuppressWarnings("unchecked")
+            protected void onPostExecute(Object r) {
+                // first, so the next tap tries again whatever came back (issue #555)
                 picking = false;
                 // the screen went away meanwhile (turned, closed): no dialog on a screen that is gone
                 if (c instanceof android.app.Activity && (((android.app.Activity) c).isFinishing() || ((android.app.Activity) c).isDestroyed())) return;
-                showExcluded(c, nav, p, ex, r.get(0), r.get(1));
+                if (r instanceof String) {
+                    android.widget.Toast.makeText(c, (String) r, android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                List<List<String>> lists = (List<List<String>>) r;
+                showExcluded(c, nav, p, ex, lists.get(0), lists.get(1));
             }
         }.executeOnExecutor(android.os.AsyncTask.THREAD_POOL_EXECUTOR);
     }
