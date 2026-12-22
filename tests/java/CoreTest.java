@@ -10854,7 +10854,7 @@ public class CoreTest {
             }
             // Sync with a watch asks for Bluetooth like the ring: blocked leads to the settings, the answer continues the Sync
             int sw = main.indexOf("void syncWatch(final boolean thenRing, final String note) {");
-            String watchPart = sw < 0 ? "" : main.substring(sw, main.indexOf("watchSyncing = true;", sw));
+            String watchPart = sw < 0 ? "" : main.substring(sw, main.indexOf("SyncService.startWatch(this, thenRing, note);", sw));
             check("#373 Sync with a watch keeps the Bluetooth bookkeeping", watchPart.contains("if (permissionBlocked) {") && watchPart.contains("askSettings();")
                     && watchPart.contains("syncAsked = true;"));
             check("#373 the answer continues the Sync, the screen asks a watch only person", main.contains("app.openring.core.SyncPlan.afterAnswer(fromSync, granted, a.blocked)")

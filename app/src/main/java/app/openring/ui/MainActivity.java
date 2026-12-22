@@ -38,6 +38,8 @@ public final class MainActivity extends Activity implements RingManager.Listener
     private LinearLayout statusStrip;
     private LinearLayout nav;
     private boolean wasBusy;
+    /** The watch syncs ended when this screen last loaded its day (issue #535). */
+    private int seenWatchDone = SyncService.RUNS.watchDone();
     private DayData data;
     private int loadToken;
     private boolean askedPermissions;
@@ -1228,8 +1230,11 @@ public final class MainActivity extends Activity implements RingManager.Listener
         } else {
             statusStrip.setVisibility(View.GONE);
         }
-        if (wasBusy && !busy) load();
+        // a watch sync of the sync service ended (issue #535): also on a screen rebuilt by a turn meanwhile
+        int watchDone = SyncService.RUNS.watchDone();
+        if ((wasBusy && !busy) || watchDone != seenWatchDone) load();
         wasBusy = busy;
+        seenWatchDone = watchDone;
     }
 
     @Override
@@ -1375,9 +1380,6 @@ public final class MainActivity extends Activity implements RingManager.Listener
         if (!RingManager.get(this).busy()) SyncService.start(this);
     }
 
-    /** True while the top bar's Sync runs a watch sync (issue #373). */
-    private static volatile boolean watchSyncing;
-
     /** Sync with only a watch (issue #373): the same as Settings, Watch, Sync the watch now; the day loads again after it. */
     void syncWatch() {
         syncWatch(false, null);
@@ -1399,30 +1401,13 @@ public final class MainActivity extends Activity implements RingManager.Listener
             Permissions.request(this);
             return;
         }
-        if (watchSyncing || app.openring.ble.WatchSync.running()) {
+        if (SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running()) {
             android.widget.Toast.makeText(this, app.openring.ble.WatchSync.ALREADY, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        watchSyncing = true;
         android.widget.Toast.makeText(this, "Syncing the watch, this takes up to two minutes.", android.widget.Toast.LENGTH_LONG).show();
-        final android.content.Context appCtx = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                final String r = app.openring.ble.WatchSync.run(appCtx);
-                watchSyncing = false;
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        android.widget.Toast.makeText(appCtx, r == null ? (note != null ? note : "Watch synced") : r, android.widget.Toast.LENGTH_LONG).show();
-                        if (!isFinishing() && !isDestroyed()) {
-                            updateStatus();
-                            load();
-                            if (thenRing) syncRing();
-                        }
-                    }
-                });
-            }
-        }, "watch sync").start();
+        // in the sync service, as the ring's sync (issue #609): it goes on when the app is left, its toast comes from the
+        // service, the ring syncs after it there, and the screen in front loads the new data (updateStatus, issue #535)
+        SyncService.startWatch(this, thenRing, note);
     }
 }
