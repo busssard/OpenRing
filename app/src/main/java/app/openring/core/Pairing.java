@@ -120,6 +120,14 @@ public final class Pairing {
         return String.format(Locale.US, "The ring refused the key (status 0x%02x)", status);
     }
 
+    /**
+     * Whether a factory reset may put the erased ring's key in place of the kept key (issue #574): only when no key is
+     * kept or the kept one was meant for this same ring (which just accepted the saved key, so the kept one is not its).
+     */
+    public static boolean keepOnReset(String keptSerial, String serial) {
+        return keptSerial == null || keptSerial.equalsIgnoreCase(serial);
+    }
+
     /** The key to use: the typed one; for a new key the kept one from an interrupted try, else {@code fresh}. */
     public static byte[] keyFor(byte[] typed, byte[] kept, byte[] fresh) {
         if (typed != null) return typed;

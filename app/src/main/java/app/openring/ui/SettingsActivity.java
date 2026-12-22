@@ -433,7 +433,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
             LinearLayout ringDanger = Ui.vbox(this);
             ringDanger.addView(Ui.caption(this, "Careful"));
             ringDanger.addView(Ui.text(this, "Each of these asks before it does anything.", 12, Ui.TEXT_3, Ui.REGULAR));
-            small(ringDanger, "Use a different key or ring", Ui.WARN, new Runnable() {
+            small(ringDanger, app.openring.core.SettingsBlocks.USE_OTHER_RING, Ui.WARN, new Runnable() {
                 @Override
                 public void run() {
                     confirm("Forget this ring?", "The saved key is removed from this phone. Your synced history stays. If you restore a full backup later, the app asks before it replaces this history.", new Runnable() {

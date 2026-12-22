@@ -1269,8 +1269,12 @@ public final class RingManager {
                     }
                     s.client.authenticate(ringKey);
                     setStatus("Erasing the ring");
+                    // a request that never left the phone throws here: the key, the epoch and set up stay (issue #574)
                     s.client.factoryReset();
                     ModeRestore.forget(modeStore()); // the erased ring has no modes of the person's left (issue #221)
+                    // the old key goes to the kept key, not away: if the ring did not reset after all, it still holds that
+                    // key, and Pair (create a new key) uses the kept key first (issue #218), so the ring is never locked out
+                    if (keepAfterReset(prefs, ringKey, serial)) log("the old key is kept until the ring is paired again");
                     prefs.clearKey();
                     prefs.setSetupDone(false);
                     // the erased ring starts its counter again: a new epoch and cursor 0 in one write, epoch first (issue #448)
@@ -1283,6 +1287,15 @@ public final class RingManager {
                 }
             }
         });
+    }
+
+    /**
+     * Keeps the key of the ring about to be erased as the kept key (issue #574). A kept key for another ring stays as it is
+     * (it may be the only copy of that ring's key); a kept key for this ring is replaced, the ring just took the saved key.
+     */
+    static boolean keepAfterReset(Prefs prefs, byte[] key, String serial) {
+        if (prefs.pendingKey() != null && !app.openring.core.Pairing.keepOnReset(prefs.pendingKeySerial(), serial)) return false;
+        return prefs.keepPendingKey(key, serial);
     }
 
     // ---------------------------------------------------------------------- live HR

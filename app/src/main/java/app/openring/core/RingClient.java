@@ -468,11 +468,29 @@ public final class RingClient {
         }
     }
 
-    /** Factory reset. The ring drops the link without answering; that is the expected outcome. */
-    public void factoryReset() throws InterruptedException {
+    /** The start of the raw text when the reset request never reached the ring (issue #574): nothing on the phone changes. */
+    public static final String RESET_NOT_SENT = "factory reset not sent";
+
+    /**
+     * Factory reset. The ring drops the link without answering; once the request was written, a drop or silence is the
+     * expected outcome. A request that was never written (stopped before, link gone, the Bluetooth stack refused the
+     * write) throws {@link #RESET_NOT_SENT}, so the caller keeps the key: the ring still holds it (issue #574).
+     */
+    public void factoryReset() throws IOException, InterruptedException {
+        if (cancelled) throw new RingException(RESET_NOT_SENT + ": cancelled");
+        link.clearInbox();
         try {
-            request(Protocol.factoryReset(), null, 3000);
-        } catch (IOException ignored) {
+            link.write(Protocol.factoryReset());
+        } catch (IOException e) {
+            throw new RingException(RESET_NOT_SENT + ": " + e.getMessage());
+        }
+        try {
+            // the request is out: wait for the ring to drop the link or go quiet, whatever it answers
+            long end = System.currentTimeMillis() + 3000;
+            while (System.currentTimeMillis() < end && link.poll(3000) != null) {
+                // frames from before the reset took effect, nothing to read in them
+            }
+        } catch (IOException expected) {
             // expected: the link drops
         }
     }
