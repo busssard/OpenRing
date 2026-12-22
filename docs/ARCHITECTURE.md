@@ -231,7 +231,7 @@ log as the error's kind only, never with a date or an amount, and never to the D
 
 **Phase 1b: import from drip.** No schema change: the tables of version 8 were made for it. Settings, card Period tracker,
 "Import from drip" opens `ui/DripImportActivity`: Android's file picker (`ACTION_OPEN_DOCUMENT`, `text/csv` and `text/*`, no
-permission, no network), the file read in the background (at most 32 MB, UTF-8) and parsed by `core/DripCsv` by column name:
+permission, no network), the file read in the background (at most 8 MB, UTF-8, by `DripCsv.read`) and parsed by `core/DripCsv` by column name:
 `date` and `bleeding.value` must be there (else a plain sentence refuses the file), `bleeding.exclude` true is kept as
 spotting, `temperature.value` (above 45 is °F, converted; outside 34 to 43 °C left out), `temperature.time` (HH:MM) and
 `temperature.exclude`; every other column is counted per kind for the summary and not stored (drip notes are counted, not
@@ -389,7 +389,12 @@ and `AutoBackup.RUN` (so one file at a time, also with the automatic backup; the
 saved, a tap says why nothing starts). The checked copy of the history is made before the picked file is opened, so a copy
 that fails its check leaves a file picked to be replaced as it was; a file that comes back while the automatic backup runs
 is removed only when it is empty. `core/FileSave` writes the picked file and, after any failure (also past the first
-byte, also an Error), removes it; when it cannot be removed and holds something, the sentence calls it incomplete. A file the app does not
+byte, also an Error, which then fails the save instead of closing the app), removes it; when it cannot be removed and holds
+something, the sentence calls it incomplete. A file that could not be opened is not removed (only the picker's empty new file
+goes), so a file picked to be replaced stays. `FileSave.Picked` opens it with "rwt", then "wt", then the plain "w" only when
+the file's app refuses both (issue #360): Android's "w" may or may not cut a file that holds something, and a zip whose old
+end stayed reads its old table of contents. After a "w" save the file's size is asked, and a file longer than what was
+written fails and is removed like any failed save. A file the app does not
 live to finish (Android ended it) stays cut off; restoring it says it is damaged and changes nothing. The zip is written at
 `Deflater.BEST_SPEED`: packing is about three times faster than at the default level (the whole backup about twice), the file about a tenth larger, read the same by every version.
 
@@ -1145,8 +1150,8 @@ can run meanwhile; only the "on a finger now" check and Make it blink connect, f
   heights are estimates; when even the compact plan does not fit (a very large font) or the details are open, the
   page scrolls instead of cutting anything.
 * On a finger now (issue #192, `core/FingerCheck`): once per visit, as soon as the ring is heard, Bluetooth is on, no walk
-  is recorded and no other task holds the ring (`RingManager.ringHeld`, `Db.longRun`; both make it wait and ask by itself
-  afterwards), `RingManager.askFinger` takes the ring like Live (the `op` lock for up to 10 s, `Db.holdForRing`, refused in
+  is recorded and no other task holds the ring (`RingManager.ringHeld`, `Db.anyLongRun`, read without `Db`'s class lock
+  that a restore holds for its whole swap, issue #563; both make it wait and ask by itself afterwards), `RingManager.askFinger` takes the ring like Live (the `op` lock for up to 10 s, `Db.holdForRing`, refused in
   demo mode by `open`), reads the battery, downloads what is new with `drainNew` (stored like Live and a sync) and lets go.
   It does not run `rebuildTime` (issue #121): `core/analysis/FingerNow.Reader` reads the newest skin temperature and heart
   rate from the downloaded events, the newest event being "now" (the phone anchor's rule), a jump back of the counter by

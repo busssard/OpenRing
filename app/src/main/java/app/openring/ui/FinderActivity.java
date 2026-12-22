@@ -692,7 +692,8 @@ public final class FinderActivity extends Activity implements SensorEventListene
             n.heard = prox.band() != Proximity.NOT_HEARD;
             n.recording = recording;
             n.ringHeld = RingManager.get(this).ringHeld();
-            n.longRun = Db.get(getApplicationContext()).longRun();
+            // without the database's class lock, which a restore holds for its whole swap (issue #563)
+            n.longRun = Db.anyLongRun();
             if (Permissions.granted(this) && finger.autoAsk(n)) fingerStart(false);
         }
         showFinger();

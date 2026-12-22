@@ -2274,6 +2274,17 @@ public final class Db extends SQLiteOpenHelper {
         }
     }
 
+    /** Long analyses running now, on any helper; read without a lock (issue #563). */
+    private static final java.util.concurrent.atomic.AtomicInteger LONG_RUNS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * True while a long analysis replaces the results, read without {@link Db}'s class lock (issue #563): the main thread
+     * may ask it often (Find my ring every 250 ms) and must not wait for a restore that holds that lock for its whole swap.
+     */
+    public static boolean anyLongRun() {
+        return LONG_RUNS.get() > 0;
+    }
+
     /** A long analysis replaces the results now (a sync waits for it, Live does not start). */
     public boolean longRun() {
         synchronized (ringGate) {
@@ -2302,6 +2313,8 @@ public final class Db extends SQLiteOpenHelper {
      */
     int beginLongRun() {
         synchronized (ringGate) {
+            // the count follows this helper's flag exactly, so it can never stay up (issue #563)
+            if (!longRun) LONG_RUNS.incrementAndGet();
             longRun = true;
             int waited = ringWriters;
             boolean interrupted = false;
@@ -2322,6 +2335,7 @@ public final class Db extends SQLiteOpenHelper {
     /** The long analysis has ended (stored or rolled back): ring tasks may store again. */
     void endLongRun() {
         synchronized (ringGate) {
+            if (longRun) LONG_RUNS.decrementAndGet();
             longRun = false;
             ringGate.notifyAll();
         }

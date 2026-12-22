@@ -54,6 +54,9 @@ javac -nowarn -source 8 -target 8 -Xlint:-options -d "$OUT" \
   app/src/main/java/app/openring/data/Exporter.java app/src/main/java/app/openring/data/TempCopies.java app/src/main/java/app/openring/data/FileCopy.java app/src/main/java/app/openring/data/TableRows.java app/src/main/java/app/openring/data/BeforeUpdate.java app/src/main/java/app/openring/data/AutoBackup.java tests/pipeline/PipelineTest.java tests/pipeline/TrendsPipelineTest.java tests/pipeline/ExportPipelineTest.java tests/pipeline/EffectPipelineTest.java tests/pipeline/TempPipelineTest.java tests/pipeline/RestorePipelineTest.java tests/pipeline/UnreadablePipelineTest.java
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" PipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TrendsPipelineTest
+# a long analysis seen without the database's class lock (issue #563), compiled on its own line so other new suites never touch the same line
+javac -nowarn -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/pipeline/LongRunPipelineTest.java
+TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" LongRunPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" ExportPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" EffectPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TempPipelineTest

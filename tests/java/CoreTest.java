@@ -4441,11 +4441,13 @@ public class CoreTest {
             }
         }, body);
         check("#222 no file from Android: failed, nothing to remove", !noFile.ok() && !noFile.removed && !noFile.leftOver && noFile.bytes == 0);
-        // an Error (out of memory) on the way: the started file is removed first, then the Error goes on (review of #340)
+        // an Error (out of memory) on the way: the started file is removed, and the save fails instead of closing the app
+        // (review of #340, issue #360; more in FileSaveTest)
         deleted[0] = false;
         Error thrown = null;
+        FileSave.Outcome oom = null;
         try {
-            FileSave.save(target, new FileSave.Body() {
+            oom = FileSave.save(target, new FileSave.Body() {
                 @Override
                 public void write(java.io.OutputStream os) throws IOException {
                     os.write(content, 0, 1000);
@@ -4455,7 +4457,7 @@ public class CoreTest {
         } catch (OutOfMemoryError e) {
             thrown = e;
         }
-        check("#222 an Error removes the started file and is thrown on", thrown != null && deleted[0]);
+        check("#222 an Error removes the started file and fails the save (#360)", thrown == null && deleted[0] && oom != null && !oom.ok() && oom.fatal && oom.removed);
     }
 
     static void oneRun() {

@@ -14,7 +14,6 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -46,8 +45,6 @@ import app.openring.data.Prefs;
  */
 public final class DripImportActivity extends Activity {
     static final int PICK = 31;
-    /** Larger than any drip export (ten years are under 2 MB); a bigger pick is another kind of file. */
-    static final int MAX_BYTES = 32 * 1024 * 1024;
     /** Set after an import, so Settings shows its Undo line when it comes back. */
     static volatile boolean changed;
 
@@ -163,7 +160,7 @@ public final class DripImportActivity extends Activity {
             protected String doInBackground(Void... v) {
                 try {
                     String s = text != null ? text : readText(ctx, uri);
-                    if (s == null) return "This file is too large for a drip export.";
+                    if (s == null) return DripCsv.TOO_LARGE;
                     f = DripCsv.parse(s, today);
                     // the database each time, never kept (Periods javadoc); in demo mode the demo's log
                     Db db = Db.get(ctx);
@@ -176,6 +173,10 @@ public final class DripImportActivity extends Activity {
                     // the error's kind only, never a date or a value (the log can be shared)
                     RingManager.get(ctx).log("drip import: the file could not be read: " + e.getClass().getSimpleName());
                     return "The file could not be read. Please try again.";
+                } catch (OutOfMemoryError e) {
+                    // a file under the limit that still did not fit (issue #433): a sentence instead of closing the app
+                    RingManager.get(ctx).log("drip import: the file did not fit into the memory");
+                    return DripCsv.TOO_LARGE;
                 }
             }
 
@@ -214,19 +215,12 @@ public final class DripImportActivity extends Activity {
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
-    /** The file's text (UTF-8), or null when it is larger than {@link #MAX_BYTES}. */
+    /** The file's text (UTF-8), or null when it is larger than {@link DripCsv#MAX_BYTES} (issue #433). */
     static String readText(Context c, Uri uri) throws java.io.IOException {
         InputStream in = c.getContentResolver().openInputStream(uri);
         if (in == null) throw new java.io.IOException("no stream");
         try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-                if (out.size() > MAX_BYTES) return null;
-            }
-            return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            return DripCsv.read(in);
         } finally {
             in.close();
         }

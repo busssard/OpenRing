@@ -63,6 +63,9 @@ java $JAVA_OPTS -cp "$OUT" SyncProgressTest
 # the short tour (issue #453), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TourTest.java
 java $JAVA_OPTS -cp "$OUT" TourTest
+# saving a picked file cut first, no old bytes at its end (issue #360), and reading a drip file at most 8 MB (issue #433), on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/FileSaveTest.java
+java $JAVA_OPTS -cp "$OUT" FileSaveTest
 # the Bluetooth answer wait that ends when the link drops (issue #231), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LinkWaitTest.java
 java $JAVA_OPTS -cp "$OUT" LinkWaitTest
