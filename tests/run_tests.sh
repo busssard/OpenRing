@@ -57,6 +57,9 @@ java $JAVA_OPTS -cp "$OUT" HandTest
 # look first at the ring's counter (issues #66, #106, #134): core/CounterCheck, the #106 sentence and the same drain as before, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/CounterCheckTest.java
 java $JAVA_OPTS -cp "$OUT" CounterCheckTest
+# a full history batch that ends inside a group of events with one ring time (issue #577), on lines of its own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/FullBatchTest.java
+java $JAVA_OPTS -cp "$OUT" FullBatchTest
 # what the screens show of a running sync, and that the protocol path stays the same (issue #478), on lines of its own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/SyncProgressTest.java
 java $JAVA_OPTS -cp "$OUT" SyncProgressTest

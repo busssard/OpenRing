@@ -42,6 +42,8 @@ public final class RingClient {
     static final int EXT_BATCH_MAX_EVENTS = 4096;
     static final int MAX_TAIL_PASSES = 3;
     static final int TAIL_BATCH_EVENTS = 32;
+    /** Events asked for per legacy GetEvent request (Ring 4 fw 2.6.7). */
+    static final int LEGACY_BATCH_EVENTS = 255;
 
     private final Link link;
     private long quietMs = DEFAULT_QUIET_MS;
@@ -387,6 +389,8 @@ public final class RingClient {
         int tailPasses = 0;
         boolean useExtended = true;
         long batchQuiet = Math.max(quietMs, Math.min(quietMs * 4, DRAIN_QUIET_MS));
+        // a full batch keeps the cursor at its newest time (issue #577): the events of that time it already gave
+        java.util.Set<String> sameTime = null;
         for (int guard = 0; guard < 100000; guard++) {
             if (cancelled) throw new RingException("cancelled");
             List<Packet> packets = new ArrayList<Packet>(requestTag(Protocol.dataFlush(), 0x29));
@@ -397,14 +401,19 @@ public final class RingClient {
                 if (unsupported) {
                     log.log("extended event sync unsupported, using legacy GetEvent");
                     useExtended = false;
-                    packets.addAll(request(Protocol.getEvent(start, 255, -1), batchTerminal, batchQuiet));
+                    packets.addAll(request(Protocol.getEvent(start, LEGACY_BATCH_EVENTS, -1), batchTerminal, batchQuiet));
                 } else {
                     packets.addAll(ext);
                 }
             } else {
-                packets.addAll(request(Protocol.getEvent(start, 255, -1), batchTerminal, batchQuiet));
+                packets.addAll(request(Protocol.getEvent(start, LEGACY_BATCH_EVENTS, -1), batchTerminal, batchQuiet));
             }
-            HistoryBatch batch = HistoryBatch.validate(HistoryBatch.decode(packets), start);
+            HistoryBatch decoded = HistoryBatch.decode(packets);
+            // as many events as asked for: the ring may have cut a group of events with one time (issue #577)
+            boolean full = decoded.events.size() >= (useExtended ? EXT_BATCH_MAX_EVENTS : LEGACY_BATCH_EVENTS);
+            HistoryBatch batch = HistoryBatch.validate(decoded, start, full, sameTime);
+            boolean afterHold = sameTime != null;
+            sameTime = batch.held ? batch.atNewest : null;
             total += batch.events.size();
             if (batch.rejected > 0) log.log("discarded " + batch.rejected + " events with impossible timestamps");
             if (!probing) {
@@ -417,9 +426,16 @@ public final class RingClient {
             long bytesLeft = batch.bytesLeft;
             boolean progressed = batch.progressed(start);
             boolean tail = progressed && bytesLeft == 0 && batch.events.size() < TAIL_BATCH_EVENTS;
+            // after a held cursor only the same events came again: that time is complete, one further (issue #577)
+            boolean resolved = !progressed && afterHold && batch.rejected == 0;
+            if (resolved) start++;
             if (progressed) start = batch.nextCursor;
             if (!sink.onBatch(batch.events, start, bytesLeft, total)) {
                 throw new RingException("storage failed; batch not acknowledged");
+            }
+            if (resolved) {
+                if (bytesLeft == 0) break;
+                continue;
             }
             if (!progressed) {
                 if (bytesLeft == 0) break;
