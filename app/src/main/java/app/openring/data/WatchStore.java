@@ -393,6 +393,11 @@ public final class WatchStore {
      * none: each session's answer counts only when it reached its end part. Reads session by session, so memory stays flat.
      */
     static long fromRaw(SQLiteDatabase d, String device, int type) {
+        return fromRaw(d, device, type, Long.MAX_VALUE);
+    }
+
+    /** {@link #fromRaw(SQLiteDatabase, String, int)} counting only records at or before {@code limit} (issue #607). */
+    static long fromRaw(SQLiteDatabase d, String device, int type, long limit) {
         long newest = 0, last = Long.MIN_VALUE;
         while (true) {
             Cursor c = d.rawQuery("SELECT DISTINCT session FROM watch_raw WHERE device = ? AND type = ? AND session > ? ORDER BY session LIMIT 500",
@@ -413,7 +418,7 @@ public final class WatchStore {
                 } finally {
                     m.close();
                 }
-                newest = Math.max(newest, Records.newestComplete(answer));
+                newest = Math.max(newest, Records.newestComplete(answer, limit));
                 last = s;
             }
         }
@@ -448,6 +453,13 @@ public final class WatchStore {
 
     /** {@link #since(Db, String, int)}, or {@code now} minus a month when that request never had a whole answer. */
     public static long since(Db db, String device, int type, long now) {
+        long n = newest(db, device, type);
+        if (app.openring.core.ClockAhead.beyond(n, now)) {
+            // a record from a clock that was ahead: go on from the newest one up to now, worked out from the raw messages
+            // each time (not noted), so the request does not ask for the future until that date comes (issue #607)
+            n = fromRaw(db.getWritableDatabase(), device, type, (long) app.openring.core.ClockAhead.limit(now));
+            return n > 0 ? Math.max(0, n - OVERLAP_S) : Math.max(0, now - app.openring.core.withings.WatchSetup.FIRST_SINCE_S);
+        }
         long s = since(db, device, type);
         return s > 0 ? s : Math.max(0, now - app.openring.core.withings.WatchSetup.FIRST_SINCE_S);
     }

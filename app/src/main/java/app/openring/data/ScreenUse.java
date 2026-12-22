@@ -83,6 +83,8 @@ public final class ScreenUse {
             db.put("apps_read", 0);
         }
         double last = db.screenStart(false);
+        // a session from a clock that was ahead: go on from the newest one up to now (issue #607), it stays stored
+        if (app.openring.core.ClockAhead.beyond(last, now / 1000.0)) last = db.screenStartUpTo(app.openring.core.ClockAhead.limit(now / 1000.0));
         long screenFrom = last > 0 ? (long) Math.floor(last * 1000) : back;
         // the run that changes the rules starts right where the kept (older) sessions end, so the
         // newest kept one is not read again under the new rule and stored a second time

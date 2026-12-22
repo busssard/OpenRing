@@ -934,6 +934,7 @@ public class PipelineTest {
         dataCheck469();
         fixes332();
         cursor251();
+        clockAhead607();
         pendingDecode251();
         lostPiece251();
         decoder3For251();
@@ -13823,6 +13824,47 @@ public class PipelineTest {
             out = new ArrayList<byte[]>(out.subList(0, out.size() - 1));
         }
         return out;
+    }
+
+    /**
+     * Issue #607: one sync while the phone's clock was 30 days ahead dates the watch's records and a screen session in the
+     * future. The next reads must go on from the newest record up to now, not from the future one; the records stay stored.
+     */
+    static void clockAhead607() throws Exception {
+        Context c = phone254("openring607-clock");
+        Db db = Db.get(c);
+        int ACT = app.openring.core.withings.Proto.ACTIVITY, HR = app.openring.core.withings.Proto.HEART_RATE;
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L;
+        session251(db, 1000, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long newestAct = T251 + 40 * 900;
+        check("#607 a normal sync: the activity request starts 2 hours before its newest record", app.openring.data.WatchStore.since(db, DEV251, ACT, now) == newestAct - 7200, null);
+        // a sync with the clock 30 days ahead: the watch's answer holds records dated then
+        session251(db, 2000, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        check("#607 the future record is noted as the newest", app.openring.data.WatchStore.newest(db, DEV251, ACT) == ahead + 3 * 900, null);
+        check("#607 the next request starts at the newest record up to now, not in the future",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == newestAct - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400));
+        check("#607 and still once a day has passed", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 3 * 86400) == newestAct - 7200, null);
+        check("#607 a request with only future records asks a month back", app.openring.data.WatchStore.since(db, "none607", HR, now) == now - 30 * 86400L, null);
+        session251(db, 3000, answer251(HR, ahead, 3, 600, true, true), ahead);
+        check("#607 a heart rate request whose only whole answer lies ahead asks a month back",
+                app.openring.data.WatchStore.since(db, DEV251, HR, now) == now - 30 * 86400L, app.openring.data.WatchStore.since(db, DEV251, HR, now));
+        check("#607 the future rows stay stored", db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + ahead) > 0
+                || db.count("SELECT COUNT(*) FROM watch_hr WHERE t >= " + ahead) > 0, null);
+        check("#607 once the date has come, the future record counts as usual",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, ahead + 86400) == ahead + 3 * 900 - 7200, null);
+        // screen time: a session in the future, then the real ones
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        sc.add(new double[] {now - 7200, now - 7000});
+        sc.add(new double[] {now - 3600, now - 3500});
+        sc.add(new double[] {ahead, ahead + 60});
+        db.putScreen(sc);
+        check("#607 the newest screen session is the future one", db.screenStart(false) == ahead, null);
+        check("#607 the screen read goes on from the newest session up to now", db.screenStartUpTo(app.openring.core.ClockAhead.limit(now)) == now - 3600, null);
+        check("#607 with only future sessions there is none to go on from", db.screenStartUpTo(now - 86400) == -1, null);
+        String su = new String(java.nio.file.Files.readAllBytes(new java.io.File("app/src/main/java/app/openring/data/ScreenUse.java").toPath()), "UTF-8");
+        check("#607 ScreenUse uses it when the newest session is ahead", su.contains("ClockAhead.beyond(last, now / 1000.0)) last = db.screenStartUpTo("), null);
+        check("#607 the guard's edges", !app.openring.core.ClockAhead.beyond(now + 3600, now) && app.openring.core.ClockAhead.beyond(now + 3601, now)
+                && !app.openring.core.ClockAhead.beyond(-1, now), null);
     }
 
     /**

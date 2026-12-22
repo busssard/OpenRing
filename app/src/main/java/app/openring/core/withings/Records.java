@@ -46,6 +46,14 @@ public final class Records {
      * answer count as cut off even when its end part came: records in them were never decoded (review of dadbb71).
      */
     public static long newestComplete(List<byte[]> answer) {
+        return newestComplete(answer, Long.MAX_VALUE);
+    }
+
+    /**
+     * {@link #newestComplete(List)} counting only records at or before {@code limit} (unix seconds): a record dated in the
+     * future (the phone's clock was ahead when it was synced) must not move where the next request starts (issue #607).
+     */
+    public static long newestComplete(List<byte[]> answer, long limit) {
         boolean end = false;
         long newest = 0;
         for (byte[] m : answer) {
@@ -53,7 +61,10 @@ public final class Records {
             if (Frame.fromWatch(m)) continue;
             for (Frame.Part p : Frame.parts(m)) {
                 if (p.type == Proto.END) end = true;
-                else if (p.type == Proto.REC_TIME && p.value.length >= 4) newest = Math.max(newest, Frame.u32(p.value, 0));
+                else if (p.type == Proto.REC_TIME && p.value.length >= 4) {
+                    long t = Frame.u32(p.value, 0);
+                    if (t <= limit) newest = Math.max(newest, t);
+                }
             }
         }
         return end ? newest : -1;

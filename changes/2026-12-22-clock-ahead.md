@@ -1,0 +1,1 @@
+* If the phone's clock was ahead for a while (set by hand, or a wrong date after starting), the watch's steps, heart rate and sleep and the screen time now keep arriving once the clock is right again. Before, they stopped without an error until that wrong date came. The records from that time stay stored.

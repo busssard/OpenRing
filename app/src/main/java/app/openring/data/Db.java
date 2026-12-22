@@ -1454,6 +1454,19 @@ public final class Db extends SQLiteOpenHelper {
         return out;
     }
 
+    /**
+     * Start of the newest stored screen session at or before {@code limit} (unix seconds), or -1: a session dated in the
+     * future by a clock that was ahead must not stop the next reads (issue #607).
+     */
+    public double screenStartUpTo(double limit) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT MAX(start) FROM screen WHERE start <= ?", new String[] {String.valueOf(limit)});
+        try {
+            return c.moveToFirst() && !c.isNull(0) ? c.getDouble(0) : -1;
+        } finally {
+            c.close();
+        }
+    }
+
     /** Start of the newest (first = false) or oldest (first = true) stored screen session, or -1. */
     public double screenStart(boolean first) {
         Cursor c = getReadableDatabase().rawQuery("SELECT " + (first ? "MIN" : "MAX") + "(start) FROM screen", null);
