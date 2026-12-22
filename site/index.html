@@ -3,436 +3,749 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open Ring: your health data, on your phone only</title>
+<title>Open Ring: your nights, drawn on your phone and kept there</title>
 <meta name="description" content="A free, open source Android app that reads your smart ring and watch over Bluetooth and keeps every number on your phone. No account, no subscription, no internet.">
 <meta name="theme-color" content="#07090F">
 <meta property="og:title" content="Open Ring">
-<meta property="og:description" content="Your ring, your watch, your phone. Your data. A free Android app with no internet access.">
+<meta property="og:description" content="Your nights, drawn on your phone and kept there. A free Android app with no internet access.">
 <meta property="og:image" content="https://busssard.github.io/OpenRing/shots/today.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <!-- Open Ring website (issue #419). One file, no build step, nothing loaded from other servers.
-     .github/workflows/pages.yml adds icon.svg and every shots/*.png this page names (demo mode only). -->
+     .github/workflows/pages.yml adds icon.svg and every shots/*.png this page names (demo mode only).
+     Every chart on this page draws made up demo data from fixed seeds, the same on every visit. -->
 <style>
   :root {
     color-scheme: dark;
-    --bg: #07090F; --bg-2: #0B0F19; --card: #111725; --card-2: #161E2F; --line: rgba(255,255,255,.08);
+    --bg: #07090F; --bg2: #0B0F19; --card: #111725; --card2: #161E2F; --line: rgba(255,255,255,.08);
     --text: #EEF1F6; --muted: #9BA5B8; --faint: #6B7489;
     --sleep: #8E9BFF; --ready: #6BD3B4; --active: #FFB46B; --heart: #FF6F86; --temp: #FFD27A; --oxy: #7CC8FF; --life: #D3A6FF;
-    --radius: 22px; --max: 1160px;
+    --aw: #E9ECF2; --rem: #9CC6FF; --light: #5D79F2; --deep: #2E3B9E;
+    --gut: clamp(18px, 5vw, 56px); --max: 1200px;
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 76px; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden;
-    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  img { max-width: 100%; display: block; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden;
+    font: 17px/1.55 -apple-system, "SF Pro Text", "Segoe UI Variable Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  img, canvas, svg { display: block; max-width: 100%; }
   a { color: inherit; }
-  .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 20px; }
-  @media (min-width: 760px) { .wrap { padding: 0 32px; } }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
+  .num { font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", system-ui, Roboto, sans-serif; text-wrap: balance; }
+  h1 { font-size: clamp(42px, 7.2vw, 92px); line-height: .95; letter-spacing: -.045em; font-weight: 800; margin: 0 0 22px; }
+  h2 { font-size: clamp(32px, 5.2vw, 64px); line-height: 1; letter-spacing: -.04em; font-weight: 800; margin: 0 0 18px; }
+  h3 { font-size: 21px; letter-spacing: -.02em; margin: 0 0 6px; }
+  .grad { background: linear-gradient(90deg, var(--sleep), var(--oxy) 55%, var(--ready)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--c, var(--sleep)); margin: 0 0 14px; }
+  .lead { color: rgba(238,241,246,.72); font-size: clamp(17px, 1.9vw, 20px); max-width: 560px; margin: 0; }
+  .demo-note { font-size: 13px; color: var(--faint); }
+  section { position: relative; padding: clamp(88px, 13vh, 160px) 0; overflow-x: clip; }
 
-  /* Navigation */
-  .nav { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
-         background: rgba(7,9,15,.72); border-bottom: 1px solid var(--line); }
-  .nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; text-decoration: none; letter-spacing: -.2px; }
-  .logo img { width: 32px; height: 32px; border-radius: 9px; }
-  .nav-links { display: none; gap: 26px; margin-left: 12px; }
-  .nav-links a { color: var(--muted); text-decoration: none; font-size: 15px; transition: color .15s; }
-  .nav-links a:hover { color: var(--text); }
-  .nav-end { margin-left: auto; display: flex; gap: 10px; align-items: center; }
-  .nav-gh { display: none; }
-  @media (min-width: 900px) { .nav-links, .nav-gh { display: flex; } }
-
-  /* Buttons */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 48px; padding: 0 22px; border-radius: 14px;
-         font-weight: 600; font-size: 15.5px; text-decoration: none; white-space: nowrap; transition: transform .15s, background .15s, border-color .15s; }
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 22px; border-radius: 15px;
+    font-weight: 650; font-size: 15.5px; text-decoration: none; white-space: nowrap; border: 0; cursor: pointer; transition: transform .15s, background .15s; }
   .btn:hover { transform: translateY(-1px); }
-  .btn svg { width: 19px; height: 19px; flex: none; }
-  .btn-primary { background: linear-gradient(180deg, #A3AEFF, #7E8CFF); color: #0A0E1F; box-shadow: 0 8px 30px -8px rgba(142,155,255,.6), inset 0 1px 0 rgba(255,255,255,.35); }
-  .btn-ghost { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); color: var(--text); }
-  .btn-ghost:hover { border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.07); }
-  .btn-sm { height: 38px; padding: 0 15px; border-radius: 11px; font-size: 14px; }
+  .btn svg { width: 19px; height: 19px; }
+  .btn-primary { background: linear-gradient(180deg, #A9B3FF, #7E8CFF); color: #0A0E1F; box-shadow: 0 10px 34px -10px rgba(142,155,255,.75), inset 0 1px 0 rgba(255,255,255,.4); }
+  .btn-ghost { background: rgba(255,255,255,.05); color: var(--text); box-shadow: inset 0 0 0 1px rgba(255,255,255,.13); }
+  .btn-sm { height: 38px; padding: 0 14px; border-radius: 11px; font-size: 14px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 
-  /* Hero */
-  .hero { position: relative; padding: 56px 0 40px; overflow: hidden; }
-  .hero::before { content: ""; position: absolute; inset: -20% -10% auto -10%; height: 900px; pointer-events: none;
-    background: radial-gradient(600px 400px at 75% 35%, rgba(142,155,255,.22), transparent 70%),
-                radial-gradient(500px 360px at 20% 10%, rgba(107,211,180,.12), transparent 70%); }
-  .hero .wrap { position: relative; display: grid; gap: 48px; align-items: center; }
-  @media (min-width: 960px) { .hero { padding: 88px 0 72px; } .hero .wrap { grid-template-columns: 1.05fr .95fr; gap: 40px; } }
-  .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 999px; font-size: 13.5px; color: var(--muted);
-             background: rgba(255,255,255,.04); border: 1px solid var(--line); margin-bottom: 22px; }
-  .eyebrow b { color: #0A0E1F; background: var(--ready); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
-  h1 { font-size: clamp(40px, 7.4vw, 72px); line-height: 1.02; letter-spacing: -2px; margin: 0 0 22px; font-weight: 800; }
-  h1 .grad { background: linear-gradient(90deg, var(--sleep), var(--oxy) 50%, var(--ready)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: clamp(17px, 2.1vw, 20px); color: var(--muted); max-width: 560px; margin: 0 0 30px; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
-  @media (max-width: 480px) { .cta .btn { flex: 1 1 100%; } }
-  .facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 26px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
-  .facts li { display: flex; align-items: center; gap: 7px; }
-  .facts svg { width: 16px; height: 16px; color: var(--ready); }
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto; z-index: 20; transition: background .3s, box-shadow .3s; }
+  .nav.solid { background: rgba(7,9,15,.78); backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%); box-shadow: 0 1px 0 var(--line); }
+  .nav .wrap { display: flex; align-items: center; height: 60px; gap: 10px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 17px; text-decoration: none; margin-right: auto; }
+  .logo img { width: 30px; height: 30px; border-radius: 8px; }
+  @media (max-width: 420px) { .nav .gh { display: none; } }
 
-  /* Phone frames */
-  .phone { position: relative; border-radius: 38px; padding: 9px; background: linear-gradient(160deg, #2A3247, #121826 40%, #0C111C);
-           box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 40px 80px -24px rgba(0,0,0,.8), 0 0 60px -20px rgba(142,155,255,.35); }
-  .phone img { border-radius: 30px; width: 100%; height: auto; aspect-ratio: 9 / 20; object-fit: cover; background: #0A0E17; }
-  .stage { position: relative; display: flex; justify-content: center; align-items: flex-end; min-height: 0; }
-  .stage .phone { width: min(56vw, 300px); }
-  .stage .phone.back { width: min(46vw, 250px); }
-  .stage .phone.back { position: absolute; transform: translateX(-48%) rotate(-7deg); bottom: 36px; opacity: .9; filter: saturate(.9); }
-  .stage .phone.front { transform: translateX(18%); z-index: 1; }
-  @media (min-width: 960px) { .stage .phone.back { transform: translateX(-62%) rotate(-7deg); } .stage .phone.front { transform: translateX(22%); } }
-  @media (min-width: 960px) { .stage .phone { width: 300px; } .stage .phone.back { width: 260px; } }
+  /* hero */
+  .hero { min-height: 100svh; display: flex; align-items: center; padding: 88px 0 48px; }
+  .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; transition: background 1.2s;
+    background: radial-gradient(52vmax 42vmax at 72% 46%, color-mix(in srgb, var(--glow, var(--sleep)) 20%, transparent), transparent 70%); }
+  .hero .wrap { position: relative; display: grid; gap: 22px; align-items: center; width: 100%;
+    grid-template-areas: "head" "viz" "body"; }
+  .hero .head { grid-area: head; } .hero .viz { grid-area: viz; } .hero .body { grid-area: body; }
+  .hero h1 { font-size: clamp(38px, 6vw, 76px); margin: 0; }
+  @media (min-width: 980px) { .hero .wrap { grid-template-columns: 1fr 1.05fr; grid-template-areas: "head viz" "body viz"; column-gap: 48px; row-gap: 22px; align-content: center; }
+    .hero .head { align-self: end; } .hero .body { align-self: start; } }
+  .dial { position: relative; width: min(100%, 560px); margin: 0 auto; aspect-ratio: 1; }
+  .dial canvas { width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+  .readout { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+  .readout .t { font-size: clamp(30px, 6.4vw, 50px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .readout .s { font-size: clamp(13px, 2.2vw, 16px); font-weight: 700; margin-top: 8px; transition: color .3s; }
+  .readout .v { font-size: clamp(12px, 2vw, 14.5px); color: var(--muted); margin-top: 3px; max-width: 190px; }
+  .dial-cap { text-align: center; margin-top: 6px; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .facts li { font-size: 13.5px; color: var(--muted); padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); }
+  @media (max-width: 480px) { .hero .cta .btn { flex: 1 1 100%; } }
 
-  /* Proof strip */
-  .strip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg-2); }
-  .strip .wrap { display: grid; grid-template-columns: repeat(2, 1fr); }
-  .strip div.stat { padding: 26px 8px; text-align: center; }
-  .stat strong { display: block; font-size: clamp(30px, 4.6vw, 42px); line-height: 1.1; font-weight: 800; letter-spacing: -1px; }
-  .stat span { color: var(--muted); font-size: 14px; }
-  @media (min-width: 760px) { .strip .wrap { grid-template-columns: repeat(4, 1fr); } .strip div.stat + div.stat { border-left: 1px solid var(--line); } }
-  @media (max-width: 759px) { .strip div.stat:nth-child(odd) { border-right: 1px solid var(--line); } .strip div.stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
+  /* night strip */
+  .panel { background: linear-gradient(180deg, var(--card2), var(--card)); border-radius: 26px; box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 40px 80px -30px rgba(0,0,0,.7); }
+  .strip { padding: clamp(18px, 3vw, 32px); margin-top: 44px; }
+  .strip-top { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+  .totals { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+  .totals div b { display: block; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.02em; }
+  .totals div span { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); background: rgba(255,255,255,.05); border: 0; border-radius: 999px; padding: 7px 13px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+  .chip[aria-pressed="true"] { color: #0A0E1F; background: var(--sleep); box-shadow: none; }
+  .hyp { position: relative; padding-top: 40px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .hyp svg { width: 100%; height: auto; overflow: visible; }
+  .tip { position: absolute; top: 0; transform: translateX(-50%); background: #EEF1F6; color: #0A0E17; font-size: 13px; font-weight: 650; padding: 6px 10px; border-radius: 9px; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+  .strip-note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
 
-  /* Sections */
-  section { padding: 76px 0; overflow-x: clip; }
-  @media (min-width: 960px) { section { padding: 112px 0; } }
-  .kicker { font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--sleep); margin: 0 0 12px; }
-  h2 { font-size: clamp(30px, 4.6vw, 48px); line-height: 1.08; letter-spacing: -1.2px; margin: 0 0 16px; font-weight: 800; }
-  .sub { color: var(--muted); font-size: clamp(16px, 1.8vw, 18.5px); max-width: 640px; margin: 0; }
-  .head { margin-bottom: 44px; }
-  .head.center { text-align: center; } .head.center .sub { margin: 0 auto; }
+  /* trailer */
+  .trailer { height: 520vh; padding: 0; overflow: visible; }
+  .stage { position: sticky; top: 0; height: 100svh; display: grid; align-items: center; overflow: hidden; }
+  .stage::before { content: ""; position: absolute; inset: 0; transition: background .8s; pointer-events: none;
+    background: radial-gradient(40vmax 34vmax at 30% 55%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%); }
+  .stage .wrap { position: relative; width: 100%; display: grid; gap: 18px; align-items: center; justify-items: center; padding-top: 64px; padding-bottom: 64px; }
+  @media (min-width: 860px) { .stage .wrap { grid-template-columns: auto 1fr; gap: 80px; justify-items: start; } }
+  .phone { position: relative; width: min(52vw, 290px, 41svh); aspect-ratio: 9 / 20; border-radius: 40px; padding: 9px;
+    background: linear-gradient(160deg, #2B3349, #121826 40%, #0C111C); box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 50px 90px -30px #000, 0 0 70px -20px color-mix(in srgb, var(--acc) 60%, transparent); transition: box-shadow .8s; }
+  @media (min-width: 860px) { .phone { width: min(300px, 62svh * .45); } }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: #0A0E17; }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.05); transition: opacity .6s, transform .9s cubic-bezier(.2,.7,.2,1); }
+  .screen img.on { opacity: 1; transform: none; }
+  .chapter { max-width: 480px; text-align: center; min-height: 190px; }
+  @media (min-width: 860px) { .chapter { text-align: left; min-height: 260px; } }
+  .chapter > div { transition: opacity .45s, transform .45s; }
+  .chapter .out { opacity: 0; transform: translateY(14px); }
+  .chapter h2 { font-size: clamp(30px, 4.6vw, 56px); }
+  .chapter p { color: rgba(238,241,246,.72); margin: 0; font-size: clamp(16px, 1.7vw, 19px); }
+  .tl { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(17,23,37,.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line); }
+  .tl button { font: inherit; font-size: 13px; font-weight: 650; color: var(--muted); background: none; border: 0; padding: 8px 12px; border-radius: 999px; cursor: pointer; transition: background .3s, color .3s; }
+  .tl button.on { color: #0A0E1F; background: var(--acc); }
+  .tl .bar { position: absolute; left: 16px; right: 16px; bottom: -7px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .tl .bar i { display: block; height: 100%; background: var(--acc); transform-origin: left; transform: scaleX(0); }
+  @media (max-width: 400px) { .tl button { padding: 8px 9px; font-size: 12px; } }
 
-  /* Why cards */
-  .cards { display: grid; gap: 16px; }
-  @media (min-width: 640px) { .cards { grid-template-columns: repeat(2, 1fr); } }
-  @media (min-width: 1040px) { .cards.four { grid-template-columns: repeat(4, 1fr); } }
-  .card { position: relative; background: linear-gradient(180deg, var(--card-2), var(--card)); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; overflow: hidden; }
-  .card h3 { margin: 18px 0 8px; font-size: 19px; letter-spacing: -.3px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
-  .icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
-  .icon svg { width: 24px; height: 24px; }
+  /* year */
+  .year { display: grid; gap: 34px; align-items: center; }
+  @media (min-width: 980px) { .year { grid-template-columns: 1fr 1.1fr; gap: 56px; } }
+  .spiral { position: relative; width: min(100%, 580px); margin: 0 auto; aspect-ratio: 1; }
+  .spiral canvas { width: 100%; height: 100%; touch-action: pan-y; }
+  .spiral .tip { top: 0; }
+  .modes { display: inline-flex; gap: 4px; padding: 5px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); margin: 26px 0 16px; flex-wrap: wrap; }
+  .modes .chip { box-shadow: none; background: none; }
+  .modes .chip[aria-pressed="true"] { background: var(--c); color: #0A0E1F; }
+  .mode-text { min-height: 84px; color: rgba(238,241,246,.72); margin: 0; }
+  .scale { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .scale i { flex: 0 0 140px; height: 8px; border-radius: 9px; background: var(--g); }
 
-  /* Feature rows */
-  .features { display: grid; gap: 88px; }
-  .feature { display: grid; gap: 36px; align-items: center; }
-  .feature .phone { width: min(66vw, 300px); margin: 0 auto; }
-  .feature .text { max-width: 520px; }
-  .feature h3 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.9px; line-height: 1.1; margin: 0 0 14px; }
-  .feature p { color: var(--muted); font-size: 17px; margin: 0 0 18px; }
-  .tag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--c); margin-bottom: 14px; }
-  .tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
-  .ticks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-  .ticks li { display: flex; gap: 10px; color: var(--text); font-size: 15.5px; }
-  .ticks li::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 6px;
-    background: color-mix(in srgb, var(--c) 20%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EEF1F6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center / 12px no-repeat; }
-  .glow { position: relative; }
-  .glow::before { content: ""; position: absolute; inset: 10% -10%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 30%, transparent), transparent); filter: blur(20px); z-index: -1; }
-  @media (min-width: 760px) {
-    .feature { grid-template-columns: 1fr 1fr; gap: 64px; }
-    .feature.flip .media { order: 2; }
-    .feature .phone { width: min(100%, 300px); }
-  }
+  /* privacy */
+  .priv { display: grid; gap: 30px; align-items: center; }
+  @media (min-width: 980px) { .priv { grid-template-columns: 1.1fr 1fr; gap: 56px; } }
+  .flow { position: relative; aspect-ratio: 16 / 10; }
+  .flow canvas { width: 100%; height: 100%; }
+  .counter { display: flex; align-items: center; gap: 18px; margin-top: 30px; padding: 20px 22px; }
+  .counter b { font-size: 54px; line-height: 1; letter-spacing: -.04em; color: var(--ready); min-width: 1ch; }
+  .counter span { color: var(--muted); font-size: 15px; }
+  .proof { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; color: rgba(238,241,246,.8); font-size: 16px; }
+  .proof li { display: flex; gap: 10px; }
+  .proof li::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 9px; border-radius: 50%; background: var(--ready); box-shadow: 0 0 10px var(--ready); }
 
-  /* More features */
-  .more { display: grid; gap: 12px; margin-top: 88px; }
-  @media (min-width: 640px) { .more { grid-template-columns: repeat(2, 1fr); } }
-  @media (min-width: 1000px) { .more { grid-template-columns: repeat(3, 1fr); } }
-  .mini { display: flex; gap: 14px; align-items: flex-start; padding: 20px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
-  .mini .icon { width: 40px; height: 40px; border-radius: 12px; flex: none; }
-  .mini .icon svg { width: 20px; height: 20px; }
-  .mini b { display: block; font-size: 15.5px; margin-bottom: 2px; }
-  .mini span { color: var(--muted); font-size: 14.5px; }
+  /* finder */
+  .find { display: grid; gap: 30px; align-items: center; }
+  @media (min-width: 980px) { .find { grid-template-columns: 1fr 1.1fr; gap: 56px; } }
+  .room { position: relative; aspect-ratio: 4 / 3; overflow: hidden; touch-action: none; cursor: none; }
+  .room canvas { width: 100%; height: 100%; }
+  .meter { position: absolute; left: 16px; top: 16px; padding: 10px 14px; border-radius: 14px; background: rgba(7,9,15,.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .meter b { font-size: 26px; letter-spacing: -.02em; }
+  .meter span { display: block; font-size: 13px; color: var(--muted); }
+  .room .again { position: absolute; right: 14px; bottom: 14px; }
+  .room .hint { position: absolute; inset: auto 0 18px; text-align: center; font-size: 14px; color: var(--muted); pointer-events: none; }
 
-  /* Devices */
-  .alt { background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .devices { display: grid; gap: 16px; }
-  @media (min-width: 700px) { .devices { grid-template-columns: repeat(2, 1fr); } }
-  @media (min-width: 1040px) { .devices { grid-template-columns: repeat(4, 1fr); } }
-  .dev { border-radius: var(--radius); padding: 24px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--c); }
-  .pill { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--c);
-          background: color-mix(in srgb, var(--c) 14%, transparent); padding: 4px 10px; border-radius: 999px; margin-bottom: 16px; }
-  .dev ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .dev li { font-weight: 600; font-size: 16px; }
-  .dev li small { display: block; font-weight: 400; color: var(--faint); font-size: 13.5px; }
-  .note { color: var(--muted); font-size: 15px; margin: 24px 0 0; }
-  .note a { color: var(--sleep); text-underline-offset: 3px; }
+  /* devices + join */
+  .devs { display: grid; gap: 12px; margin-top: 40px; }
+  @media (min-width: 720px) { .devs { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1080px) { .devs { grid-template-columns: repeat(4, 1fr); } }
+  .dev { padding: 22px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .dev .pill { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--c); margin-bottom: 12px; }
+  .dev .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+  .dev p { margin: 0; font-weight: 600; line-height: 1.45; }
+  .dev small { display: block; color: var(--faint); font-weight: 400; font-size: 13.5px; margin-top: 6px; }
+  .join { display: grid; gap: 12px; margin-top: 56px; }
+  @media (min-width: 720px) { .join { grid-template-columns: repeat(2, 1fr); } }
+  .join a { display: block; padding: 24px; border-radius: 22px; background: linear-gradient(180deg, var(--card2), var(--card)); text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: transform .15s, box-shadow .15s; }
+  .join a:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+  .join p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .join .go { display: inline-block; margin-top: 14px; font-weight: 650; color: var(--c); }
 
-  /* Join */
-  .join { display: grid; gap: 16px; }
-  @media (min-width: 700px) { .join { grid-template-columns: repeat(2, 1fr); } }
-  .join a.card { text-decoration: none; display: flex; flex-direction: column; transition: border-color .15s, transform .15s; }
-  .join a.card:hover { border-color: rgba(255,255,255,.2); transform: translateY(-2px); }
-  .join .go { margin-top: 18px; color: var(--c); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
-  .join .go svg { width: 16px; height: 16px; }
+  .final { text-align: center; padding: clamp(56px, 9vw, 96px) 24px;
+    background: radial-gradient(520px 280px at 50% 0%, rgba(142,155,255,.3), transparent 70%), var(--card); }
+  .final img { width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 24px; box-shadow: 0 14px 44px -10px rgba(142,155,255,.7); }
+  .final .cta { justify-content: center; }
+  .final .lead { margin: 0 auto; }
+  footer { padding: 40px 0 60px; color: var(--faint); font-size: 14px; box-shadow: 0 -1px 0 var(--line); }
+  footer .wrap { display: grid; gap: 20px; }
+  @media (min-width: 860px) { footer .wrap { grid-template-columns: 1.3fr 1fr 1fr; } }
+  footer p { margin: 0 0 8px; } footer a { color: var(--muted); }
+  footer h4 { color: var(--text); margin: 0 0 8px; font-size: 14px; }
+  footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 
-  /* Final call */
-  .final { text-align: center; position: relative; overflow: hidden; border-radius: 32px; padding: 64px 24px; border: 1px solid var(--line);
-           background: radial-gradient(500px 260px at 50% 0%, rgba(142,155,255,.28), transparent 70%), var(--card); }
-  .final img.mark { width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 22px; box-shadow: 0 10px 40px -8px rgba(142,155,255,.6); }
-  .final .cta { justify-content: center; margin-top: 30px; }
-  .final .small { color: var(--faint); font-size: 14px; margin: 20px 0 0; }
-
-  footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--faint); font-size: 14px; }
-  footer .wrap { display: grid; gap: 22px; }
-  @media (min-width: 860px) { footer .wrap { grid-template-columns: 1.2fr 1fr 1fr; } }
-  footer p { margin: 0 0 8px; }
-  footer a { color: var(--muted); text-underline-offset: 3px; }
-  footer h4 { color: var(--text); font-size: 14px; margin: 0 0 10px; }
-  footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .card { transition: none; } }
+  .reveal { opacity: 0; transform: translateY(26px); transition: opacity .8s, transform .8s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .screen img, .chapter > div { transition: none; } }
 </style>
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
-  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
-  <symbol id="i-gh" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
-  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></symbol>
-  <symbol id="i-infinity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.2 8.2a4 4 0 1 1 0 7.6c-2.4-.8-4.4-3.8-6.2-3.8s-3.8 3-6.2 3.8a4 4 0 1 1 0-7.6C8.2 9 10.2 12 12 12s3.8-3 6.2-3.8z"/></symbol>
-  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
-  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
-  <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6a5 5 0 0 0-8.8-3.2 5 5 0 0 0-8.8 3.2c0 5.4 8.8 11 8.8 11s8.8-5.6 8.8-11z"/><path d="M3.5 12h4l1.5-2.5 2.5 5 1.5-2.5h7.5"/></symbol>
-  <symbol id="i-steps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3c1.7 0 3 1.8 3 4.5S9 13 7 13s-3-2.8-3-5.5S5.3 3 7 3zM17 8c1.7 0 3 1.8 3 4.5S19 18 17 18s-3-2.8-3-5.5S15.3 8 17 8zM5 16h4M15 21h4"/></symbol>
-  <symbol id="i-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
-  <symbol id="i-backup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
-  <symbol id="i-touch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v5l4.4 1a2 2 0 0 1 1.6 2.2L18.4 20H10l-4-5a1.8 1.8 0 0 1 2.8-2.2L9 13"/></symbol>
-  <symbol id="i-watch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 6.5L9.5 2h5l.5 4.5M9 17.5l.5 4.5h5l.5-4.5"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
-  <symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/></symbol>
-  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></symbol>
-</svg>
+<nav class="nav" id="nav"><div class="wrap">
+  <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
+  <a class="btn btn-ghost btn-sm gh" href="https://github.com/busssard/OpenRing">GitHub</a>
+  <a class="btn btn-primary btn-sm" href="https://github.com/busssard/OpenRing/releases/latest">Download</a>
+</div></nav>
 
-<nav class="nav" aria-label="Main">
-  <div class="wrap">
-    <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
-    <div class="nav-links">
-      <a href="#why">Why</a><a href="#features">Features</a><a href="#devices">Devices</a><a href="#join">Join in</a>
-    </div>
-    <div class="nav-end">
-      <a class="btn btn-ghost btn-sm nav-gh" href="https://github.com/busssard/OpenRing"><svg><use href="#i-gh"/></svg>GitHub</a>
-      <a class="btn btn-primary btn-sm" href="https://github.com/busssard/OpenRing/releases/latest">Download</a>
-    </div>
-  </div>
-</nav>
-
+<!-- 1. Hero: one made up day on a 24 hour dial -->
 <header class="hero" id="top">
   <div class="wrap">
-    <div>
-      <div class="eyebrow"><b>Free</b> Open source Android app for smart rings and watches</div>
-      <h1>Your ring.<br>Your phone.<br><span class="grad">Your data.</span></h1>
-      <p class="lead">Open Ring reads your smart ring and watch over Bluetooth and works out sleep, readiness and
-        activity right on your phone. No account, no subscription, no internet.</p>
-      <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest"><svg><use href="#i-down"/></svg>Download for Android</a>
-        <a class="btn btn-ghost" href="https://github.com/busssard/OpenRing"><svg><use href="#i-gh"/></svg>View on GitHub</a>
-      </div>
-      <ul class="facts">
-        <li><svg><use href="#i-check"/></svg>No internet permission</li>
-        <li><svg><use href="#i-check"/></svg>MIT license</li>
-        <li><svg><use href="#i-check"/></svg>Android 8.0 or newer</li>
-      </ul>
+    <div class="head">
+      <p class="eyebrow">Free and open source for Android</p>
+      <h1>Your nights, drawn on your phone <span class="grad">and kept there.</span></h1>
     </div>
-    <div class="stage" aria-hidden="true">
-      <div class="phone back"><img src="shots/sleep.png" alt=""></div>
-      <div class="phone front"><img src="shots/today.png" alt=""></div>
+    <div class="body">
+      <p class="lead">Open Ring reads your smart ring or watch over Bluetooth and works out sleep, readiness and heart rate right on the phone. No account, no subscription, no internet.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Download for Android</a>
+        <a class="btn btn-ghost" href="#night">See how it works</a>
+      </div>
+      <ul class="facts"><li>No internet permission</li><li>Oura Ring 4 and Withings Steel HR</li><li>MIT license</li></ul>
+    </div>
+    <div class="viz">
+      <div class="dial" id="dial">
+        <canvas id="dialCanvas" aria-hidden="true"></canvas>
+        <div class="readout" aria-live="off"><div class="t num" id="rT">21:00</div><div class="s" id="rS">Awake</div><div class="v num" id="rV"></div></div>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:var(--deep)"></i>Deep</span><span><i style="background:var(--light)"></i>Light</span><span><i style="background:var(--rem)"></i>REM</span><span><i style="background:var(--aw)"></i>Awake</span><span><i style="background:var(--heart)"></i>Heart rate</span><span><i style="background:var(--active)"></i>Phone in use</span>
+      </div>
+      <p class="dial-cap demo-note">One made up day, midnight at the top. Tap the dial to jump to a time.</p>
+      <input type="range" id="dialSlider" min="0" max="287" value="252" aria-label="Time of day on the dial" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px">
     </div>
   </div>
 </header>
 
-<div class="strip">
+<!-- 2. One night, every wake up -->
+<section id="night">
   <div class="wrap">
-    <div class="stat"><strong>0</strong><span>internet permissions</span></div>
-    <div class="stat"><strong>0</strong><span>accounts to create</span></div>
-    <div class="stat"><strong>0 €</strong><span>a month</span></div>
-    <div class="stat"><strong>100 %</strong><span>open source code</span></div>
-  </div>
-</div>
-
-<section id="why">
-  <div class="wrap">
-    <div class="head">
-      <p class="kicker">Why Open Ring</p>
-      <h2>You bought the device.<br>The data should be yours too.</h2>
-      <p class="sub">Open Ring talks to your ring directly, the way the maker's app does, and keeps everything else on your phone.</p>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--sleep)">One night</p>
+      <h2>Every wake up stays on the chart.</h2>
+      <p class="lead">Many apps smooth a restless night into neat blocks. Open Ring shows each time you woke, and lets you choose how much detail you see. The totals never change.</p>
     </div>
-    <div class="cards four">
-      <div class="card"><div class="icon" style="--c:var(--ready)"><svg><use href="#i-shield"/></svg></div>
-        <h3>Nothing leaves your phone</h3><p>The app has no internet permission, so Android itself blocks it from sending anything. A check in every build keeps it that way.</p></div>
-      <div class="card"><div class="icon" style="--c:var(--sleep)"><svg><use href="#i-key"/></svg></div>
-        <h3>No account, no fee</h3><p>No sign up, no login, no membership to see your own sleep and heart rate.</p></div>
-      <div class="card"><div class="icon" style="--c:var(--active)"><svg><use href="#i-infinity"/></svg></div>
-        <h3>Keeps working</h3><p>Nothing depends on a company's servers. A closed service or a changed plan cannot lock you out of your history.</p></div>
-      <div class="card"><div class="icon" style="--c:var(--heart)"><svg><use href="#i-eye"/></svg></div>
-        <h3>See how it is counted</h3><p>Every number has a short explanation, every chart shows exact values on touch, and all the code is open.</p></div>
+    <div class="panel strip reveal">
+      <div class="strip-top">
+        <div class="totals num" id="totals"></div>
+        <div class="chips" role="group" aria-label="Chart detail">
+          <button class="chip" data-d="0" aria-pressed="true">Every minute</button>
+          <button class="chip" data-d="2" aria-pressed="false">Calmer</button>
+          <button class="chip" data-d="4" aria-pressed="false">Calmest</button>
+        </div>
+      </div>
+      <div class="hyp" id="hyp"><svg id="hypSvg" viewBox="0 0 930 250" aria-label="Sleep stages and heart rate through one made up night"></svg><div class="tip" id="hypTip" hidden></div></div>
+      <p class="strip-note">Touch or move over the night to read the exact time, stage and heart rate, like every chart in the app. <span class="demo-note">Made up demo night.</span></p>
     </div>
   </div>
 </section>
 
-<section id="features" class="alt">
-  <div class="wrap">
-    <div class="head center">
-      <p class="kicker">Features</p>
-      <h2>Everything a ring app should do.</h2>
-      <p class="sub">Pictures show made up demo data. You can explore the same demo in the app before you pair anything.</p>
+<!-- 3. Trailer: from one night to one year -->
+<section class="trailer" id="trailer" aria-label="From one night to one year">
+  <div class="stage" id="stage" style="--acc:var(--sleep)">
+    <div class="wrap">
+      <div class="phone"><div class="screen" id="screens">
+        <img src="shots/sleep.png" alt="Sleep tab: score, recent nights and sleep depth" class="on">
+        <img src="shots/readiness.png" alt="Readiness tab: score and last night's body signals" loading="lazy">
+        <img src="shots/screen.png" alt="Screen tab: screen time as a 24 hour clock" loading="lazy">
+        <img src="shots/body-period-calendar.png" alt="Period calendar with logged, expected and fertile days" loading="lazy">
+        <img src="shots/body-trends.png" alt="Body tab: heart rate, HRV and breathing over 30 days" loading="lazy">
+      </div></div>
+      <div class="chapter" id="chapter"><div></div></div>
     </div>
+    <div class="tl" id="tl"></div>
+  </div>
+</section>
 
-    <div class="features">
-      <div class="feature" style="--c:var(--sleep)">
-        <div class="media glow"><div class="phone"><img src="shots/sleep.png" loading="lazy" alt="Sleep tab with score, recent nights and sleep depth through the night"></div></div>
-        <div class="text">
-          <span class="tag">Sleep</span>
-          <h3>Every night, every wake up.</h3>
-          <p>Sleep stages and a night timeline that shows each time you woke. You choose how detailed the chart is; the totals never change.</p>
-          <ul class="ticks"><li>Sleep score with the parts it is made of</li><li>Your last 30 nights and your average night</li><li>Nights keep the time zone you slept in</li></ul>
-        </div>
+<!-- 4. A year of nights -->
+<section id="year">
+  <div class="wrap year">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--life)">A year</p>
+      <h2>365 nights. One picture.</h2>
+      <p class="lead">Each dot is one night, winding outward from January. Patterns that hide in a list of numbers show up at a glance. Switch what the colour shows.</p>
+      <div class="modes" id="modes" role="group" aria-label="Colour the nights by">
+        <button class="chip" data-m="score" style="--c:var(--sleep)" aria-pressed="true">Sleep score</button>
+        <button class="chip" data-m="rhr" style="--c:var(--heart)" aria-pressed="false">Resting heart rate</button>
+        <button class="chip" data-m="temp" style="--c:var(--temp)" aria-pressed="false">Temperature</button>
       </div>
-
-      <div class="feature flip" style="--c:var(--ready)">
-        <div class="media glow"><div class="phone"><img src="shots/readiness.png" loading="lazy" alt="Readiness tab with score and last night's body signals"></div></div>
-        <div class="text">
-          <span class="tag">Readiness and body</span>
-          <h3>Compared with you, not with an average.</h3>
-          <p>Resting heart rate, HRV, skin temperature and blood oxygen, each against your own usual values.</p>
-          <ul class="ticks"><li>Readiness and activity scores, explained</li><li>Heart rate through the day, 30 day trends</li><li>Live heart rate and blood oxygen on demand</li></ul>
-        </div>
-      </div>
-
-      <div class="feature" style="--c:var(--oxy)">
-        <div class="media glow"><div class="phone"><img src="shots/screen.png" loading="lazy" alt="Screen tab with screen time as a clock"></div></div>
-        <div class="text">
-          <span class="tag">Your phone</span>
-          <h3>Useful even without a ring.</h3>
-          <p>Screen time as a clock next to your sleep, and steps counted by the phone itself. They fill the gaps when the ring is off.</p>
-          <ul class="ticks"><li>Phone use at night counts as awake (your choice)</li><li>Leave out apps like maps</li><li>Steps, screen time and the period tracker with no device at all</li></ul>
-        </div>
-      </div>
-
-      <div class="feature flip" style="--c:var(--heart)">
-        <div class="media glow"><div class="phone"><img src="shots/body-period-calendar.png" loading="lazy" alt="Period calendar with logged, expected and fertile days"></div></div>
-        <div class="text">
-          <span class="tag">Period tracker</span>
-          <h3>One tap to log. The ring does the rest.</h3>
-          <p>The expected next period, and the temperature rise after ovulation from the ring's night temperature. An estimate, not birth control.</p>
-          <ul class="ticks"><li>Cycles next to your temperature</li><li>See how close each prediction method was for you</li><li>Import your history from drip</li></ul>
-        </div>
-      </div>
-
-      <div class="feature" style="--c:var(--active)">
-        <div class="media glow"><div class="phone"><img src="shots/finder.png" loading="lazy" alt="Find my ring with signal strength and a direction circle"></div></div>
-        <div class="text">
-          <span class="tag">Find my ring</span>
-          <h3>Lost it at home? Walk and listen.</h3>
-          <p>The ring's Bluetooth signal says warmer or colder as you move, and a small map of your path shows where to look.</p>
-          <ul class="ticks"><li>When it was last on a finger</li><li>Turn on the spot for a direction</li><li>Honest about range: an area, not a pin</li></ul>
-        </div>
-      </div>
+      <p class="mode-text" id="modeText"></p>
+      <div class="scale" id="scale"></div>
+      <p class="demo-note" style="margin-top:14px">A made up year. Trends over months and years are in the nightly build.</p>
     </div>
+    <div class="spiral reveal" id="spiral"><canvas id="spiralCanvas" aria-label="A year of made up nights drawn as a spiral"></canvas><div class="tip" id="spTip" hidden></div></div>
+  </div>
+</section>
 
-    <div class="more">
-      <div class="mini"><div class="icon" style="--c:var(--ready)"><svg><use href="#i-watch"/></svg></div><div><b>Ring and watch together</b><span>Your main device gives the numbers, the other fills the gaps.</span></div></div>
-      <div class="mini"><div class="icon" style="--c:var(--sleep)"><svg><use href="#i-touch"/></svg></div><div><b>Every chart readable by touch</b><span>Exact time and value wherever there is a time axis.</span></div></div>
-      <div class="mini"><div class="icon" style="--c:var(--temp)"><svg><use href="#i-backup"/></svg></div><div><b>Backups you control</b><span>Files on your phone, automatic to a folder you choose, CSV export.</span></div></div>
-      <div class="mini"><div class="icon" style="--c:var(--heart)"><svg><use href="#i-pulse"/></svg></div><div><b>Live measurements</b><span>Heart rate, HRV and blood oxygen while you watch.</span></div></div>
-      <div class="mini"><div class="icon" style="--c:var(--active)"><svg><use href="#i-steps"/></svg></div><div><b>Steps and burn</b><span>Activity score with its parts, workouts from the watch.</span></div></div>
-      <div class="mini"><div class="icon" style="--c:var(--life)"><svg><use href="#i-moon"/></svg></div><div><b>Coming in the nightly</b><span>Trends over years, life factors, sleep sounds and a short tour.</span></div></div>
+<!-- 5. Nothing leaves -->
+<section id="privacy" style="background:var(--bg2)">
+  <div class="wrap priv">
+    <div class="panel flow reveal"><canvas id="flowCanvas" aria-label="Data goes from the ring to the phone and stops there"></canvas></div>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--ready)">Stays here</p>
+      <h2>Nothing leaves your phone.</h2>
+      <p class="lead">Open Ring has no internet permission, so Android itself will not let it send anything. A check in every build keeps it that way.</p>
+      <ul class="proof"><li>No account, no login, no monthly fee</li><li>Nothing depends on a company's servers, so nobody can switch it off</li><li>Backups are files you put where you want</li></ul>
+      <div class="panel counter"><b class="num" id="reqs">0</b><span>requests this page has made to other servers since you opened it. Counted live in your browser.</span></div>
     </div>
   </div>
 </section>
 
-<section id="devices">
-  <div class="wrap">
-    <div class="head">
-      <p class="kicker">Devices</p>
-      <h2>Read directly. No maker account.</h2>
-      <p class="sub">Each device talks to your phone over Bluetooth. The aim: one app for all your health devices, each read locally.</p>
+<!-- 6. Find the ring -->
+<section id="find">
+  <div class="wrap find">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--active)">Find my ring</p>
+      <h2>Lost it at home? Warmer, colder.</h2>
+      <p class="lead">The ring's Bluetooth signal gets stronger as you get closer. Open Ring turns it into warmer or colder, and draws your path so you see where it was strongest. Try it: a ring is hidden in this room.</p>
+      <p class="demo-note" style="margin-top:14px">A game with a made up signal. In the app it is your real ring.</p>
     </div>
-    <div class="devices">
-      <div class="dev" style="--c:var(--ready)"><span class="pill">Tested</span>
-        <ul><li>Oura Ring 4<small>firmware 2.6.7, worn every day</small></li><li>Withings Steel HR</li></ul></div>
-      <div class="dev" style="--c:var(--oxy)"><span class="pill">Should work</span>
-        <ul><li>Oura Ring 3 and Ring 5<small>same protocol as far as known</small></li><li>Withings Steel HR Sport</li></ul></div>
-      <div class="dev" style="--c:var(--active)"><span class="pill">In the works</span>
-        <ul><li>Withings ScanWatch family<small>in the nightly build, not tested yet</small></li></ul></div>
-      <div class="dev" style="--c:var(--life)"><span class="pill">Wanted</span>
-        <ul><li>Ultrahuman, Samsung Galaxy Ring, RingConn</li><li>Colmi and other budget rings</li><li>WHOOP</li></ul></div>
+    <div class="panel room reveal" id="room">
+      <canvas id="roomCanvas" aria-label="A room with a hidden ring. Move over it to search."></canvas>
+      <div class="meter"><b class="num" id="dbm">Move to search</b><span id="hot">Signal in dBm, closer to 0 is stronger</span></div>
+      <div class="hint" id="hint">Move your finger or mouse through the room</div>
+      <button class="btn btn-ghost btn-sm again" id="again" hidden>Hide it again</button>
     </div>
-    <p class="note">No device at all? The phone alone counts steps and screen time. Details for every device on the <a href="https://github.com/busssard/OpenRing/blob/dev/docs/DEVICES.md">devices page</a>.</p>
   </div>
 </section>
 
-<section id="join" class="alt">
+<!-- 7. Devices and joining -->
+<section id="join" style="background:var(--bg2)">
   <div class="wrap">
-    <div class="head">
-      <p class="kicker">Join in</p>
-      <h2>Built one device at a time,<br>with people who own them.</h2>
-      <p class="sub">Open Ring is a hobby project. You do not need to write code to move it forward.</p>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--oxy)">Devices</p>
+      <h2>Read directly. Built with the people who own them.</h2>
+      <p class="lead">Each device is read over Bluetooth, without the maker's app or account. The aim is one app for all your health devices, each read locally, one device at a time.</p>
     </div>
-    <div class="join">
-      <a class="card" style="--c:var(--sleep)" href="https://github.com/busssard/OpenRing/issues/new?template=device_request.md">
-        <div class="icon"><svg><use href="#i-plus"/></svg></div>
-        <h3>Your ring is not supported?</h3><p>Open a device request and paste the app's Device check report. It shows how the device talks, never your health values.</p>
-        <span class="go">Request your device <svg><use href="#i-arrow"/></svg></span></a>
-      <a class="card" style="--c:var(--ready)" href="https://github.com/busssard/OpenRing/issues/new?template=device_report.md">
-        <div class="icon"><svg><use href="#i-check"/></svg></div>
-        <h3>Own one that should work?</h3><p>Try it and tell us, also when everything works. That is how a device becomes "tested" for everyone.</p>
-        <span class="go">Send a device report <svg><use href="#i-arrow"/></svg></span></a>
-      <a class="card" style="--c:var(--active)" href="https://github.com/busssard/OpenRing/releases">
-        <div class="icon"><svg><use href="#i-flask"/></svg></div>
-        <h3>Like new things first?</h3><p>The nightly build gets every change as soon as it is merged. Use it and report what feels wrong.</p>
-        <span class="go">Get the nightly <svg><use href="#i-arrow"/></svg></span></a>
-      <a class="card" style="--c:var(--heart)" href="https://github.com/busssard/OpenRing/blob/dev/docs/PROTOCOLS.md">
-        <div class="icon"><svg><use href="#i-code"/></svg></div>
-        <h3>Know Bluetooth or Android?</h3><p>What is known about each device's protocol is written down, with the open questions. Pick one.</p>
-        <span class="go">Read the protocol notes <svg><use href="#i-arrow"/></svg></span></a>
+    <div class="devs reveal">
+      <div class="dev" style="--c:var(--ready)"><span class="pill">Tested</span><p>Oura Ring 4<small>Worn every day by the main tester</small></p><p style="margin-top:10px">Withings Steel HR</p></div>
+      <div class="dev" style="--c:var(--oxy)"><span class="pill">Should work</span><p>Oura Ring 3 and Ring 5<small>Same protocol as far as known</small></p><p style="margin-top:10px">Withings Steel HR Sport</p></div>
+      <div class="dev" style="--c:var(--active)"><span class="pill">In the works</span><p>Withings ScanWatch family<small>In the nightly build, not tested yet</small></p></div>
+      <div class="dev" style="--c:var(--life)"><span class="pill">Wanted</span><p>Ultrahuman, Samsung Galaxy Ring, RingConn, Colmi and other budget rings, WHOOP</p></div>
+    </div>
+    <div class="join reveal">
+      <a href="https://github.com/busssard/OpenRing/issues/new?template=device_request.md" style="--c:var(--sleep)"><h3>Your ring is not supported?</h3><p>Open a device request and paste the app's Device check report. It shows how the device talks, never your health values.</p><span class="go">Request your device</span></a>
+      <a href="https://github.com/busssard/OpenRing/issues/new?template=device_report.md" style="--c:var(--ready)"><h3>Own one that should work?</h3><p>Try it and tell us, also when everything works. That is how a device becomes tested for everyone.</p><span class="go">Send a device report</span></a>
+      <a href="https://github.com/busssard/OpenRing/releases" style="--c:var(--active)"><h3>Like new things first?</h3><p>The nightly build gets every change as soon as it is merged. Use it and say what feels wrong.</p><span class="go">Get the nightly</span></a>
+      <a href="https://github.com/busssard/OpenRing/blob/dev/docs/PROTOCOLS.md" style="--c:var(--heart)"><h3>Know Bluetooth or Android?</h3><p>What is known about each device's protocol is written down, with the open questions. Pick one.</p><span class="go">Read the protocol notes</span></a>
     </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <div class="final">
-      <img class="mark" src="icon.svg" alt="">
+    <div class="panel final reveal">
+      <img src="icon.svg" alt="">
       <h2>Take your data home.</h2>
-      <p class="sub" style="margin:0 auto">Install the APK, pair your ring, and everything stays on your phone.</p>
+      <p class="lead">Install the APK, pair your ring, and everything stays on your phone. Or start with the demo in the app before you pair anything.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest"><svg><use href="#i-down"/></svg>Download for Android</a>
+        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest">Download for Android</a>
         <a class="btn btn-ghost" href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">Read the guide</a>
       </div>
-      <p class="small">Open the APK on your phone and allow your browser to install apps when Android asks. Updates keep your data.</p>
+      <p class="demo-note" style="margin-top:20px">Android 8.0 or newer. Open the APK on your phone and allow your browser to install apps when Android asks. Updates keep your data.</p>
     </div>
   </div>
 </section>
 
-<footer>
-  <div class="wrap">
-    <div>
-      <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
-      <p style="margin-top:14px">A hobby project, not affiliated with Oura or Withings, and not a medical device. Oura and Withings are trademarks of their owners.</p>
-      <p>This page loads nothing from other servers and has no tracking. GitHub, which hosts it, keeps its usual server logs.</p>
-    </div>
-    <div>
-      <h4>Project</h4>
-      <ul>
-        <li><a href="https://github.com/busssard/OpenRing">Source code</a></li>
-        <li><a href="https://github.com/busssard/OpenRing/releases">Releases</a></li>
-        <li><a href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">User guide</a></li>
-        <li><a href="https://github.com/busssard/OpenRing/blob/dev/ROADMAP.md">Roadmap</a></li>
-      </ul>
-    </div>
-    <div>
-      <h4>Credits</h4>
-      <p>Built on the reverse engineering work of <a href="https://github.com/Th0rgal/open_oura">open_oura</a> and
-        <a href="https://github.com/Th0rgal/open_health">open_health</a> by Thomas Marchand, cross checked with other open projects
-        (<a href="https://github.com/busssard/OpenRing#credits-and-license">all credits</a>). MIT license.</p>
-    </div>
+<footer><div class="wrap">
+  <div>
+    <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
+    <p style="margin-top:14px">A hobby project, not affiliated with Oura or Withings, and not a medical device. Oura and Withings are trademarks of their owners.</p>
+    <p>This page loads nothing from other servers and has no tracking. GitHub, which hosts it, keeps its usual server logs.</p>
   </div>
-</footer>
+  <div><h4>Project</h4><ul>
+    <li><a href="https://github.com/busssard/OpenRing">Source code</a></li><li><a href="https://github.com/busssard/OpenRing/releases">Releases</a></li>
+    <li><a href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">User guide</a></li><li><a href="https://github.com/busssard/OpenRing/blob/dev/docs/DEVICES.md">Devices</a></li><li><a href="https://github.com/busssard/OpenRing/blob/dev/ROADMAP.md">Roadmap</a></li></ul></div>
+  <div><h4>Credits</h4><p>Built on the reverse engineering work of <a href="https://github.com/Th0rgal/open_oura">open_oura</a> and <a href="https://github.com/Th0rgal/open_health">open_health</a> by Thomas Marchand, cross checked with other open projects (<a href="https://github.com/busssard/OpenRing#credits-and-license">all credits</a>). MIT license.</p></div>
+</div></footer>
 
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2, N = 288;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { aw: '#E9ECF2', rem: '#9CC6FF', light: '#5D79F2', deep: '#2E3B9E', heart: '#FF6F86', active: '#FFB46B', ready: '#6BD3B4', sleep: '#8E9BFF', temp: '#FFD27A', oxy: '#7CC8FF', life: '#D3A6FF', text: '#EEF1F6', muted: '#9BA5B8' };
+const rng = s => () => (s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6D2B79F5) >>> 0, ((s ^ (s >>> 7)) >>> 0) / 4294967296);
+const pad = n => String(n).padStart(2, '0');
+const clock = slot => { const m = ((slot % N) + N) % N * 5; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const AW = 0, REM = 1, LIGHT = 2, DEEP = 3;
+const STAGE = ['Awake', 'REM sleep', 'Light sleep', 'Deep sleep'];
+const SCOL = [C.aw, C.rem, C.light, C.deep];
+const fitCanvas = (cv) => { const dpr = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return { x, w: r.width, h: r.height }; };
+const onVisible = (el, fn, opts) => { const io = new IntersectionObserver(es => es.forEach(e => fn(e.isIntersecting)), opts || { threshold: 0.15 }); io.observe(el); };
+
+/* ---------- made up night: 5 minute steps, cycles, frequent short wakes ---------- */
+function makeNight(seed, len) {
+  const r = rng(seed), st = [];
+  for (let i = 2 + Math.floor(r() * 2); i--;) st.push(AW);
+  while (st.length < len) {
+    const k = st.length / len, cyc = 17 + Math.floor(r() * 3);
+    const deep = Math.round(cyc * Math.max(0, .42 - k * .55) * (.8 + r() * .4));
+    const rem = Math.round(cyc * (.1 + k * .3) * (.8 + r() * .4));
+    const lt = Math.max(4, cyc - deep - rem);
+    const seq = [...Array(Math.ceil(lt * .55)).fill(LIGHT), ...Array(deep).fill(DEEP), ...Array(Math.floor(lt * .45)).fill(LIGHT), ...Array(rem).fill(REM)];
+    for (const s of seq) {
+      if (st.length >= len) break;
+      const p = s === DEEP ? .004 : (s === REM ? .06 : .035) * (.6 + k * 1.3);
+      if (r() < p) { st.push(AW); if (r() < .2) st.push(AW); }
+      st.push(s);
+    }
+    if (r() < .6) st.push(AW);
+  }
+  st.length = len; st[len - 1] = AW;
+  return st;
+}
+function nightVitals(st, seed) {
+  const r = rng(seed ^ 0x9e3779b9); let d = 0;
+  return st.map((s, i) => { const k = i / st.length; d = d * .85 + (r() - .5) * 1.4;
+    const hr = Math.round(60 - 9 * Math.sin(Math.PI * Math.min(1, k * .95)) + [7, 3, 0, -3][s] + d + (s === REM ? (r() - .5) * 5 : 0));
+    const hrv = Math.round(Math.max(18, 40 + (60 - hr) * 1.9 + (s === DEEP ? 8 : 0) + (r() - .5) * 8));
+    return { hr, hrv }; });
+}
+
+/* ---------- one made up day on 288 slots, night 23:10 to 06:55 ---------- */
+const N0 = 278, NLEN = 93;
+const night = makeNight(7, NLEN);
+const PHONE_AT_NIGHT = [27, 28];                     // 02:15, the phone was used: counts as awake
+PHONE_AT_NIGHT.forEach(s => night[(s - N0 + N) % N] = AW);
+const nv = nightVitals(night, 7);
+const day = [];
+(() => {
+  const r = rng(42);
+  const walks = [[98, 5], [150, 4], [212, 6]];
+  const screen = [[88, 2], [108, 3], [129, 1], [157, 4], [186, 2], [230, 5], [246, 6], [262, 3], [272, 4], ...PHONE_AT_NIGHT.map(s => [s, 1])];
+  for (let s = 0; s < N; s++) {
+    const i = (s - N0 + N) % N, inNight = i < NLEN;
+    const walk = walks.some(([a, l]) => s >= a && s < a + l);
+    const scr = screen.some(([a, l]) => s >= a && s < a + l);
+    day.push(inNight ? { stage: night[i], hr: nv[i].hr, hrv: nv[i].hrv, screen: scr, walk: false }
+      : { stage: null, hr: Math.round(70 + 6 * Math.sin((s - 120) / N * TAU) + (walk ? 28 + r() * 8 : 0) + (r() - .5) * 6), screen: scr, walk });
+  }
+})();
+const nightSlot = i => (N0 + i) % N;
+
+/* ---------- 1. hero dial ---------- */
+(() => {
+  const box = document.getElementById('dial'), cv = document.getElementById('dialCanvas');
+  const rT = document.getElementById('rT'), rS = document.getElementById('rS'), rV = document.getElementById('rV');
+  const hero = document.querySelector('.hero');
+  let g, R, cx, cy, stat, pos = 252, target = 252, vel = 0, revealed = 0, idle = 0, auto = !reduced, last = 0, shown = -1, running = false;
+  const ang = s => s / N * TAU - Math.PI / 2;
+  const radiusFor = st => [.86, .78, .70, .60][st];
+  function build() {
+    g = fitCanvas(cv); cx = g.w / 2; cy = g.h / 2; R = g.w / 2 - 24;
+    stat = document.createElement('canvas'); stat.width = cv.width; stat.height = cv.height;
+    const x = stat.getContext('2d'), dpr = cv.width / g.w; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // soft track
+    x.lineWidth = R * .28; x.strokeStyle = 'rgba(255,255,255,.035)'; x.beginPath(); x.arc(cx, cy, R * .74, 0, TAU); x.stroke();
+    // hour ticks
+    for (let h = 0; h < 24; h++) { const a = ang(h * 12), big = h % 6 === 0;
+      x.strokeStyle = big ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)'; x.lineWidth = big ? 2 : 1;
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * R * (big ? 1.0 : 1.02), cy + Math.sin(a) * R * (big ? 1.0 : 1.02)); x.lineTo(cx + Math.cos(a) * R * 1.06, cy + Math.sin(a) * R * 1.06); x.stroke(); }
+    // stage wedges
+    for (let s = 0; s < N; s++) { const d = day[s]; if (d.stage === null) continue;
+      x.fillStyle = SCOL[d.stage]; x.beginPath();
+      x.arc(cx, cy, R * .88, ang(s) - .002, ang(s + 1) + .002); x.arc(cx, cy, R * radiusFor(d.stage), ang(s + 1) + .002, ang(s) - .002, true); x.fill(); }
+    // phone use on the rim
+    x.strokeStyle = C.active; x.lineWidth = R * .045; x.lineCap = 'butt';
+    for (let s = 0; s < N; s++) if (day[s].screen) { x.beginPath(); x.arc(cx, cy, R * .945, ang(s), ang(s + 1)); x.stroke(); }
+    // steps: little dots on the day side
+    x.fillStyle = C.ready;
+    for (let s = 0; s < N; s++) if (day[s].walk) { const a = ang(s + .5); x.beginPath(); x.arc(cx + Math.cos(a) * R * .55, cy + Math.sin(a) * R * .55, 2.4, 0, TAU); x.fill(); }
+    // heart rate line
+    const hrR = v => R * (.30 + (Math.min(110, Math.max(45, v)) - 45) / 65 * .2);
+    x.lineWidth = 2; x.lineJoin = 'round';
+    x.strokeStyle = 'rgba(255,111,134,.45)'; x.beginPath();
+    for (let s = 0; s <= N; s++) { const d = day[s % N], a = ang(s + .5), r = hrR(d.hr); s ? x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.stroke();
+    x.strokeStyle = C.heart; x.lineWidth = 2.4; x.beginPath();
+    for (let i = 0; i < NLEN; i++) { const s = nightSlot(i), a = ang(s + .5), r = hrR(day[s].hr); i ? x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.stroke();
+    // labels
+    x.fillStyle = 'rgba(238,241,246,.55)'; x.font = '600 12px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    [['00', 0], ['06', 72], ['12', 144], ['18', 216]].forEach(([t, s]) => { const a = ang(s); x.fillText(t, cx + Math.cos(a) * (R + 16), cy + Math.sin(a) * (R + 16)); });
+  }
+  function readout(s) {
+    const d = day[s];
+    rT.textContent = clock(s);
+    let label, col;
+    if (d.stage === null) { label = d.walk ? 'Awake, walking' : (d.screen ? 'Awake, phone in use' : 'Awake'); col = d.walk ? C.ready : (d.screen ? C.active : C.muted); }
+    else if (d.screen) { label = 'Awake, phone in use'; col = C.active; }
+    else { label = STAGE[d.stage]; col = d.stage === AW ? C.aw : SCOL[d.stage] === C.deep ? '#8E9BFF' : SCOL[d.stage]; }
+    rS.textContent = label; rS.style.color = col;
+    rV.textContent = d.hr + ' bpm' + (d.hrv ? ', HRV ' + d.hrv + ' ms' : '') + (d.stage !== null && d.screen ? '. Counts as awake.' : '');
+    hero.style.setProperty('--glow', d.stage === null ? (d.walk ? C.ready : C.oxy) : (d.stage === AW ? C.life : SCOL[d.stage] === C.deep ? C.sleep : SCOL[d.stage]));
+  }
+  function draw() {
+    const x = g.x; x.clearRect(0, 0, g.w, g.h);
+    if (revealed >= N) x.drawImage(stat, 0, 0, g.w, g.h);
+    else { x.save(); x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, g.w, ang(252), ang(252 + revealed)); x.closePath(); x.clip(); x.drawImage(stat, 0, 0, g.w, g.h); x.restore();
+      x.globalAlpha = .25; x.save(); x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, g.w, ang(252 + revealed), ang(252) + TAU); x.closePath(); x.clip(); x.drawImage(stat, 0, 0, g.w, g.h); x.restore(); x.globalAlpha = 1; }
+    const a = ang(pos), s = ((Math.round(pos - .5) % N) + N) % N, d = day[s];
+    const col = d.stage === null ? 'rgba(238,241,246,.9)' : (d.stage === DEEP ? C.sleep : SCOL[d.stage]);
+    x.strokeStyle = 'rgba(238,241,246,.85)'; x.lineWidth = 2; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(cx + Math.cos(a) * R * .27, cy + Math.sin(a) * R * .27); x.lineTo(cx + Math.cos(a) * R * 1.05, cy + Math.sin(a) * R * 1.05); x.stroke();
+    x.shadowColor = col; x.shadowBlur = 18; x.fillStyle = col; x.beginPath(); x.arc(cx + Math.cos(a) * R * .8, cy + Math.sin(a) * R * .8, 6, 0, TAU); x.fill(); x.shadowBlur = 0;
+    if (s !== shown) { shown = s; readout(s); }
+  }
+  function tick(now) {
+    const dt = Math.min(1 / 30, (now - last) / 1000 || 0); last = now;
+    if (!auto && !reduced && (idle -= dt) <= 0) auto = true;
+    if (auto) target += dt * N / 16;                        // one day in 16 s
+    if (reduced) pos = target; else { const w = 12; vel += (-w * w * (pos - target) - 2 * w * vel) * dt; pos += vel * dt; }
+    revealed = Math.max(revealed, Math.min(N, pos - 252));
+    draw();
+    if (running) requestAnimationFrame(tick);
+  }
+  function aim(e) { const b = cv.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+    if (Math.hypot(x, y) < b.width * .12) return; let a = Math.atan2(x, -y); if (a < 0) a += TAU;
+    const t = a / TAU * N; target = t + Math.round((target - t) / N) * N; auto = false; idle = 5; revealed = N; if (reduced) { pos = target; draw(); } }
+  cv.addEventListener('pointerdown', aim);
+  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse' && e.buttons) aim(e); });
+  const sl = document.getElementById('dialSlider');
+  sl.addEventListener('input', () => { target = +sl.value + Math.round((target - +sl.value) / N) * N; auto = false; idle = 8; revealed = N; });
+  build(); if (reduced) { pos = target = 27.5; revealed = N; } draw();
+  addEventListener('resize', () => { build(); draw(); });
+  onVisible(box, v => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(tick); } else if (!v) running = false; });
+})();
+
+/* ---------- 2. one night strip with detail chips ---------- */
+(() => {
+  const svg = document.getElementById('hypSvg'), box = document.getElementById('hyp'), tip = document.getElementById('hypTip');
+  const NS = 'http://www.w3.org/2000/svg', W = Math.round(Math.max(340, Math.min(930, box.clientWidth || 930))), H = 250, X0 = 44, PW = W - X0, step = PW / NLEN;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const yOf = st => [18, 56, 94, 132][st], bh = 22;
+  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  // totals from the raw night, they never change
+  const asleep = night.filter(s => s !== AW).length * 5, awakeMin = night.filter(s => s !== AW).length ? night.slice(night.findIndex(s => s !== AW)).filter(s => s === AW).length * 5 : 0;
+  let wakes = 0; for (let i = 1; i < NLEN; i++) if (night[i] === AW && night[i - 1] !== AW && night.slice(i).some(s => s !== AW)) wakes++;
+  const deepMin = night.filter(s => s === DEEP).length * 5;
+  const hm = m => Math.floor(m / 60) + 'h ' + pad(m % 60) + 'm';
+  document.getElementById('totals').innerHTML =
+    `<div><b>${hm(asleep)}</b><span>asleep</span></div><div><b>${wakes}</b><span>wake ups</span></div><div><b>${awakeMin} min</b><span>awake in the night</span></div><div><b>${hm(deepMin)}</b><span>deep sleep</span></div>`;
+  // display only: runs shorter than `min` slots take the stage before them
+  const smooth = (st, min) => { if (!min) return st.slice(); const out = st.slice(); let i = 0;
+    while (i < out.length) { let j = i; while (j < out.length && out[j] === out[i]) j++;
+      if (j - i < min && i > 0 && j < out.length) for (let k = i; k < j; k++) out[k] = out[i - 1]; i = j; } return out; };
+  const g = el('g', {}), hr = el('path', { fill: 'none', stroke: C.heart, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  ['Awake', 'REM', 'Light', 'Deep'].forEach((t, k) => { const tx = el('text', { x: 0, y: yOf(k) + 15, fill: C.muted, 'font-size': 12, 'font-weight': 600 }); tx.textContent = t; svg.appendChild(tx); });
+  for (let h = 0; h < 9; h++) { const s = (24 + 23 + h) % 24, i = ((s * 12 - N0) % N + N) % N; if (i >= NLEN || (W < 600 && s % 2)) continue;
+    const x = X0 + i * step; svg.appendChild(el('line', { x1: x, x2: x, y1: 10, y2: 236, stroke: 'rgba(255,255,255,.06)' }));
+    const t = el('text', { x, y: 248, fill: C.muted, 'font-size': 11, 'text-anchor': 'middle' }); t.textContent = pad(s) + ':00'; svg.appendChild(t); }
+  svg.appendChild(g); svg.appendChild(hr);
+  const cur = el('line', { y1: 8, y2: 238, stroke: C.text, 'stroke-width': 1.5, opacity: .9 }); svg.appendChild(cur);
+  const hrY = v => 228 - (v - 45) / 30 * 60;
+  hr.setAttribute('d', nv.map((v, i) => (i ? 'L' : 'M') + (X0 + (i + .5) * step).toFixed(1) + ' ' + hrY(v.hr).toFixed(1)).join(' '));
+  function render(min) {
+    g.innerHTML = ''; const st = smooth(night, min); let i = 0;
+    while (i < NLEN) { let j = i; while (j < NLEN && st[j] === st[i]) j++;
+      const r = el('rect', { x: X0 + i * step, y: yOf(st[i]), width: Math.max(1.5, (j - i) * step), height: bh, rx: 3, fill: SCOL[st[i]] });
+      if (!reduced) { r.style.transition = 'all .5s'; }
+      g.appendChild(r);
+      if (j < NLEN) { const y1 = yOf(st[i]) + bh / 2, y2 = yOf(st[j]) + bh / 2; g.appendChild(el('line', { x1: X0 + j * step, x2: X0 + j * step, y1, y2, stroke: 'rgba(255,255,255,.18)' })); }
+      i = j; }
+  }
+  render(0);
+  document.querySelectorAll('#night .chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#night .chip').forEach(o => o.setAttribute('aria-pressed', o === b)); render(+b.dataset.d); }));
+  let user = false, t0 = 0, run = false;
+  function show(i) { i = Math.max(0, Math.min(NLEN - 1, i)); const x = X0 + (i + .5) * step; cur.setAttribute('x1', x); cur.setAttribute('x2', x);
+    const s = nightSlot(i), rect = svg.getBoundingClientRect(); tip.hidden = false;
+    tip.style.left = Math.max(70, Math.min(rect.width - 70, x / W * rect.width)) + 'px';
+    tip.textContent = clock(s) + ', ' + (day[s].screen ? 'awake, phone in use' : STAGE[night[i]].toLowerCase()) + ', ' + nv[i].hr + ' bpm'; tip.style.top = '0'; }
+  const at = e => { const r = svg.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) / r.width * W - X0) / step); };
+  box.addEventListener('pointermove', e => { user = true; show(at(e)); });
+  box.addEventListener('pointerdown', e => { user = true; show(at(e)); });
+  function loop(now) { if (!user) { if (!t0) t0 = now; show(Math.floor(((now - t0) / 9000 % 1) * NLEN)); } if (run && !user) requestAnimationFrame(loop); }
+  onVisible(box, v => { run = v && !reduced; if (run) requestAnimationFrame(loop); else if (reduced) show(37); });
+})();
+
+/* ---------- 3. scroll trailer ---------- */
+(() => {
+  const sec = document.getElementById('trailer'), stage = document.getElementById('stage'), imgs = [...document.querySelectorAll('#screens img')];
+  const chap = document.getElementById('chapter').firstElementChild, tl = document.getElementById('tl');
+  const CH = [
+    ['Night', 'sleep', 'The night, as it was', 'Sleep stages, every wake up, heart rate through the night. Your last 30 nights at a glance, and the average night they add up to.'],
+    ['Morning', 'ready', 'Compared with you', 'Readiness puts last night\'s resting heart rate, HRV and temperature next to your own usual values, not a stranger\'s average.'],
+    ['Day', 'active', 'Your phone counts too', 'Screen time as a clock next to your sleep, steps from the phone itself. Phone use at night counts as awake.'],
+    ['Month', 'heart', 'A cycle in your temperature', 'Log a period with one tap. The ring\'s night temperature shows the rise after ovulation. An estimate, not birth control.'],
+    ['Year', 'oxy', 'The long view', 'Heart rate, HRV and breathing over weeks, and in the nightly, trends over months and years that mark when something changed and stayed.']];
+  CH.forEach(([n], k) => { const b = document.createElement('button'); b.textContent = n;
+    b.addEventListener('click', () => { const top = sec.getBoundingClientRect().top + scrollY, span = sec.offsetHeight - innerHeight;
+      scrollTo({ top: top + span * (k + .5) / CH.length, behavior: reduced ? 'auto' : 'smooth' }); }); tl.appendChild(b); });
+  const btns = [...tl.children]; let cur = -1, ticking = false;
+  const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>'; tl.appendChild(bar);
+  function setChapter(k) { if (k === cur) return; cur = k; const [, c, h, p] = CH[k];
+    imgs.forEach((im, i) => { im.classList.toggle('on', i === k); if (Math.abs(i - k) <= 1) im.loading = 'eager'; });
+    stage.style.setProperty('--acc', `var(--${c})`);
+    chap.classList.add('out');
+    setTimeout(() => { chap.innerHTML = `<p class="eyebrow" style="--c:var(--${c})">${CH[k][0]}</p><h2>${h}</h2><p>${p}</p>`; chap.classList.remove('out'); }, reduced ? 0 : 220);
+    btns.forEach((b, i) => b.classList.toggle('on', i === k)); }
+  function update() { ticking = false; const r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+    const p = Math.max(0, Math.min(.9999, -r.top / span)), f = p * CH.length, k = Math.floor(f);
+    setChapter(k); bar.firstChild.style.transform = `scaleX(${p})`; }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  addEventListener('resize', update); update();
+})();
+
+/* ---------- 4. a year as a spiral ---------- */
+(() => {
+  const box = document.getElementById('spiral'), cv = document.getElementById('spiralCanvas'), tip = document.getElementById('spTip');
+  const r = rng(2026), Y = [], start = Date.UTC(2026, 0, 1);
+  let cycStart = 3, cycLen = 28;
+  for (let i = 0; i < 365; i++) {
+    if (i - cycStart >= cycLen) { cycStart = i; cycLen = 27 + Math.floor(r() * 4); }
+    const cd = i - cycStart, season = Math.cos((i - 15) / 365 * TAU);
+    const bad = r() < .08;
+    const score = Math.round(Math.max(48, Math.min(96, 76 + 5 * season + (r() - .5) * 14 - (bad ? 16 : 0))));
+    const rhr = Math.round((i > 72 ? 55 : 59) + .7 * season + (r() - .5) * 3 + (bad ? 3 : 0));
+    const temp = +((cd >= cycLen - 13 ? .28 : -.12) + (r() - .5) * .16).toFixed(2);
+    Y.push({ score, rhr, temp, date: new Date(start + i * 864e5) });
+  }
+  const mix = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
+    return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+  const ramp = (stops, t) => { t = Math.max(0, Math.min(1, t)); const n = stops.length - 1, i = Math.min(n - 1, Math.floor(t * n)); return mix(stops[i], stops[i + 1], t * n - i); };
+  const MODES = {
+    score: { col: d => ramp(['#1E2766', '#5D79F2', '#8E9BFF', '#E9ECF2'], (d.score - 60) / 32), g: 'linear-gradient(90deg,#1E2766,#5D79F2,#8E9BFF,#E9ECF2)', lo: 'lower', hi: 'higher',
+      text: 'Lighter nights scored better. Summer was a little better, and the dark dots scattered through the year are the rough nights after a late evening.' },
+    rhr: { col: d => ramp(['#6BD3B4', '#FFD27A', '#FF6F86'], (d.rhr - 52) / 10), g: 'linear-gradient(90deg,#6BD3B4,#FFD27A,#FF6F86)', lo: '52 bpm', hi: '62 bpm',
+      text: 'Resting heart rate stepped down in mid March and stayed there: from the fourth turn on, the spiral turns green. In the app, trends mark changes like this.' },
+    temp: { col: d => ramp(['#3E6FB8', '#7CC8FF', '#FFD27A', '#FFB46B'], (d.temp + .3) / .75), g: 'linear-gradient(90deg,#3E6FB8,#7CC8FF,#FFD27A,#FFB46B)', lo: 'cooler', hi: 'warmer',
+      text: 'One turn is about one cycle, so the warm nights after each ovulation line up like spokes. This is the rise the period tracker reads from the ring.' } };
+  let mode = 'score', g, R, cx, cy, grown = reduced ? 365 : 0, run = false, t0 = 0, pts = [];
+  const TURN = 28.6;
+  function layout() { g = fitCanvas(cv); cx = g.w / 2; cy = g.h / 2; R = g.w / 2 - 10;
+    pts = Y.map((d, i) => { const a = i / TURN * TAU - Math.PI / 2, rr = R * (.14 + .84 * i / 364); return { x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, s: Math.max(2.2, R * (.012 + .016 * i / 364)) }; }); }
+  function draw() { const x = g.x; x.clearRect(0, 0, g.w, g.h); const f = MODES[mode].col;
+    x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1; x.beginPath();
+    pts.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)); x.stroke();
+    for (let i = 0; i < Math.min(365, grown); i++) { const p = pts[i], k = Math.min(1, grown - i); x.globalAlpha = k; x.fillStyle = f(Y[i]); x.beginPath(); x.arc(p.x, p.y, p.s * (0.4 + .6 * k), 0, TAU); x.fill(); }
+    x.globalAlpha = 1; x.fillStyle = 'rgba(238,241,246,.6)'; x.font = '600 12px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Jan', cx, cy - R * .14 + 18); }
+  function setMode(m) { mode = m; const M = MODES[m]; document.getElementById('modeText').textContent = M.text;
+    document.getElementById('scale').innerHTML = `<span>${M.lo}</span><i style="--g:${M.g}"></i><span>${M.hi}</span>`;
+    document.querySelectorAll('#modes .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); if (g) draw(); }
+  document.querySelectorAll('#modes .chip').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  function loop(now) { if (!t0) t0 = now; grown = (now - t0) / 2600 * 366; draw(); if (run && grown < 366) requestAnimationFrame(loop); }
+  layout(); setMode('score'); draw();
+  addEventListener('resize', () => { layout(); draw(); });
+  onVisible(box, v => { if (v && !run && grown < 365) { run = true; requestAnimationFrame(loop); } }, { threshold: .35 });
+  const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  function pick(e) { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = -1, bd = 400;
+    pts.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = i; } });
+    if (best < 0) { tip.hidden = true; return; } const d = Y[best], p = pts[best];
+    tip.hidden = false; tip.style.left = Math.max(80, Math.min(b.width - 80, p.x)) + 'px'; tip.style.top = (p.y - 44) + 'px';
+    tip.textContent = fmt(d.date) + ': ' + (mode === 'score' ? 'sleep score ' + d.score : mode === 'rhr' ? 'resting heart rate ' + d.rhr + ' bpm' : (d.temp > 0 ? '+' : '') + d.temp.toFixed(2) + ' °C from usual'); }
+  cv.addEventListener('pointermove', pick); cv.addEventListener('pointerdown', pick); cv.addEventListener('pointerleave', () => tip.hidden = true);
+})();
+
+/* ---------- 5. ring to phone, and the wall where the internet would be ---------- */
+(() => {
+  const cv = document.getElementById('flowCanvas'); let g, run = false, P = [], last = 0, acc = 0;
+  const r = rng(5);
+  function geo() { const w = g.w, h = g.h; return { ring: { x: w * .14, y: h * .62 }, phone: { x: w * .5, y: h * .62, w: w * .13, h: w * .26 }, wallY: h * .26, cloud: { x: w * .84, y: h * .16 } }; }
+  function drawScene(G) { const x = g.x, w = g.w, h = g.h;
+    // wall
+    x.setLineDash([7, 7]); x.strokeStyle = 'rgba(255,111,134,.55)'; x.lineWidth = 2; x.beginPath(); x.moveTo(w * .05, G.wallY); x.lineTo(w * .95, G.wallY); x.stroke(); x.setLineDash([]);
+    x.fillStyle = 'rgba(255,111,134,.9)'; x.font = '700 ' + Math.max(11, w * .022) + 'px system-ui, sans-serif'; x.textAlign = 'left'; x.fillText('NO INTERNET PERMISSION', w * .05, G.wallY - 10);
+    // cloud, crossed out
+    const c = G.cloud, s = w * .05; x.fillStyle = 'rgba(255,255,255,.08)'; x.beginPath(); x.arc(c.x - s * .7, c.y + s * .2, s * .55, 0, TAU); x.arc(c.x, c.y - s * .1, s * .75, 0, TAU); x.arc(c.x + s * .75, c.y + s * .2, s * .5, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(255,111,134,.8)'; x.lineWidth = 3; x.beginPath(); x.moveTo(c.x - s, c.y - s * .7); x.lineTo(c.x + s, c.y + s * .8); x.stroke();
+    // ring
+    const R = G.ring; x.strokeStyle = C.text; x.lineWidth = w * .016; x.beginPath(); x.ellipse(R.x, R.y, w * .055, w * .045, 0, 0, TAU); x.stroke();
+    x.fillStyle = C.muted; x.font = '600 ' + Math.max(11, w * .022) + 'px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Your ring', R.x, R.y + w * .09);
+    // phone
+    const p = G.phone; x.fillStyle = '#0A0E17'; x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 2;
+    x.beginPath(); x.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.w * .18); x.fill(); x.stroke();
+    // mini chart inside the phone
+    x.strokeStyle = C.sleep; x.lineWidth = 2; x.beginPath();
+    for (let i = 0; i < 12; i++) { const xx = p.x - p.w * .35 + i * p.w * .7 / 11, yy = p.y + p.h * .1 - Math.sin(i * .9 + performance.now() / 900) * p.h * .07 - i * p.h * .012; i ? x.lineTo(xx, yy) : x.moveTo(xx, yy); }
+    x.stroke();
+    x.fillStyle = C.muted; x.fillText('Your phone', p.x, p.y + p.h / 2 + w * .045);
+    x.fillStyle = C.ready; x.fillText('stays here', p.x, p.y - p.h / 2 - w * .025); }
+  function step(dt, G) {
+    acc += dt; while (acc > .09) { acc -= .09; P.push({ x: G.ring.x, y: G.ring.y, t: 0, k: 0, up: r() < .3, c: [C.sleep, C.heart, C.ready, C.temp, C.oxy][Math.floor(r() * 5)] }); }
+    P.forEach(p => { p.t += dt;
+      if (p.k === 0) { const u = Math.min(1, p.t / 1.4), cx = (G.ring.x + G.phone.x) / 2, cy = G.ring.y - g.h * .22;
+        p.x = (1 - u) ** 2 * G.ring.x + 2 * (1 - u) * u * cx + u * u * G.phone.x; p.y = (1 - u) ** 2 * G.ring.y + 2 * (1 - u) * u * cy + u * u * G.phone.y;
+        if (u >= 1) { p.k = p.up ? 1 : 9; p.t = 0; p.vx = (G.cloud.x - G.phone.x) * .55; p.vy = -g.h * .9; } }
+      else if (p.k === 1) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.y <= G.wallY + 4) { p.k = 2; p.vy = g.h * .2; p.vx *= -.25; } }
+      else if (p.k === 2) { p.vy += g.h * 1.4 * dt; p.x += p.vx * dt; p.y += p.vy * dt; const dx = G.phone.x - p.x; p.vx += dx * 3 * dt; if (p.y >= G.phone.y) p.k = 9; } });
+    P = P.filter(p => p.k !== 9);
+  }
+  function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; const G = geo(); step(dt, G);
+    g.x.clearRect(0, 0, g.w, g.h); drawScene(G);
+    P.forEach(p => { g.x.fillStyle = p.c; g.x.shadowColor = p.c; g.x.shadowBlur = 10; g.x.beginPath(); g.x.arc(p.x, p.y, 3.2, 0, TAU); g.x.fill(); }); g.x.shadowBlur = 0;
+    if (run) requestAnimationFrame(frame); }
+  g = fitCanvas(cv); addEventListener('resize', () => { g = fitCanvas(cv); if (!run) frame(performance.now()); });
+  if (reduced) frame(performance.now());
+  else onVisible(cv, v => { if (v && !run) { run = true; last = performance.now(); requestAnimationFrame(frame); } else if (!v) run = false; });
+})();
+
+/* ---------- request counter: counted live, honest ---------- */
+(() => {
+  const out = document.getElementById('reqs'), seen = new Set();
+  const isOther = n => { try { const u = new URL(n, location.href); return /^https?:$/.test(u.protocol) && u.origin !== location.origin; } catch (e) { return false; } };
+  const add = list => { list.forEach(e => { if (isOther(e.name)) seen.add(e.name); }); out.textContent = seen.size; };
+  add(performance.getEntriesByType('resource'));
+  try { new PerformanceObserver(l => add(l.getEntries())).observe({ type: 'resource', buffered: true }); } catch (e) { }
+})();
+
+/* ---------- 6. find the ring ---------- */
+(() => {
+  const room = document.getElementById('room'), cv = document.getElementById('roomCanvas'), dbm = document.getElementById('dbm'), hot = document.getElementById('hot');
+  const hint = document.getElementById('hint'), again = document.getElementById('again');
+  let g, ring, trail = [], found = false, prev = null, seed = 11, t0 = 0, pulse = 0;
+  const rr = () => { const r = rng(seed++); return { x: .15 + r() * .7, y: .2 + r() * .6 }; };
+  const rssi = (p) => { const dx = (p.x - ring.x) * 6, dy = (p.y - ring.y) * 4.5, d = Math.max(.3, Math.hypot(dx, dy));
+    return Math.round(Math.max(-95, Math.min(-45, -45 - 25 * Math.log10(d / .3))) + (Math.random() - .5) * 4); };
+  const colFor = v => { const t = (v + 95) / 50, s = ['#7CC8FF', '#8E9BFF', '#FFD27A', '#FF6F86']; const n = 3, i = Math.min(2, Math.floor(t * n)), f = t * n - i;
+    const p = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)), A = p(s[i]), B = p(s[i + 1]); return `rgb(${A.map((a, k) => Math.round(a + (B[k] - a) * f))})`; };
+  function draw() { const x = g.x, w = g.w, h = g.h; x.clearRect(0, 0, w, h);
+    // floor plan
+    x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1;
+    for (let i = 1; i < 6; i++) { x.beginPath(); x.moveTo(i * w / 6, 0); x.lineTo(i * w / 6, h); x.stroke(); }
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, i * h / 4); x.lineTo(w, i * h / 4); x.stroke(); }
+    x.fillStyle = 'rgba(255,255,255,.045)'; x.beginPath(); x.roundRect(w * .06, h * .08, w * .3, h * .36, 14); x.fill(); x.beginPath(); x.roundRect(w * .62, h * .6, w * .32, h * .3, 14); x.fill();
+    x.fillStyle = 'rgba(238,241,246,.35)'; x.font = '600 12px system-ui, sans-serif'; x.fillText('bed', w * .08, h * .08 + 20); x.fillText('sofa', w * .64, h * .6 + 20);
+    // trail
+    trail.forEach((p, i) => { x.globalAlpha = .25 + .75 * i / trail.length; x.fillStyle = colFor(p.v); x.beginPath(); x.arc(p.x * w, p.y * h, 5, 0, TAU); x.fill(); }); x.globalAlpha = 1;
+    if (found) { pulse += .02; const px = ring.x * w, py = ring.y * h;
+      for (let k = 0; k < 3; k++) { const ph = (pulse + k / 3) % 1; x.strokeStyle = `rgba(255,180,107,${1 - ph})`; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 10 + ph * 60, 0, TAU); x.stroke(); }
+      x.strokeStyle = C.text; x.lineWidth = 5; x.beginPath(); x.ellipse(px, py, 13, 10, 0, 0, TAU); x.stroke(); requestAnimationFrame(draw); }
+    const last = trail[trail.length - 1]; if (last && !found) { x.strokeStyle = C.text; x.lineWidth = 2; x.beginPath(); x.arc(last.x * w, last.y * h, 12, 0, TAU); x.stroke(); }
+  }
+  function move(e) { if (found) return; const b = cv.getBoundingClientRect(), p = { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height };
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return; hint.hidden = true;
+    const v = rssi(p); trail.push({ ...p, v }); if (trail.length > 220) trail.shift();
+    dbm.textContent = v + ' dBm'; dbm.style.color = colFor(v);
+    if (prev !== null && Math.abs(v - prev) > 2) hot.textContent = v > prev ? 'Warmer' : 'Colder'; prev = v;
+    if (v >= -52) { found = true; dbm.textContent = 'Found it'; hot.textContent = 'In the app, this is your real ring'; again.hidden = false; }
+    draw(); }
+  room.addEventListener('pointermove', move); room.addEventListener('pointerdown', move);
+  again.addEventListener('click', e => { e.stopPropagation(); found = false; trail = []; prev = null; ring = rr(); again.hidden = true; hint.hidden = false; dbm.textContent = 'Move to search'; dbm.style.color = ''; hot.textContent = 'Signal in dBm, closer to 0 is stronger'; draw(); });
+  g = fitCanvas(cv); ring = rr(); draw(); addEventListener('resize', () => { g = fitCanvas(cv); draw(); });
+})();
+
+/* ---------- small things ---------- */
+const nav = document.getElementById('nav');
+addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 40), { passive: true });
+const rev = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rev.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll('.reveal').forEach(el => rev.observe(el));
+})();
+</script>
 </body>
 </html>
