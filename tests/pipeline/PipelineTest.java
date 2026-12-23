@@ -13919,9 +13919,48 @@ public class PipelineTest {
                 && app.openring.core.ClockAhead.screenFrom(fresh.screenGoOnFrom(now), now * 1000, now * 1000 - 864000000L) == now * 1000 - 864000000L, null);
         Db none = Db.get(phone254("openring607-none"));
         check("#607 without sessions: none, and nothing noted", none.screenGoOnFrom(now) == -1 && none.kv("screen_ahead", null) == null, null);
-        // ScreenUse needs Android's usage log and is not compiled here: it must take its start from the two tested above
+        // the apps in front: an app range from the clock that was ahead must not stop the read of the apps until its date
+        // comes, nor make it start there (Android keeps its log about a week, the apps in between would be lost for good)
+        Db ap = Db.get(phone254("openring607-apps"));
+        java.util.Map<String, java.util.List<double[]>> apps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        apps.put("a.real", new java.util.ArrayList<double[]>(java.util.Arrays.asList(new double[] {now - 7200, now - 7000}, new double[] {now - 3600, now - 3500})));
+        apps.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        ap.putApps(apps);
+        long tenDays = 10L * 86400;
+        check("#607 the apps read goes on from the newest app up to now, not from the future one", ap.appsGoOnFrom(now) == now - 3600, ap.appsGoOnFrom(now));
+        check("#607 the read of the apps starts there (not at now, which read no apps until the future date)",
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now) == now - 3600,
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now));
+        check("#607 the future app is noted aside", app.openring.core.ClockAhead.starts(ap.kv("apps_ahead", null)).contains((double) ahead), ap.kv("apps_ahead", null));
+        String appsNoted = ap.kv("apps_ahead", null);
+        check("#607 asked twice, the apps note stays the same", ap.appsGoOnFrom(now) == now - 3600 && appsNoted.equals(ap.kv("apps_ahead", null)), ap.kv("apps_ahead", null));
+        java.util.Map<String, java.util.List<double[]>> laterApps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        laterApps.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead - 600, ahead - 500})));
+        ap.putApps(laterApps);
+        check("#607 the apps read goes on from the newest real app, before the future date", ap.appsGoOnFrom(ahead - 60) == ahead - 600, ap.appsGoOnFrom(ahead - 60));
+        check("#607 and after it: the apps since the last read are read, not only those from the future date on",
+                ap.appsGoOnFrom(ahead + 120) == ahead - 600
+                        && ScreenTime.appsReadFrom(false, ahead + 120 - tenDays, ahead - 600, ap.appsGoOnFrom(ahead + 120), ahead + 120) == ahead - 600,
+                ap.appsGoOnFrom(ahead + 120));
+        check("#607 the app rows stay stored as they were (the future one too)", ap.count("SELECT COUNT(*) FROM apps") == 4
+                && ap.count("SELECT COUNT(*) FROM apps WHERE pkg = 'b.ahead' AND start = " + ahead + " AND stop = " + (ahead + 60)) == 1
+                && ap.count("SELECT COUNT(*) FROM apps WHERE start < " + (ahead - 600)) == 2, ap.count("SELECT COUNT(*) FROM apps"));
+        Db apNone = Db.get(phone254("openring607-apps-none"));
+        java.util.Map<String, java.util.List<double[]>> plain = new java.util.TreeMap<String, java.util.List<double[]>>();
+        plain.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {now - 3600, now - 3500})));
+        apNone.putApps(plain);
+        check("#607 without future apps: the newest app as before, and nothing noted", apNone.appsGoOnFrom(now) == now - 3600
+                && apNone.appsGoOnFrom(now) == apNone.appsNewest() && apNone.kv("apps_ahead", null) == null, null);
+        Db apOnly = Db.get(phone254("openring607-apps-only"));
+        java.util.Map<String, java.util.List<double[]>> onlyAhead = new java.util.TreeMap<String, java.util.List<double[]>>();
+        onlyAhead.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        apOnly.putApps(onlyAhead);
+        check("#607 with only future apps there is none to go on from (read like no app yet)", apOnly.appsGoOnFrom(now) == -1
+                && ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, apOnly.appsGoOnFrom(now), now) == now - 3600, null);
+        // ScreenUse needs Android's usage log and is not compiled here: it must take its start from the ones tested above
         String su = new String(java.nio.file.Files.readAllBytes(new java.io.File("app/src/main/java/app/openring/data/ScreenUse.java").toPath()), "UTF-8");
         check("#607 ScreenUse starts its read where these say", su.contains("ClockAhead.screenFrom(db.screenGoOnFrom(now / 1000.0), now, back)"), null);
+        check("#607 ScreenUse starts the apps where these say", su.contains("db.appsGoOnFrom(now / 1000.0)") && !su.contains("db.appsNewest()"), null);
     }
 
     /**

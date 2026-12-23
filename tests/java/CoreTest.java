@@ -10234,10 +10234,6 @@ public class CoreTest {
      * the transfer (also boot 40, 1 hour up, counters 800 and 1,500) under one id make up a 48,500 step interval over about 10
      * days, which passes the speed check. {@code PhoneSteps.samePhone} tells the new phone by the mark of the last reading.
      */
-    /**
-     * Code review of the device choice: Sync with only a watch asked for Bluetooth without the Sync bookkeeping, so after two
-     * refusals nothing happened, and after allowing it the watch did not sync; the main screen never asked a watch only person.
-     */
     /** Issue #607: when a stored time counts as from a clock that was ahead, and the notes of what was set aside. */
     static void clockAhead607() {
         double now = 1700000000;
@@ -10276,6 +10272,10 @@ public class CoreTest {
                 && app.openring.core.ClockAhead.starts("1.5,x,,NaN,Infinity,2").equals(new java.util.TreeSet<Double>(java.util.Arrays.asList(1.5, 2.0))));
     }
 
+    /**
+     * Code review of the device choice: Sync with only a watch asked for Bluetooth without the Sync bookkeeping, so after two
+     * refusals nothing happened, and after allowing it the watch did not sync; the main screen never asked a watch only person.
+     */
     static void syncAccess373() {
         int watchOnly = KeyState.of(false, false, app.openring.core.Start.noRing(false, true));
         check("#373 access: the main screen asks a watch only person for Bluetooth", SyncPlan.asksBluetooth(false, watchOnly, true));
