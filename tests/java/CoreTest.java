@@ -6828,11 +6828,25 @@ public class CoreTest {
         java.util.List<String> copied = new java.util.ArrayList<String>();
         while (put.find()) copied.add(put.group(1));
         check("#604 an untrusted intent keeps exactly the open extras", copied.equals(LaunchExtras.OPEN), copied);
-        // every intent this app makes for the main screen with an extra beyond the open ones carries the key
-        java.util.List<String> unmarked = new java.util.ArrayList<String>();
-        for (String f : new String[] {"ui/SetupActivity.java", "ui/SettingsActivity.java", "ui/BadgesActivity.java", "ui/MainActivity.java",
-                "sync/SoundReminder.java", "sync/SoundService.java", "sync/PeriodReminder.java", "sync/SyncService.java"}) {
-            String code = src("app/src/main/java/app/openring/" + f);
+        // every intent this app makes for the main screen with an extra beyond the open ones carries the key: every source
+        // file that names MainActivity.class is looked at, so a new one cannot be missed (review of f02cef0)
+        java.util.List<String> unmarked = new java.util.ArrayList<String>(), scanned = new java.util.ArrayList<String>();
+        java.util.List<java.nio.file.Path> sources = new java.util.ArrayList<java.nio.file.Path>();
+        java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(new java.io.File("app/src/main/java").toPath());
+        try {
+            for (java.util.Iterator<java.nio.file.Path> it = walk.iterator(); it.hasNext();) {
+                java.nio.file.Path x = it.next();
+                if (x.toString().endsWith(".java")) sources.add(x);
+            }
+        } finally {
+            walk.close();
+        }
+        java.util.Collections.sort(sources);
+        for (java.nio.file.Path path : sources) {
+            String code = src(path.toString());
+            if (!code.contains("MainActivity.class")) continue;
+            String f = new java.io.File("app/src/main/java/app/openring").toPath().relativize(path).toString().replace('\\', '/');
+            scanned.add(f);
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("MainActivity\\.class\\)\\)?((?:\\s*\\.putExtra\\(\"[a-z_]+\"[^;]*?)*)").matcher(code);
             while (m.find()) {
                 java.util.regex.Matcher ex = java.util.regex.Pattern.compile("putExtra\\(\"([a-z_]+)\"").matcher(m.group(1));
@@ -6843,6 +6857,9 @@ public class CoreTest {
                 if (!closed && !marked) unmarked.add(f + " at " + at);
             }
         }
+        check("#604 the scan finds the files that make intents for the main screen", scanned.containsAll(java.util.Arrays.asList("ui/SetupActivity.java",
+                "ui/SettingsActivity.java", "ui/BadgesActivity.java", "ui/MainActivity.java", "sync/SoundReminder.java", "sync/SoundService.java",
+                "sync/PeriodReminder.java", "sync/SyncService.java")), scanned);
         check("#604 every intent of this app with a test or action extra carries the key", unmarked.isEmpty(), unmarked);
         String manifest = src("app/src/main/AndroidManifest.xml");
         int a = manifest.indexOf("android:name=\"" + LaunchExtras.TEST_ENTRY + "\"");
