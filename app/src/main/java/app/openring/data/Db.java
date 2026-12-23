@@ -1454,14 +1454,37 @@ public final class Db extends SQLiteOpenHelper {
         return out;
     }
 
+    /** kv: the starts of the screen sessions a clock that was ahead dated after now ({@link #screenGoOnFrom}). */
+    static final String SCREEN_AHEAD = "screen_ahead";
+
     /**
-     * Start of the newest stored screen session at or before {@code limit} (unix seconds), or -1: a session dated in the
-     * future by a clock that was ahead must not stop the next reads (issue #607).
+     * Start of the newest stored screen session the next read goes on from (unix seconds), or -1: the newest one, but
+     * sessions that started after {@code now} (a clock that was ahead, issue #607) are noted in {@link #SCREEN_AHEAD} and
+     * left aside for good, also once their date has come, so the read neither asks for the future nor skips the real use
+     * from before that date (review of b838568). Only that key is written: the sessions stay stored as they are.
      */
-    public double screenStartUpTo(double limit) {
-        Cursor c = getReadableDatabase().rawQuery("SELECT MAX(start) FROM screen WHERE start <= ?", new String[] {String.valueOf(limit)});
+    public double screenGoOnFrom(double now) {
+        double last = screenStart(false);
+        String have = kv(SCREEN_AHEAD, null);
+        if (have == null && !(last > now)) return last;
+        java.util.TreeSet<Double> aside = app.openring.core.ClockAhead.starts(have);
+        if (last > now) {
+            Cursor c = getReadableDatabase().rawQuery("SELECT start FROM screen WHERE start > ?", new String[] {String.valueOf(now)});
+            try {
+                while (c.moveToNext()) aside.add(c.getDouble(0));
+            } finally {
+                c.close();
+            }
+            String v = app.openring.core.ClockAhead.starts(aside);
+            if (!v.equals(have)) put(SCREEN_AHEAD, v);
+        }
+        Cursor c = getReadableDatabase().rawQuery("SELECT start FROM screen WHERE start <= ? ORDER BY start DESC", new String[] {String.valueOf(now)});
         try {
-            return c.moveToFirst() && !c.isNull(0) ? c.getDouble(0) : -1;
+            while (c.moveToNext()) {
+                double s = c.getDouble(0);
+                if (!aside.contains(s)) return s;
+            }
+            return -1;
         } finally {
             c.close();
         }

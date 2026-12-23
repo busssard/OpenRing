@@ -1289,7 +1289,11 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   an answer cut off after another one was never asked again). T is noted in kv `watch_cursor_<type>_<address>` in the
   transaction that stores the session's rows, never moves back, and is worked out again from the raw messages
   (`WatchStore.fromRaw`, `Records.newestComplete`) when not noted: after an update, a new decoder, a restore or pairing
-  another ring (which empties kv). Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
+  another ring (which empties kv). A whole answer with a record more than 1 hour after now (the phone's clock was ahead,
+  issue #607) sets its session aside for good in kv `watch_ahead_<type>_<address>` (`ClockAhead.Aside`: newest record of the
+  other sessions, newest session looked at, the sessions aside); once that key exists the request starts from it, before and
+  after the wrong date comes. The screen read does the same with kv `screen_ahead` (session starts after now, `Db.screenGoOnFrom`).
+  The records stay stored at their wrong dates. Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
   them, a restore carries the phone's raw messages and devices into the restored file like the period log (same step of
   `Db.replaceWith`, the phone's row wins, any failure puts the old file back) and works the rows out again. A damaged phone
   file loses its watch rows with its period log (the restore says so). Days come from the `zones` table
