@@ -36,6 +36,8 @@ public final class ChartDevices {
         "Your watch alone, its gaps left empty." + KEPT,
         "Ring and watch over each other, touch reads both." + KEPT,
     };
+    /** Both on the night chart (phase 1b2): two stage rows, not two lines over each other. */
+    private static final String BOTH_ROWS = "Ring above, watch below, touch reads both." + KEPT;
 
     /** How many choices there are. */
     public static int count() {
@@ -55,6 +57,11 @@ public final class ChartDevices {
     /** The line under the chips that says what the chart draws. */
     public static String note(int choice) {
         return NOTES[valid(choice)];
+    }
+
+    /** As {@link #note}; {@code rows}: a chart that draws Both as two rows, one above the other (the night's stages, phase 1b2). */
+    public static String note(int choice, boolean rows) {
+        return rows && valid(choice) == BOTH ? BOTH_ROWS : note(choice);
     }
 
     /** A choice that is one of the four, else {@link #MAIN}. */
@@ -140,11 +147,12 @@ public final class ChartDevices {
 
     /** Every text of the chips, for the tests. */
     public static String[] texts() {
-        String[] out = new String[CHIPS.length + MENU.length + NOTES.length + 1];
+        String[] out = new String[CHIPS.length + MENU.length + NOTES.length + 2];
         int k = 0;
         for (String s : CHIPS) out[k++] = s;
         for (String s : MENU) out[k++] = s;
         for (String s : NOTES) out[k++] = s;
+        out[k++] = BOTH_ROWS;
         out[k] = SHOW;
         return out;
     }
