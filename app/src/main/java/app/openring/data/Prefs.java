@@ -668,7 +668,11 @@ public final class Prefs {
         seal("pending_key_enc", "pending_key_iv");
         String[] r = seal("key_enc", "key_iv");
         if (r == null) return null;
-        if (r[0] != null) return app.openring.core.KeySeal.SEALED;
+        if (r[0] != null) {
+            // a later failure in this app run is said again (review of #634)
+            plainNoted = false;
+            return app.openring.core.KeySeal.SEALED;
+        }
         if (plainNoted) return null;
         plainNoted = true;
         return app.openring.core.KeySeal.stillPlain(r[1]);
@@ -686,8 +690,10 @@ public final class Prefs {
             boolean written = sp.edit().putString(encName, s.enc).putString(ivName, s.iv).commit();
             byte[] back = decrypt(encName, ivName);
             if (!written || !java.util.Arrays.equals(back, key)) {
-                sp.edit().putString(encName, plain).remove(ivName).commit();
-                return new String[]{null, written ? "the stored key did not read back the same" : "the settings could not be written"};
+                boolean restored = sp.edit().putString(encName, plain).remove(ivName).commit();
+                String why = written ? "the stored key did not read back the same" : "the settings could not be written";
+                // the plain value is in memory either way; on disk the last good write stays (review of #634)
+                return new String[]{null, restored ? why : why + ", and the plain key could not be written back"};
             }
             return new String[]{"sealed", null};
         }
@@ -787,7 +793,7 @@ public final class Prefs {
             return KEYSTORE.open(enc, sp.getString(ivName, ""));
         } catch (Exception e) {
             // the stored value stays as it is: a lock that fails only for a while reads it again later (issue #199)
-            if ("key_enc".equals(encName)) keyError = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            if ("key_enc".equals(encName)) keyError = app.openring.core.KeySeal.reason(e);
             return null;
         }
     }

@@ -54,11 +54,12 @@ javac -nowarn -source 8 -target 8 -Xlint:-options -d "$OUT" \
   app/src/main/java/app/openring/data/Exporter.java app/src/main/java/app/openring/data/TempCopies.java app/src/main/java/app/openring/data/FileCopy.java app/src/main/java/app/openring/data/TableRows.java app/src/main/java/app/openring/data/BeforeUpdate.java app/src/main/java/app/openring/data/AutoBackup.java tests/pipeline/PipelineTest.java tests/pipeline/TrendsPipelineTest.java tests/pipeline/ExportPipelineTest.java tests/pipeline/EffectPipelineTest.java tests/pipeline/TempPipelineTest.java tests/pipeline/RestorePipelineTest.java tests/pipeline/UnreadablePipelineTest.java
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" PipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TrendsPipelineTest
-# the ring key when the Keystore fails (issue #550), with a made up AndroidKeyStore provider, on lines of its own
-javac -nowarn -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/pipeline/KeySealPipelineTest.java
-TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" KeySealPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" ExportPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" EffectPipelineTest
+# the ring key when the Keystore fails (issue #550), with a made up AndroidKeyStore provider, on lines of its own
+# (after EffectPipelineTest, away from the lines other open pull requests add)
+javac -nowarn -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/pipeline/KeySealPipelineTest.java
+TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" KeySealPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TempPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" RestorePipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" UnreadablePipelineTest

@@ -2,6 +2,8 @@ package android.content;
 import java.util.HashMap;
 import java.util.Map;
 public class SharedPreferences {
+    /** Tests only: this many next commits return false (a disk that could not be written; the values are in memory, as on Android). */
+    public static volatile int failCommits;
     final Map<String, Object> m = new HashMap<String, Object>();
     public int getInt(String k, int d) { Object v = m.get(k); return v == null ? d : (Integer) v; }
     public long getLong(String k, long d) { Object v = m.get(k); return v == null ? d : (Long) v; }
@@ -18,6 +20,9 @@ public class SharedPreferences {
         public Editor putString(String k, String v) { p.m.put(k, v); return this; }
         public Editor remove(String k) { p.m.remove(k); return this; }
         public void apply() {}
-        public boolean commit() { return true; }
+        public boolean commit() {
+            if (failCommits > 0) { failCommits--; return false; }
+            return true;
+        }
     }
 }

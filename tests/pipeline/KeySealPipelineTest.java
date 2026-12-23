@@ -36,7 +36,7 @@ import app.openring.data.Prefs;
  * readable when it fails (plain, as older versions wrote); {@code sealPlainKey} encrypts a plain key once it works, only
  * with a sealed pair that reads back the same key, and puts the plain value back after any failure; a pairing at the same
  * moment wins; a key this phone cannot read (#199) is never touched. Made up keys and the demo's made up events only.
- * Run by tests/run_pipeline.sh after TrendsPipelineTest.
+ * Run by tests/run_pipeline.sh after EffectPipelineTest.
  */
 public class KeySealPipelineTest {
     static int passed, failed;
@@ -170,6 +170,7 @@ public class KeySealPipelineTest {
         failingThenWorking();
         olderPlainKeyWithHistory();
         failsAtEachStep();
+        settingsNotWritten();
         pairingAtTheSameTime();
         restores();
         pendingKey();
@@ -209,6 +210,38 @@ public class KeySealPipelineTest {
         String sealed = enc(c), sealedIv = iv(c);
         check("working again: a second call changes nothing", p.sealPlainKey() == null && sealed.equals(enc(c)) && sealedIv.equals(iv(c)), null);
         check("working again: the rest of the pairing stays", p.setupDone() && "2X0001".equals(p.serial()), null);
+        // review of #634: after the key was sealed, a later failure in the same app run gets its line again
+        keystoreFails();
+        check("failing later: a new pairing is kept plain", p.pairDone(K2, null, "2X0002", "Paired", true) && KeySeal.isPlain(enc(c)), enc(c));
+        line = p.sealPlainKey();
+        check("failing later in the same run: the Bluetooth log says it again", line != null && line.contains("kept without encryption"), line);
+        keystoreWorks();
+        check("failing later: sealed at the next try", KeySeal.SEALED.equals(p.sealPlainKey()) && Arrays.equals(p.loadKey(), K2), enc(c));
+    }
+
+    /**
+     * Review of #634: the settings could not be written. The sealed pair's write fails: the plain value goes back, the key
+     * reads, the line says why. The write back fails too: the line says that as well (a reason of its own).
+     */
+    static void settingsNotWritten() throws Exception {
+        for (int n = 1; n <= 2; n++) {
+            Context c = fresh("key550-commit" + n);
+            sp(c).edit().putString("key_enc", PLAIN1).commit();
+            Prefs p = Prefs.of(c);
+            SharedPreferences.failCommits = n;
+            String line;
+            try {
+                line = p.sealPlainKey();
+            } finally {
+                SharedPreferences.failCommits = 0;
+            }
+            String what = n == 1 ? "the write fails" : "the write and the write back fail";
+            check(what + ": the plain value is back, byte for byte", PLAIN1.equals(enc(c)) && iv(c) == null, enc(c) + " " + iv(c));
+            check(what + ": the key reads", Arrays.equals(p.loadKey(), K1), null);
+            check(what + ": the line says the settings could not be written" + (n == 2 ? ", and not written back" : ""), line != null
+                    && line.contains("the settings could not be written") && line.contains("could not be written back") == (n == 2) && !line.contains("00112233"), line);
+            check(what + ": sealed at the next try", KeySeal.SEALED.equals(p.sealPlainKey()) && Arrays.equals(p.loadKey(), K1), enc(c));
+        }
     }
 
     /** A plain key an older version wrote, with a history: sealed at the next sync, the same key and the same events. */
