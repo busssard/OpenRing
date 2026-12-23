@@ -171,10 +171,19 @@ public final class RingManager {
     /** The log, with {@code forSharing} each health value as "(hidden)" ({@link app.openring.core.LogPrivacy}, issue #575). */
     public List<String> logLines(boolean forSharing) {
         List<String> out = new ArrayList<String>();
-        synchronized (logLines) {
-            for (String l : logLines) out.add(forSharing ? app.openring.core.LogPrivacy.shared(l) : app.openring.core.LogPrivacy.shown(l));
-        }
+        for (String l : logMarked()) out.add(forSharing ? app.openring.core.LogPrivacy.shared(l) : app.openring.core.LogPrivacy.shown(l));
         return out;
+    }
+
+    /**
+     * One snapshot of the log with its health values still marked, so a page can build the shown and the shared text from
+     * the same lines (review of #630); turn each line into text with {@link app.openring.core.LogPrivacy#shown} or
+     * {@link app.openring.core.LogPrivacy#shared}, never show it as it is.
+     */
+    public List<String> logMarked() {
+        synchronized (logLines) {
+            return new ArrayList<String>(logLines);
+        }
     }
 
     private void notifyListeners() {
@@ -1395,8 +1404,11 @@ public final class RingManager {
                     app.openring.data.RightNow now = app.openring.data.RightNow.load(ctx);
                     log("live: ring sensor " + app.openring.core.LogPrivacy.v(now.skinTemp + " C") + ", worn " + now.worn);
                     if (now.worn == 0) {
-                        post(token, String.format(Locale.US, "The ring reads %.0f \u00b0C, room temperature, so it is probably not on a finger. "
-                                + "Put it on (not on the charger) and keep your hand still.", now.skinTemp));
+                        // the temperature is marked in the log's copy of the state, the screen shows it whole (review of #630)
+                        String off = "The ring reads %s \u00b0C, room temperature, so it is probably not on a finger. "
+                                + "Put it on (not on the charger) and keep your hand still.";
+                        String deg = String.format(Locale.US, "%.0f", now.skinTemp);
+                        post(token, String.format(Locale.US, off, deg), String.format(Locale.US, off, app.openring.core.LogPrivacy.v(deg)));
                     }
                     leftCheck(token, "before the live mode");
                     modesTouched = true;
@@ -1474,14 +1486,14 @@ public final class RingManager {
                                             return p.extTag() == 0x27;
                                         }
                                     }, 1500, false);
-                            log("live: subscription reply " + r);
+                            log("live: subscription reply " + app.openring.core.LogPrivacy.v(r)); // raw frames (issue #575)
                             packets.addAll(r);
                         }
                         // still nothing after 20 s: the ring's on demand measurement (real time 0x06)
                         if (timers.realtime(beats)) {
                             realtimeOn = true;
                             List<app.openring.core.Packet> r = s.client.request(Protocol.realtime(Protocol.REALTIME_ON_DEMAND, 2), null, 1500, false);
-                            log("live: on demand measurement reply " + r);
+                            log("live: on demand measurement reply " + app.openring.core.LogPrivacy.v(r));
                             packets.addAll(r);
                         }
                         // blood oxygen: the ring's latest SpO2 reading, every 10 s (open_oura: data[3] SpO2, data[4] HR)
@@ -1963,7 +1975,7 @@ public final class RingManager {
                         if (now - lastStart > 4 * 60 * 1000) {
                             lastStart = now;
                             List<app.openring.core.Packet> r = s.client.request(Protocol.realtime(Protocol.REALTIME_ACM, 5), null, 800, false);
-                            log("motion: stream request reply " + r);
+                            log("motion: stream request reply " + app.openring.core.LogPrivacy.v(r)); // raw frames, as the motion frames (issue #575)
                         }
                         byte[] f = s.link.pollSide();
                         if (f == null) f = s.link.poll(100);
@@ -2057,15 +2069,24 @@ public final class RingManager {
      * the new session (issue #153).
      */
     private void post(int token, String state) {
+        post(token, state, state);
+    }
+
+    /** As {@link #post(int, String)}; the log gets {@code logged}, the same state with its health values marked (issue #575). */
+    private void post(int token, String state, String logged) {
         if (!live.isCurrent(token)) {
-            log("live (ended session): " + state);
+            log("live (ended session): " + logged);
             return;
         }
-        post(state);
+        post(state, logged);
     }
 
     private void post(final String state) {
-        log("live: " + state);
+        post(state, state);
+    }
+
+    private void post(final String state, String logged) {
+        log("live: " + logged);
         main.post(new Runnable() {
             @Override
             public void run() {

@@ -6836,16 +6836,26 @@ public class CoreTest {
                 String t = l.trim();
                 if (!(t.startsWith("log(") || t.startsWith("log.log(") || t.contains(" log(\"") || t.contains("log.log(\""))) continue;
                 boolean health = t.contains("Hex.encode(") || t.contains("min asleep") || t.contains("skinTemp") || t.contains(".brief()")
-                        || t.contains("skipped a sleep window \" + clock") || t.contains("on demand reply");
+                        || t.contains("skipped a sleep window \" + clock") || t.contains("on demand reply")
+                        // a list of raw reply frames (Packet.toString() prints the payload), review of #630
+                        || t.contains("reply \" + r)");
                 if (health && !t.contains("LogPrivacy.v(")) open.add(f[0] + ": " + t);
             }
         }
         check("#575 every log line with a raw frame, sleep times, a score, a temperature or a finder answer marks it", open.isEmpty(), open);
+        check("#630 the source check sees the reply lines", rm.contains("live: subscription reply \" + app.openring.core.LogPrivacy.v(r)")
+                && rm.contains("live: on demand measurement reply \" + app.openring.core.LogPrivacy.v(r)") && rm.contains("motion: stream request reply \" + app.openring.core.LogPrivacy.v(r)"));
+        check("#630 the Live off finger state logs its temperature marked", rm.contains("String.format(Locale.US, off, app.openring.core.LogPrivacy.v(deg))")
+                && rm.contains("log(\"live: \" + logged);") && !rm.contains("log(\"live: \" + state);"));
         check("#575 the sleep line marks its numbers", an.contains("LogPrivacy.v(String.format(java.util.Locale.US, \"%s to %s, %.0f min asleep, score %d\""));
         check("#575 Android's log gets the copy for sharing", rm.contains("android.util.Log.i(\"OpenRing\", app.openring.core.LogPrivacy.shared(msg))"));
         String la = src("app/src/main/java/app/openring/ui/LogActivity.java");
         check("#575 Copy this page on the log copies the version for sharing", la.contains("copyText = shared.length() == 0 ? none : shared.toString();")
-                && la.contains("logLines(true)"));
+                && la.contains("shared.append(app.openring.core.LogPrivacy.shared(l))"));
+        // review of #630: the shown and the shared text come from one snapshot of the log
+        int snap = la.indexOf("RingManager.get(this).logMarked()");
+        check("#630 the Log tab takes one snapshot for both texts", snap > 0 && la.indexOf("logMarked()", snap + 1) < 0 && !la.contains("logLines(")
+                && la.indexOf("all.append(app.openring.core.LogPrivacy.shown(l))") > snap);
         check("#575 the copy with health values warns", la.contains("LogPrivacy.COPIED_ALL") && LogPrivacy.COPIED_ALL.contains("public issue"));
         String tpl = src(".github/ISSUE_TEMPLATE/device_report.md");
         check("#575 the Device report no longer promises a log without health values", !tpl.contains("it holds counts and dates, no health values")

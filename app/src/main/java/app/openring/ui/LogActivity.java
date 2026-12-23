@@ -147,8 +147,11 @@ public final class LogActivity extends Activity {
         if (view == 1) {
             // shown whole; "Copy this page" gives the copy for sharing, health values hidden (issue #575)
             StringBuilder all = new StringBuilder(), shared = new StringBuilder();
-            for (String l : RingManager.get(this).logLines(false)) all.append(l).append('\n');
-            for (String l : RingManager.get(this).logLines(true)) shared.append(l).append('\n');
+            // one snapshot for both, so a line logged in between cannot make them differ (review of #630)
+            for (String l : RingManager.get(this).logMarked()) {
+                all.append(app.openring.core.LogPrivacy.shown(l)).append('\n');
+                shared.append(app.openring.core.LogPrivacy.shared(l)).append('\n');
+            }
             String none = "Nothing logged since the app started.";
             copyAll = all.length() == 0 ? none : all.toString();
             copyText = shared.length() == 0 ? none : shared.toString();
