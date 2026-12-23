@@ -15092,8 +15092,11 @@ public class PipelineTest {
         };
         check("#538 a stop after the reading is written, before its interval: nothing changed, not even the reading",
                 recordStopped538(c, next, "whileWriting", stop) && phoneRows329(db).equals(rows), null);
-        check("#538 a stop after the newest reading's interval is written: nothing changed, neither the reading nor the interval",
+        // failRebuildAfter 0 stops in append before the interval's row, 1 after it (issue #638)
+        check("#538 a stop before the newest reading's interval is written: nothing changed, not even the reading",
                 recordStopped538(c, next, "failRebuildAfter", 0) && phoneRows329(db).equals(rows), null);
+        check("#638 a stop after the newest reading's interval is written: nothing changed, neither the reading nor the interval",
+                recordStopped538(c, next, "failRebuildAfter", 1) && phoneRows329(db).equals(rows), null);
         // an older reading (one stored after it already): its phone's intervals worked out again, stopped half way
         app.openring.core.PhoneSteps.Reading older = new app.openring.core.PhoneSteps.Reading(newest.device, newest.boot, newest.elapsed - 1,
                 newest.counter, newest.wall - 0.001);

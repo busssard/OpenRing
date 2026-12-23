@@ -128,10 +128,16 @@ public final class SyncError {
     }
 
     /**
-     * Whether another sync attempt can help after the failure {@code raw}: not with Bluetooth off (the adapter, or the
-     * text says so), no Bluetooth, no ring found (a whole scan already ran), a key the ring refuses, no key, demo mode, a stop, another person's ring that
-     * answered after the new scans (issue #241) or a lost bond the background job does not ask about (issue #232). Passing Bluetooth errors such as
-     * a refused write, a failed scan or a refused GATT connection are retried (issue #157).
+     * Whether another sync attempt can help after the failure {@code raw}: not with the adapter's Bluetooth off, and not
+     * for these kinds, which fail the same way on every attempt: Bluetooth off ({@code BLUETOOTH_OFF}, the text says so),
+     * no Bluetooth ({@code NO_BLUETOOTH}), no ring found ({@code NOT_FOUND}, a whole scan already ran), a stop
+     * ({@code STOPPED}), a key the ring refuses ({@code KEY_REFUSED}), a ring reset to factory ({@code RING_RESET}), no key
+     * ({@code NO_KEY}), a key that cannot be read ({@code KEY_UNREADABLE}), demo mode ({@code DEMO}), full or unwritable
+     * storage ({@code STORAGE}, issue #334), another person's ring that answered after the new scans ({@code OTHER_RING},
+     * issue #241), a lost bond the background job does not ask about ({@code BOND_LOST}, issue #232) and the ring's
+     * counter ahead of the saved cursor, every event of a batch held back ({@code COUNTER_AHEAD}, issue #106). Passing
+     * Bluetooth errors such as a refused write, a failed scan or a refused GATT connection are retried (issue #157).
+     * CoreTest compares the kinds named here with the cases below.
      */
     public static boolean retryable(String raw, boolean bluetoothOn) {
         if (!bluetoothOn) return false;
