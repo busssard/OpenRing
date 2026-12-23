@@ -513,12 +513,20 @@ public class RestorePipelineTest {
         fill(db, 0, 8, 3);
         byte[] full = PipelineTest.backup252(c);
         fill(db, 4, 12, 4);
-        String before = text(rows(db));
+        // the phone's own records after the backup (review of #629), so a stop inside their merge has rows to lose
+        double t0 = 1.7e9;
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        for (int d = 0; d < 6; d++) sc.add(new double[] {t0 + d * 86400, t0 + d * 86400 + 900});
+        db.putScreen(sc);
+        db.putScreenRead(t0, t0 + 6 * 86400);
+        db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO apps(pkg, start, stop) VALUES ('app.example', ?, ?)", new Object[] {t0, t0 + 600});
+        db.getWritableDatabase().execSQL("INSERT INTO excluded(start, stop, made, note) VALUES (?, ?, ?, 'a friend')", new Object[] {t0, t0 + 3600, t0 + 86400});
+        String before = text(rows(db)) + phoneOnly(db);
         long events = db.eventCount();
         byte[] old = PipelineTest.withDb(full, PipelineTest.alter(PipelineTest.zipEntry(full, "openring.db"), 11, "DROP TABLE life_days",
                 "DROP TABLE life_tags", "DROP TABLE sound_nights", "DROP TABLE sound_clips", "DROP TABLE sound_gaps", "DROP TABLE sleep_manual"));
         StringBuilder bad = new StringBuilder();
-        String[] steps = {"read", "write", "life", "sounds", "hand", "phone", "done"};
+        String[] steps = {"read", "write", "life", "sounds", "hand", "screen", "phone", "done"};
         for (Object[] v : new Object[][] {{"this version", full}, {"schema 11", old}}) {
             for (String step : steps) {
                 failAt(step);
@@ -529,7 +537,7 @@ public class RestorePipelineTest {
                     failAt(null);
                 }
                 db = Db.get(c);
-                if (r.ok || !text(rows(db)).equals(before) || db.eventCount() != events
+                if (r.ok || !(text(rows(db)) + phoneOnly(db)).equals(before) || db.eventCount() != events
                         || new File(c.getDatabasePath(Db.REAL).getPath() + ".old").exists()) bad.append(v[0]).append(' ').append(step).append(", ");
             }
         }
@@ -537,6 +545,13 @@ public class RestorePipelineTest {
                 bad.length() == 0, bad);
         Backup.Result r = Backup.read(c, new java.io.ByteArrayInputStream(full));
         check("#501 after the stops a restore works", r.ok && r.history, r.message);
+    }
+
+    /** Every row of the phone's own records a restore carries (screen time, apps, read spans, zones, left out times; #606). */
+    static String phoneOnly(Db db) {
+        StringBuilder sb = new StringBuilder();
+        for (String t : new String[] {"screen", "apps", "screen_reads", "zones", "excluded"}) sb.append(t).append(PipelineTest.tableRows380(db, t)).append('\n');
+        return sb.toString();
     }
 
     /**

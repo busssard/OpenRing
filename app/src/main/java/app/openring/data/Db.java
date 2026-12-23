@@ -2112,17 +2112,16 @@ public final class Db extends SQLiteOpenHelper {
      * ({@link Sounds#TABLES}, issue #380) and the nights entered by hand ({@link HandNights#TABLES}, issue #427). Each needs its merge in {@link #replaceWith} too (a pipeline test restores a backup
      * and checks every table here keeps the phone's rows).
      */
+    static final String[] KEPT_TABLES = join(join(join(join(join(Periods.TABLES, WatchStore.TABLES), PhoneStore.TABLES), LifeLog.TABLES), Sounds.TABLES), HandNights.TABLES);
     /**
      * Every table a restore carries from the phone into the restored history (issue #606): the kept tables and the phone's
      * own records ({@link PhoneOnly#TABLES}). Every other table of {@link #SCHEMA} comes from the backup (ring events and what
-     * is worked out from them, settings); a pipeline test fails for a new table on neither list.
+     * is worked out from them, settings), see {@link #RESTORE_REPLACED}; a pipeline test fails for a new table on neither
+     * list. After {@link #KEPT_TABLES}, which it needs.
      */
+    static final String[] RESTORE_CARRIED = join(KEPT_TABLES, PhoneOnly.TABLES);
     /** The tables a restore takes from the backup as they are: the ring's history, results and settings (issue #606). */
     static final String[] RESTORE_REPLACED = {"events", "anchors", "nights", "days", "battery", "kv"};
-
-    static final String[] KEPT_TABLES = join(join(join(join(join(Periods.TABLES, WatchStore.TABLES), PhoneStore.TABLES), LifeLog.TABLES), Sounds.TABLES), HandNights.TABLES);
-    /** See the comment above {@link #RESTORE_REPLACED}: after {@link #KEPT_TABLES}, which it needs. */
-    static final String[] RESTORE_CARRIED = join(KEPT_TABLES, PhoneOnly.TABLES);
 
     /**
      * The tables of one ring's history and what was worked out from it, emptied when a different ring is paired
