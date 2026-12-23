@@ -124,12 +124,14 @@ public class EventsPipelineTest {
         return b;
     }
 
-    /** The queries of Db and the Data check take the list from the constant, so they cannot drift from the decoder. */
+    /** The queries of Db, the Data check and the sync take the tags from the constants, so they cannot drift from the decoder. */
     static void source() throws Exception {
         String base = "app/src/main/java/app/openring/data/";
         String dbSrc = new String(Files.readAllBytes(Paths.get(base + "Db.java")), StandardCharsets.UTF_8);
         String check = new String(Files.readAllBytes(Paths.get(base + "DataCheck.java")), StandardCharsets.UTF_8);
         check("source: Db types no time record tag numbers", !dbSrc.contains("66, 133") && !dbSrc.contains("tag = 66"), null);
         check("source: the Data check types none either", !check.contains("66, 133"), null);
+        String ring = new String(Files.readAllBytes(Paths.get("app/src/main/java/app/openring/ble/RingManager.java")), StandardCharsets.UTF_8);
+        check("source: the sync types no time record tag number", !ring.contains("66, 133") && !ring.contains("tag = 66"), null);
     }
 }
