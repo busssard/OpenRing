@@ -125,6 +125,13 @@ public final class Session {
     public static final long DONE_MS = 2000;
     /** Longest wait for the answer to a {@link Step#SOFT} step. */
     public static final long SOFT_MS = 1500;
+    /**
+     * How often the hello is sent on one link before the session gives up (owner, 21 December: a single tap on Sync showed
+     * "greeting the watch" and then failed, a second tap worked). Right after connecting, a watch may take the link before
+     * it is ready to answer, so a hello can go unanswered although the watch is there; sending it again on the same link
+     * is what the second tap did, without a new connection. The hello changes nothing on the watch, so it is safe to repeat.
+     */
+    public static final int HELLO_TRIES = 3;
     /** A wait for the watch is cut into slices this long, and the gate is asked between them (the ring always wins). */
     static final long SLICE_MS = 250;
     /** Messages of one data answer that the log names one by one; the rest are summed up. */
@@ -489,16 +496,7 @@ public final class Session {
         log.log("watch: sent " + Frame.hexType(s.type) + " " + s.key + ", " + msg.length + " bytes");
     }
 
-    /** Sends {@code s} and waits for its answer of its type; other messages are stored and logged on the way. */
-    /**
-     * How often the hello is sent on one link before the session gives up (owner, 21 December: a single tap on Sync showed
-     * "greeting the watch" and then failed, a second tap worked). Right after connecting, a watch may take the link before
-     * it is ready to answer, so a hello can go unanswered although the watch is there; sending it again on the same link
-     * is what the second tap did, without a new connection. The hello changes nothing on the watch, so it is safe to repeat.
-     */
-    public static final int HELLO_TRIES = 3;
-
-    /** The hello, sent again (up to {@link #HELLO_TRIES} times) when the watch gave no answer at all and no sign in started. */
+    /** Sends the hello, again (up to {@link #HELLO_TRIES} times) while there is no answer to the hello and no sign in started. */
     private static void hello(Link link, Result r, Gate gate, Sink sink, Log log, long end, Plan plan)
             throws IOException, InterruptedException, Ended {
         for (int attempt = 1; ; attempt++) {
@@ -513,6 +511,7 @@ public final class Session {
         }
     }
 
+    /** Sends {@code s} and waits for its answer of its type; other messages are stored and logged on the way. */
     private static byte[] ask(Link link, Step s, Result r, Gate gate, Sink sink, Log log, long end, Plan plan)
             throws IOException, InterruptedException, Ended {
         long answerMs = plan.answerMs;

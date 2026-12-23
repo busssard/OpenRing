@@ -621,6 +621,29 @@ public class WatchTest {
         w.silentFor.put(Proto.HELLO, 2);
         r = Session.run(w, plan(), new Gate(), new Store(), new Lines());
         check("session: answered on the third hello: still a full sync", r.ended == null && r.activityDone, r.ended);
+        // a ring task or a stop while the first hello waits: the session ends at once, the hello is not sent again
+        for (final boolean ringAsks : new boolean[] {true, false}) {
+            final FakeWatch quietWatch = new FakeWatch();
+            quietWatch.silent.add(Proto.HELLO);
+            Session.Gate during = new Session.Gate() {
+                @Override
+                public boolean ringWanted() {
+                    return ringAsks && count(quietWatch, Proto.HELLO) > 0;
+                }
+
+                @Override
+                public boolean stopped() {
+                    return !ringAsks && count(quietWatch, Proto.HELLO) > 0;
+                }
+            };
+            Lines dl = new Lines();
+            r = Session.run(quietWatch, plan(), during, new Store(), dl);
+            String what = ringAsks ? "a ring task" : "a stop";
+            check("session: " + what + " during the first hello wait ends the session: its sentence",
+                    (ringAsks ? Session.FOR_RING : Session.STOPPED).equals(r.ended), r.ended);
+            check("session: " + what + " during the first hello wait: greeted once, not again", count(quietWatch, Proto.HELLO) == 1
+                    && !joined(dl.lines).contains("greeting again"), quietWatch.types());
+        }
 
         // a data answer that never ends
         w = new FakeWatch();
