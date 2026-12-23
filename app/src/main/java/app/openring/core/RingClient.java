@@ -391,6 +391,8 @@ public final class RingClient {
         long batchQuiet = Math.max(quietMs, Math.min(quietMs * 4, DRAIN_QUIET_MS));
         // a full batch keeps the cursor at its newest time (issue #577): the events of that time it already gave
         java.util.Set<String> sameTime = null;
+        // for the log (issue #577): full batches, and events of a full batch's last time that only the next batch gave
+        int fullBatches = 0, moreAtLast = 0;
         for (int guard = 0; guard < 100000; guard++) {
             if (cancelled) throw new RingException("cancelled");
             List<Packet> packets = new ArrayList<Packet>(requestTag(Protocol.dataFlush(), 0x29));
@@ -413,12 +415,14 @@ public final class RingClient {
             boolean full = decoded.events.size() >= (useExtended ? EXT_BATCH_MAX_EVENTS : LEGACY_BATCH_EVENTS);
             HistoryBatch batch = HistoryBatch.validate(decoded, start, full, sameTime);
             boolean afterHold = sameTime != null;
+            if (full) fullBatches++;
+            if (afterHold) for (RingEvent e : batch.events) if (e.ds == start) moreAtLast++;
             sameTime = batch.held ? batch.atNewest : null;
             total += batch.events.size();
             if (batch.rejected > 0) log.log("discarded " + batch.rejected + " events with impossible timestamps");
             if (!probing) {
                 for (RingEvent e : batch.rejectedEvents) {
-                    heldBack.add(e.tag + ":" + e.ds + ":" + Hex.encode(e.body));
+                    heldBack.add(HistoryBatch.key(e));
                     if (lowestHeld < 0 || e.ds < lowestHeld) lowestHeld = e.ds;
                 }
             }
@@ -450,10 +454,20 @@ public final class RingClient {
                 tailPasses = 0;
             }
         }
+        if (!probing && fullBatches > 0) log.log(fullBatchText(fullBatches, moreAtLast));
         DrainResult r = new DrainResult();
         r.eventsSynced = total;
         r.nextCursor = start;
         return r;
+    }
+
+    /**
+     * Log line after a download with full batches (issue #577), counts only: how many batches were full, and how many events
+     * at a full batch's last time came only with the next request (more than 0: the ring cut a group, so the fix matters).
+     */
+    public static String fullBatchText(int fullBatches, int moreAtLast) {
+        return "history: " + fullBatches + (fullBatches == 1 ? " full batch, " : " full batches, ") + moreAtLast
+                + (moreAtLast == 1 ? " more event" : " more events") + " at their last time";
     }
 
     /** Log line for pauses of 27.8 h or more inside extended bundles (issue #31). */

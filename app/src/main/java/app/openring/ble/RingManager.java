@@ -1035,7 +1035,7 @@ public final class RingManager {
                     if (left == 0 && !anchored && next > 0 && total > 0) {
                         // drained up to the present: the newest event happened about now. This is
                         // the time anchor of last resort, and it is saved even if a later step fails.
-                        db.insertPhoneAnchor(epochF[0], next - 1, System.currentTimeMillis() / 1000);
+                        db.insertPhoneAnchor(epochF[0], HistoryBatch.anchorDs(events, next), System.currentTimeMillis() / 1000);
                         anchored = true;
                     }
                 } catch (RuntimeException e) {

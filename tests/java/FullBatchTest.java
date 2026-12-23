@@ -31,11 +31,24 @@ public class FullBatchTest {
     static final class GroupRing implements RingClient.Link {
         final List<long[]> stored = new ArrayList<long[]>(); // {ds, body}
         final int per;
+        /** Answers the extended request (Ring 4 and 5 style envelopes) instead of refusing it. */
+        final boolean ext;
         final Deque<byte[]> inbox = new ArrayDeque<byte[]>();
         int requests;
 
         GroupRing(int per) {
+            this(per, false);
+        }
+
+        GroupRing(int per, boolean ext) {
             this.per = per;
+            this.ext = ext;
+        }
+
+        List<long[]> from(long start) {
+            List<long[]> match = new ArrayList<long[]>();
+            for (long[] e : stored) if (e[0] >= start) match.add(e);
+            return match;
         }
 
         void add(long ds, long body) {
@@ -46,13 +59,23 @@ public class FullBatchTest {
             String h = Hex.encode(data);
             if (h.equals("280100")) {
                 inbox.add(Hex.decode("290100"));
+            } else if (h.startsWith("2f0c41") && ext) {
+                requests++;
+                long startMs = 0;
+                for (int k = 7; k >= 0; k--) startMs = (startMs << 8) | (data[4 + k] & 0xff);
+                int max = (data[12] & 0xff) | ((data[13] & 0xff) << 8);
+                List<long[]> match = from(startMs / 100);
+                int n = Math.min(Math.min(per, max), match.size());
+                for (int i = 0; i < n; i++) inbox.add(envelope(match.get(i)[0], match.get(i)[1]));
+                byte[] sum = Hex.decode("2f0a42000000000000000000");
+                Protocol.Le.putU32(sum, 6, (match.size() - n) * 10L);
+                inbox.add(sum);
             } else if (h.startsWith("2f")) {
                 inbox.add(Hex.decode("2f020041")); // extended history unsupported
             } else if (h.startsWith("1009")) {
                 requests++;
                 long start = Protocol.Le.u32(data, 2);
-                List<long[]> match = new ArrayList<long[]>();
-                for (long[] e : stored) if (e[0] >= start) match.add(e);
+                List<long[]> match = from(start);
                 int n = Math.min(per, match.size());
                 for (int i = 0; i < n; i++) {
                     byte[] e = new byte[10];
@@ -66,6 +89,32 @@ public class FullBatchTest {
                 Protocol.Le.putU32(sum, 4, (match.size() - n) * 10L);
                 inbox.add(sum);
             }
+        }
+
+        /** One event in its own extended envelope: control, tag 0x43, length, the time as an absolute ms varint, the body. */
+        static byte[] envelope(long ds, long body) {
+            java.io.ByteArrayOutputStream vb = new java.io.ByteArrayOutputStream();
+            long v = ds * 100;
+            do {
+                int x = (int) (v & 0x7f);
+                v >>>= 7;
+                vb.write(v != 0 ? x | 0x80 : x);
+            } while (v != 0);
+            byte[] b = new byte[4];
+            Protocol.Le.putU32(b, 0, body);
+            int bundle = 3 + vb.size() + 4;
+            byte[] f = new byte[5 + bundle];
+            f[0] = 0x2f;
+            f[1] = (byte) (3 + bundle);
+            f[2] = 0x43;
+            f[3] = (byte) bundle;
+            f[4] = 0;
+            f[5] = 0x00;
+            f[6] = 0x43;
+            f[7] = (byte) (vb.size() + 4);
+            System.arraycopy(vb.toByteArray(), 0, f, 8, vb.size());
+            System.arraycopy(b, 0, f, 8 + vb.size(), 4);
+            return f;
         }
 
         public byte[] poll(long timeoutMs) {
@@ -107,7 +156,33 @@ public class FullBatchTest {
     }
 
     static RingClient.DrainResult drain(GroupRing r, Store st, long from) throws Exception {
-        return new RingClient(r).quiet(5).drain(from, st);
+        return drain(r, st, from, null);
+    }
+
+    static RingClient.DrainResult drain(GroupRing r, Store st, long from, final List<String> log) throws Exception {
+        RingClient c = new RingClient(r).quiet(5);
+        if (log != null) {
+            c.setLog(new RingClient.Log() {
+                public void log(String msg) {
+                    log.add(msg);
+                }
+            });
+        }
+        return c.drain(from, st);
+    }
+
+    /** The newest time among a store's rows. */
+    static long newestDs(Store st) {
+        long m = -1;
+        for (String k : st.rows) m = Math.max(m, Long.parseLong(k.split(":")[1]));
+        return m;
+    }
+
+    /** The log lines of the full batch count (issue #577). */
+    static List<String> fullLines(List<String> log) {
+        List<String> out = new ArrayList<String>();
+        for (String l : log) if (l.contains("full batch")) out.add(l);
+        return out;
     }
 
     public static void main(String[] args) throws Exception {
@@ -120,7 +195,8 @@ public class FullBatchTest {
             for (int i = 0; i < n; i++) r.add(1000 + t * 600L, body++);
         }
         Store st = new Store();
-        RingClient.DrainResult res = drain(r, st, 0);
+        List<String> log = new ArrayList<String>();
+        RingClient.DrainResult res = drain(r, st, 0, log);
         Set<String> want = all(r);
         check("#577 every event of the ring arrives", st.rows.equals(want), st.rows.size() + " of " + want.size());
         check("#577 none is offered twice within one download", st.offered == want.size(), st.offered + " offered");
@@ -132,6 +208,48 @@ public class FullBatchTest {
         Store again = new Store();
         RingClient.DrainResult res2 = drain(r, again, res.nextCursor);
         check("#577 a sync with nothing new offers nothing", res2.eventsSynced == 0 && again.rows.isEmpty(), res2.eventsSynced);
+
+        // the log (review of a07c01b): one line with counts only, so the phone's log shows whether the ring cuts groups
+        List<String> lines = fullLines(log);
+        check("#577 log: one line for the download", lines.size() == 1, lines);
+        check("#577 log: counts only, with cut groups found", lines.size() == 1
+                && lines.get(0).matches("history: [0-9]+ full batches, [1-9][0-9]* more events? at their last time"), lines);
+        check("#577 log: no time and no value in it", lines.size() == 1 && !lines.get(0).contains(String.valueOf(newest)), lines);
+        eq("#577 log text", RingClient.fullBatchText(3, 2), "history: 3 full batches, 2 more events at their last time");
+        eq("#577 log text, one of each", RingClient.fullBatchText(1, 1), "history: 1 full batch, 1 more event at their last time");
+        // exactly counted: 254 events at their own time, then a group of 3 at one time cut after the first
+        GroupRing cut = new GroupRing(255);
+        for (int i = 0; i < 254; i++) cut.add(10 + i, i);
+        for (int i = 0; i < 3; i++) cut.add(1000, 500 + i);
+        List<String> cutLog = new ArrayList<String>();
+        Store sc = new Store();
+        drain(cut, sc, 0, cutLog);
+        eq("#577 log: one full batch, the 2 cut events counted", fullLines(cutLog), java.util.Arrays.asList("history: 1 full batch, 2 more events at their last time"));
+        check("#577 ... and all 257 arrive", sc.rows.equals(all(cut)), sc.rows.size());
+        // a download without a full batch logs no such line
+        List<String> noLog = new ArrayList<String>();
+        drain(r, new Store(), res.nextCursor, noLog);
+        check("#577 log: nothing when no batch was full", fullLines(noLog).isEmpty(), noLog);
+
+        // the extended request (Ring 4 and 5) asks for 4096 at once: a group cut there is fetched whole too
+        GroupRing ext = new GroupRing(4096, true);
+        long eb = 0;
+        for (int t = 0; t < 5000; t++) {
+            int n = t % 7 == 0 ? 3 : 1;
+            for (int i = 0; i < n; i++) ext.add(2000 + t * 300L, eb++);
+        }
+        Store sx = new Store();
+        List<String> extLog = new ArrayList<String>();
+        RingClient.DrainResult rx = drain(ext, sx, 0, extLog);
+        check("#577 extended: every event arrives once", sx.rows.equals(all(ext)) && sx.offered == ext.stored.size(), sx.rows.size() + " of " + ext.stored.size());
+        check("#577 extended: ends one past the newest time", rx.nextCursor == 2000 + 4999 * 300L + 1, rx.nextCursor);
+        check("#577 extended: at least one full batch of 4096 counted", fullLines(extLog).size() == 1 && ext.requests >= 2, extLog);
+
+        // the phone anchor's time (review of a07c01b): the newest event's own time, also when the cursor was held
+        HistoryBatch heldLast = HistoryBatch.validate(batch(new long[][] {{10, 1}, {20, 2}, {30, 3}}, 0), 0, true, null);
+        eq("#577 anchor after a held last batch: its newest time, not one before", HistoryBatch.anchorDs(heldLast.events, heldLast.nextCursor), 30L);
+        eq("#577 anchor after a normal batch: next minus one, as before", HistoryBatch.anchorDs(notHeld().events, 31), 30L);
+        eq("#577 anchor of a batch without events: next minus one", HistoryBatch.anchorDs(new ArrayList<RingEvent>(), 31), 30L);
 
         // a group cut at the batch end, small rings to see it: 3 events per batch, a group of 2 at the boundary
         // the rule on the batch level
@@ -173,6 +291,8 @@ public class FullBatchTest {
         } catch (IOException expected) {
             // storage failed; batch not acknowledged
         }
+        check("#577 the saved cursor of the stopped download is the held one (its newest time, not one past it)",
+                first.cursor == newestDs(first), first.cursor + " newest " + newestDs(first));
         Store rest = new Store();
         RingClient.DrainResult rr = drain(r, rest, first.cursor);
         Set<String> both = new HashSet<String>(first.rows);
@@ -185,6 +305,14 @@ public class FullBatchTest {
 
         System.out.println("full batch: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
+    }
+
+    static void eq(String name, Object got, Object want) {
+        check(name, got == null ? want == null : got.equals(want), "got " + got + ", want " + want);
+    }
+
+    static HistoryBatch notHeld() throws Exception {
+        return HistoryBatch.validate(batch(new long[][] {{10, 1}, {20, 2}, {30, 3}}, 0), 0, false, null);
     }
 
     static HistoryBatch batch(long[][] events, long bytesLeft) throws Exception {

@@ -93,6 +93,17 @@ public final class HistoryBatch {
         return full && minKept < max;
     }
 
+    /**
+     * The counter time of the phone anchor after the batch that reached the present: the newest event's own time. Usually
+     * that is {@code next - 1}; after a full last batch the cursor stays at its newest time (issue #577), so {@code next} is
+     * that time itself. A batch without events (the one that only gave a held time's events again) keeps {@code next - 1}.
+     */
+    public static long anchorDs(List<RingEvent> events, long next) {
+        long newest = -1;
+        for (RingEvent e : events) newest = Math.max(newest, e.ds);
+        return newest >= 0 ? newest : next - 1;
+    }
+
     /** The key of an event inside one time group (tag, time and body, as the events table's unique key). */
     static String key(RingEvent e) {
         return e.tag + ":" + e.ds + ":" + Hex.encode(e.body);
