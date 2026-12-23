@@ -73,8 +73,8 @@ public final class WatchSetupActivity extends Activity {
     /**
      * Bluetooth access and Location for the scan, as on the Watch check (issue #401): what stops it now
      * ({@link PermissionAsk#before}, GO for nothing), Android no longer asks, the last answer was a refusal without
-     * explanation (both in {@link PermissionGate}, which takes them from every answer, also one that comes after a turn
-     * of the phone, issue #636), and the screen asked by itself once (after that only a tap asks). No tapped action ever
+     * explanation (both in {@link PermissionGate}, which takes them from every answer, also one that reaches a rebuilt
+     * screen, issue #636), and the screen asked by itself once (after that only a tap asks). No tapped action ever
      * waits in the gate here ({@code ready} is not used): the scan starts only through {@link #startScan}.
      */
     private int access = PermissionAsk.GO;
@@ -125,7 +125,8 @@ public final class WatchSetupActivity extends Activity {
         getWindow().setNavigationBarColor(Ui.BG);
         demo = Prefs.of(this).demo();
         if (b != null) {
-            // a turn of the phone does not ask again by itself, and keeps the way to the app's settings (issue #401)
+            // a rebuilt screen (dark mode, language or font size changed, the app ended in the background; a turn does
+            // not rebuild it, see the manifest) does not ask again by itself and keeps the way to the app's settings (#401, #636)
             permission.blocked = b.getBoolean("permissionBlocked", false);
             permission.quiet = b.getBoolean("quietDenial", false);
             autoAsked = b.getBoolean("autoAsked", false);
@@ -223,7 +224,7 @@ public final class WatchSetupActivity extends Activity {
         super.onRequestPermissionsResult(code, perms, results);
         // the same rule as the Watch check: after a second refusal only the app's settings can switch it on (#140, #401);
         // a refusal is not asked again by itself, the find step shows Allow or Open app settings; the flags follow every
-        // answer, also one that arrives after a turn of the phone (issue #636)
+        // answer, also one that arrives at a rebuilt screen (issue #636)
         if (code != Permissions.REQUEST) return;
         permission.answer(Permissions.granted(this), Permissions.answer(this, perms, results, permission.quiet));
         if (resumed && !demo) startScan(false);

@@ -855,7 +855,7 @@ public class CoreTest {
         eq("#401 Watch setup on Android 12, Location off: scans (Nearby devices needs no Location)", PermissionAsk.before(31, true, false, false, true, false), GO);
 
         permissionGate();
-        watchSetupTurn();
+        watchSetupRebuilt();
 
         // texts: word for word as the Watch check had them inline (the Watch check now uses them, so nothing changed there)
         for (int sdk : new int[] {26, 30, 31, 34}) {
@@ -913,12 +913,12 @@ public class CoreTest {
         String resume = rs < 0 ? "" : ws.substring(rs, ws.indexOf("protected void onPause()", rs));
         check("#401: the answer and onResume never count as a tap", answer.contains("startScan(false)") && !answer.contains("startScan(true)")
                 && resume.contains("startScan(false)") && !resume.contains("startScan(true)") && answer.contains("Permissions.answer(this, perms, results, permission.quiet)"));
-        // #636: the flags follow every answer (no askedPermission that a turn of the phone loses), kept through a turn
+        // #636: the flags follow every answer (no askedPermission that a rebuilt screen loses), kept through a rebuild
         check("#636: Watch setup takes the flags from every answer, through core/PermissionGate", !ws.contains("askedPermission")
                 && ws.contains("private final PermissionGate permission = new PermissionGate();")
                 && answer.contains("if (code != Permissions.REQUEST) return;\n        permission.answer(Permissions.granted(this), Permissions.answer(this, perms, results, permission.quiet));")
                 && occurrences(answer, "permission.answer(") == 1);
-        check("#636: Watch setup keeps the flags through a turn and forgets them once allowed",
+        check("#636: Watch setup keeps the flags through a rebuild and forgets them once allowed",
                 ws.contains("out.putBoolean(\"permissionBlocked\", permission.blocked);") && ws.contains("out.putBoolean(\"quietDenial\", permission.quiet);")
                 && ws.contains("permission.blocked = b.getBoolean(\"permissionBlocked\", false);") && ws.contains("permission.quiet = b.getBoolean(\"quietDenial\", false);")
                 && resume.contains("permission.resumed(Permissions.granted(this));") && !ws.contains("permissionBlocked = quietDenial = false"));
@@ -1039,8 +1039,11 @@ public class CoreTest {
         }
     }
 
-    /** A turn of the phone keeps the gate's flags as Watch setup's Bundle does (issue #636). */
-    static PermissionGate turned(PermissionGate before) {
+    /**
+     * A rebuilt screen keeps the gate's flags as Watch setup's Bundle does (issue #636): dark mode, language, font or
+     * display size changed, or Android ended the app in the background. A turn does not rebuild Watch setup (configChanges).
+     */
+    static PermissionGate rebuilt(PermissionGate before) {
         PermissionGate g = new PermissionGate();
         g.blocked = before.blocked;
         g.quiet = before.quiet;
@@ -1048,11 +1051,11 @@ public class CoreTest {
     }
 
     /**
-     * Watch setup's Bluetooth access across a turn of the phone while Android's dialog is open (issue #636): the answer
+     * Watch setup's Bluetooth access when the screen is rebuilt while Android's dialog is open (issue #636): the answer
      * arrives at the new screen, which must take its flags, so a second refusal leads to Open app settings, not Allow.
      * Android's answers go through PermissionAsk.answer as Permissions.answer passes them.
      */
-    static void watchSetupTurn() {
+    static void watchSetupRebuilt() {
         String[] needed = {"android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"};
         int[] refused = {PermissionAsk.DENIED, PermissionAsk.DENIED};
         boolean[] explains = {true, true}, silent = {false, false};
@@ -1065,9 +1068,9 @@ public class CoreTest {
             g.answer(false, first);
             check("#636: a first refusal is remembered, not blocked" + at, first.denied && !g.blocked && !g.quiet);
             eq("#636: after it the step shows Allow" + at, PermissionAsk.before(sdk, false, g.blocked, false, true, true), PermissionAsk.OFFER);
-            // a tap on Allow asks; the phone is turned while the dialog is open; the second refusal reaches the new screen
+            // a tap on Allow asks; the screen is rebuilt while the dialog is open; the second refusal reaches the new screen
             eq("#636: a tap on Allow asks Android" + at, PermissionAsk.before(sdk, false, g.blocked, true, true, true), PermissionAsk.ASK);
-            PermissionGate after = turned(g);
+            PermissionGate after = rebuilt(g);
             PermissionAsk.Answer second = PermissionAsk.answer(false, needed, refused, needed, silent, first.denied, after.quiet);
             eq("#636: the new screen's answer shows nothing by itself" + at, after.answer(false, second), PermissionAsk.NOTHING);
             check("#636: but it takes Android no longer asks" + at, after.blocked);
@@ -1077,27 +1080,27 @@ public class CoreTest {
                     PermissionAsk.before(sdk, false, after.blocked, true, true, true), PermissionAsk.SETTINGS);
             // the old screen dropped an answer it had not asked for itself: Allow again, and the next tap was dead
             eq("#636: dropping the answer's flags (before the fix) showed Allow" + at,
-                    PermissionAsk.before(sdk, false, turned(g).blocked, false, true, true), PermissionAsk.OFFER);
+                    PermissionAsk.before(sdk, false, rebuilt(g).blocked, false, true, true), PermissionAsk.OFFER);
 
             // a phone whose refusals came before the app remembered them: two quiet answers, the turn between them
             g = new PermissionGate();
-            g = turned(g); // turned during the first dialog: the new screen gets the first answer
+            g = rebuilt(g); // rebuilt during the first dialog: the new screen gets the first answer
             PermissionAsk.Answer q1 = PermissionAsk.answer(false, needed, refused, needed, silent, false, g.quiet);
             g.answer(false, q1);
-            check("#636: a first quiet answer after a turn is kept" + at, g.quiet && !g.blocked);
-            g = turned(g); // turned again during the second dialog
+            check("#636: a first quiet answer after a rebuild is kept" + at, g.quiet && !g.blocked);
+            g = rebuilt(g); // rebuilt again during the second dialog
             PermissionAsk.Answer q2 = PermissionAsk.answer(false, needed, refused, needed, silent, false, g.quiet);
             g.answer(false, q2);
-            eq("#636: the second quiet answer after a turn leads to Open app settings" + at,
+            eq("#636: the second quiet answer after a rebuild leads to Open app settings" + at,
                     PermissionAsk.before(sdk, false, g.blocked, true, true, true), PermissionAsk.SETTINGS);
 
             // allowed in the app's settings: back on the screen the flags are forgotten, the scan goes on
             g.resumed(true);
             check("#636: allowed, the flags are forgotten" + at, !g.blocked && !g.quiet && !g.waiting());
             eq("#636: and the scan starts" + at, PermissionAsk.before(sdk, true, g.blocked, false, true, true), PermissionAsk.GO);
-            // allowed in the dialog after a turn: nothing waits in Watch setup's gate, the flags are clear
-            g = turned(after);
-            eq("#636: an allowed answer after a turn runs nothing in the gate" + at, g.answer(true, PermissionAsk.answer(true, needed,
+            // allowed in the dialog after a rebuild: nothing waits in Watch setup's gate, the flags are clear
+            g = rebuilt(after);
+            eq("#636: an allowed answer after a rebuild runs nothing in the gate" + at, g.answer(true, PermissionAsk.answer(true, needed,
                     new int[] {PermissionAsk.GRANTED, PermissionAsk.GRANTED}, needed, silent, true, g.quiet)), PermissionAsk.NOTHING);
             check("#636: and clears the flags" + at, !g.blocked && !g.quiet);
         }
