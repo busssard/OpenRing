@@ -437,7 +437,7 @@ public final class SetupActivity extends Activity {
             return true;
         }
         String text = r.message;
-        if (Prefs.of(this).pendingKey() != null) text += " " + Pairing.KEPT_NOTE;
+        if (Prefs.of(this).pendingKey() != null) text += " " + Pairing.keptNote(Prefs.of(this).pendingKeyFromReset());
         TextView t = step == 3 ? pairStatus[PAIR.card()] : null;
         if (t != null) {
             t.setTextColor(Ui.WARN);
@@ -457,9 +457,10 @@ public final class SetupActivity extends Activity {
         keptCard.setVisibility(kept == null ? View.GONE : View.VISIBLE);
         if (kept == null) return;
         final String hex = Hex.encode(kept);
-        keptCard.addView(Ui.h2(this, Pairing.KEPT_TITLE));
+        boolean reset = Prefs.of(this).pendingKeyFromReset(); // the key a factory reset kept has its own words (review of #622)
+        keptCard.addView(Ui.h2(this, Pairing.keptTitle(reset)));
         keptCard.addView(Ui.gap(this, 4));
-        keptCard.addView(Ui.body(this, Pairing.KEPT_TEXT));
+        keptCard.addView(Ui.body(this, Pairing.keptText(reset)));
         keptCard.addView(Ui.gap(this, 10));
         keptCard.addView(Ui.caption(this, Pairing.keptFor(Prefs.of(this).pendingKeySerial())));
         TextView kt = Ui.text(this, hex, 17, Ui.TEXT, Typeface());

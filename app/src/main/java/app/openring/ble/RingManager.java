@@ -1162,6 +1162,11 @@ public final class RingManager {
                             }
 
                             @Override
+                            public boolean keptFromReset() {
+                                return prefs.pendingKeyFromReset();
+                            }
+
+                            @Override
                             public boolean keep(byte[] key, String serial) {
                                 return prefs.keepPendingKey(key, serial);
                             }
@@ -1169,7 +1174,7 @@ public final class RingManager {
                             @Override
                             public void forgetKept() {
                                 prefs.forgetPendingKey();
-                                log("the ring holds a different key; the kept key was dropped");
+                                log("the ring does not hold the kept key; the kept key was dropped");
                             }
 
                             @Override
@@ -1269,12 +1274,15 @@ public final class RingManager {
                     }
                     s.client.authenticate(ringKey);
                     setStatus("Erasing the ring");
-                    // a request that never left the phone throws here: the key, the epoch and set up stay (issue #574)
+                    // a request that never left the phone, or one whose write was not confirmed, throws here: the key,
+                    // the epoch and set up stay (issue #574, review of #622)
                     s.client.factoryReset();
                     ModeRestore.forget(modeStore()); // the erased ring has no modes of the person's left (issue #221)
                     // the old key goes to the kept key, not away: if the ring did not reset after all, it still holds that
-                    // key, and Pair (create a new key) uses the kept key first (issue #218), so the ring is never locked out
+                    // key, and Pair (create a new key) checks the ring with it first, so that ring is not locked out. Not
+                    // when a kept key of another ring is there (that one stays): then the key goes as before
                     if (keepAfterReset(prefs, ringKey, serial)) log("the old key is kept until the ring is paired again");
+                    else log("the old key was not kept, a key for another ring is kept");
                     prefs.clearKey();
                     prefs.setSetupDone(false);
                     // the erased ring starts its counter again: a new epoch and cursor 0 in one write, epoch first (issue #448)
@@ -1295,7 +1303,7 @@ public final class RingManager {
      */
     static boolean keepAfterReset(Prefs prefs, byte[] key, String serial) {
         if (prefs.pendingKey() != null && !app.openring.core.Pairing.keepOnReset(prefs.pendingKeySerial(), serial)) return false;
-        return prefs.keepPendingKey(key, serial);
+        return prefs.keepResetKey(key, serial);
     }
 
     // ---------------------------------------------------------------------- live HR

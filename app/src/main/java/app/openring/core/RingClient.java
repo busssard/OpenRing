@@ -470,11 +470,27 @@ public final class RingClient {
 
     /** The start of the raw text when the reset request never reached the ring (issue #574): nothing on the phone changes. */
     public static final String RESET_NOT_SENT = "factory reset not sent";
+    /**
+     * The start of the raw text when the request went out but its write was not confirmed (review of #622): the ring may
+     * have erased itself or not, so the phone keeps the key and a sync tells which.
+     */
+    public static final String RESET_UNCONFIRMED = "factory reset not confirmed";
 
     /**
-     * Factory reset. The ring drops the link without answering; once the request was written, a drop or silence is the
-     * expected outcome. A request that was never written (stopped before, link gone, the Bluetooth stack refused the
-     * write) throws {@link #RESET_NOT_SENT}, so the caller keeps the key: the ring still holds it (issue #574).
+     * Whether a failed write of the reset request certainly left nothing on the ring (review of #622): only when the link
+     * was down before the write ({@link LinkWait#NOT_CONNECTED}) or the Bluetooth stack refused to start it. A drop while
+     * the acknowledgement was awaited, no acknowledgement or a failed GATT status come after the request went out.
+     */
+    public static boolean writeNotSent(String why) {
+        if (why == null) return false;
+        return why.equals(LinkWait.NOT_CONNECTED) || why.contains(LinkWait.REFUSED_WRITE);
+    }
+
+    /**
+     * Factory reset. The ring drops the link without answering; once the request was written and acknowledged, a drop or
+     * silence is the expected outcome. A request that was never written (stopped before, link down before the write, the
+     * Bluetooth stack refused the write) throws {@link #RESET_NOT_SENT}; a write that went out but failed later throws
+     * {@link #RESET_UNCONFIRMED}. In both cases the caller keeps the key (issue #574).
      */
     public void factoryReset() throws IOException, InterruptedException {
         if (cancelled) throw new RingException(RESET_NOT_SENT + ": cancelled");
@@ -482,7 +498,8 @@ public final class RingClient {
         try {
             link.write(Protocol.factoryReset());
         } catch (IOException e) {
-            throw new RingException(RESET_NOT_SENT + ": " + e.getMessage());
+            String why = e.getMessage();
+            throw new RingException((writeNotSent(why) ? RESET_NOT_SENT : RESET_UNCONFIRMED) + ": " + why);
         }
         try {
             // the request is out: wait for the ring to drop the link or go quiet, whatever it answers

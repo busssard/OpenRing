@@ -796,7 +796,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         if (keptKey != null && !java.util.Arrays.equals(keptKey, p.loadKey())) {
             key.addView(Ui.gap(this, 10));
             key.addView(Ui.caption(this, app.openring.core.Pairing.keptFor(p.pendingKeySerial())));
-            key.addView(Ui.text(this, app.openring.core.Pairing.KEPT_SETTINGS, 12, Ui.TEXT_3, Ui.REGULAR));
+            key.addView(Ui.text(this, app.openring.core.Pairing.keptSettings(p.pendingKeyFromReset()), 12, Ui.TEXT_3, Ui.REGULAR));
             TextView kk = Ui.text(this, Hex.encode(keptKey), 15, Ui.TEXT, android.graphics.Typeface.MONOSPACE);
             kk.setTextIsSelectable(true);
             key.addView(kk);

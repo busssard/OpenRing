@@ -16,8 +16,11 @@ public final class Texts {
      */
     public static final int TOAST_MAX = 60;
 
-    /** The toast after a factory reset (RingManager); Settings closes right after, so it must fit a toast. */
-    public static final String RING_RESET_DONE = "The ring was reset, its old key no longer works.";
+    /**
+     * The toast after a factory reset (RingManager); Settings closes right after, so it must fit a toast. It does not say
+     * the old key is gone: the app keeps it until the ring shows it was erased (review of #622).
+     */
+    public static final String RING_RESET_DONE = "The ring was reset. Pair it again to make a new key.";
 
     /** Settings, Sync now while a sync or another ring task runs (issue #43). */
     public static final String SYNC_BUSY = "A sync, Live or a game is using the ring. Try again when it is done.";

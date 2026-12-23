@@ -97,6 +97,12 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
   just before that commit (a limit: if that commit then fails, the history is gone while the old key stays).
   Setup shows the kept key in a card ("Key from your last try", with the ring's serial), Settings, Key and backup too. While `pair_unseen` is set the main screen opens Setup on the key page; leaving
   that page (Start syncing, Copy key, Back) clears it, and so does clearing the key.
+  Factory reset (#574, review of #622): `RingClient.factoryReset` throws "factory reset not sent" when the write never
+  went out (stopped, link down before the write, the stack refused it) and "factory reset not confirmed" when it went out
+  but was not acknowledged; in both cases the phone keeps key, set up and epoch. After a confirmed write the old key
+  becomes the kept key marked `pending_key_reset` (`Prefs.keepResetKey`; not when a kept key of another ring is there).
+  "Pair and create a new key" first tries that key on the same ring: it works (the ring was not reset), the ring pairs
+  with it; "factory reset" or "wrong key", the kept key goes and a new key is made and kept before it is written.
 * History: the ring keeps events (tag `0x41` and up) with a per boot decisecond counter. `RingClient`
   drains them in batches (extended `2f 0c 41`, or legacy GetEvent `0x10` on firmware that lacks it,
   like Ring 4 fw 2.6.7), with safeguards against replays, reboots and lost links. A cursor in `Db.kv`

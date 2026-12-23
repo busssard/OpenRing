@@ -650,11 +650,29 @@ public final class Prefs {
      * is). Written to disk before it returns ({@code commit}); false when that failed, then nothing goes to the ring.
      */
     public boolean keepPendingKey(byte[] key16, String serial) {
+        return keepPendingKey(key16, serial, false);
+    }
+
+    /**
+     * Keeps the key of a ring about to be erased as the kept key, marked as from a factory reset (issue #574, review of
+     * #622): Setup and Settings then say so, and "Pair and create a new key" makes a new key once the ring shows that it
+     * was erased. Written to disk before it returns; false when that failed.
+     */
+    public boolean keepResetKey(byte[] key16, String serial) {
+        return keepPendingKey(key16, serial, true);
+    }
+
+    private boolean keepPendingKey(byte[] key16, String serial, boolean reset) {
         SharedPreferences.Editor e = put(sp.edit(), "pending_key_enc", "pending_key_iv", encrypt(key16));
         if (serial == null) e.remove("pending_key_serial");
         else e.putString("pending_key_serial", serial);
+        if (reset) e.putBoolean("pending_key_reset", true);
+        else e.remove("pending_key_reset");
         return e.commit();
     }
+
+    /** Whether the kept key is the one a factory reset kept (review of #622); false for a key from a pairing try. */
+    public boolean pendingKeyFromReset() { return sp.getBoolean("pending_key_reset", false); }
 
     /** The serial of the ring the kept key was meant for, or null. */
     public String pendingKeySerial() { return sp.getString("pending_key_serial", null); }
@@ -665,7 +683,7 @@ public final class Prefs {
     }
 
     public void forgetPendingKey() {
-        sp.edit().remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial").commit();
+        sp.edit().remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial").remove("pending_key_reset").commit();
     }
 
     /**
@@ -678,7 +696,7 @@ public final class Prefs {
         if (address != null) e.putString("address", address);
         // a ring paired after "Use without a ring" (issue #329): the key wins anyway, the choice is no longer needed
         e.putString("serial", serial).putBoolean("setup_done", true).putString("pair_unseen", message).remove("no_ring");
-        if (dropPending) e.remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial");
+        if (dropPending) e.remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial").remove("pending_key_reset");
         return e.commit();
     }
 
