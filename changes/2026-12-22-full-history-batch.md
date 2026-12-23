@@ -1,0 +1,1 @@
+* The ring's history download no longer skips events when a batch of 255 ends in the middle of several events with the same time. The next request now starts at that time again, so the whole group arrives (each event stored once).
