@@ -12,7 +12,7 @@ public final class SyncRuns {
     /** The sync notification's title during the watch part (the ring part keeps {@link SyncProgress#NOTIFICATION_TITLE}). */
     public static final String WATCH_TITLE = "Syncing your watch";
     /** The watch part could not start (the service was refused, Bluetooth access taken back). */
-    public static final String WATCH_NOT_STARTED = "The watch sync did not start. Settings, Help, Data check and log shows why.";
+    public static final String WATCH_NOT_STARTED = "The watch sync did not start. See Help, Data check and log.";
 
     private boolean running, watch, ring;
     private int current = NONE;

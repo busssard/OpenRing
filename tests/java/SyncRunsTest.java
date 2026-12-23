@@ -192,7 +192,8 @@ public class SyncRunsTest {
         for (String t : new String[] {SyncRuns.WATCH_TITLE, SyncRuns.WATCH_NOT_STARTED, SyncRuns.watchToast(null, null)}) {
             check("no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("\u2013") && !t.contains("\u2014"));
         }
-        check("the failure names where to look, as WatchSync.FAILED", SyncRuns.WATCH_NOT_STARTED.contains("Settings, Help, Data check and log shows why"));
+        check("the failure names where to look (Help, Data check and log), as WatchSync.FAILED", SyncRuns.WATCH_NOT_STARTED.contains("Help, Data check and log"));
+        check("and fits a toast", app.openring.core.Texts.fitsToast(SyncRuns.WATCH_NOT_STARTED));
         // the watch's real line starts with the title the notice strips
         app.openring.core.SyncProgress.Watch w = new app.openring.core.SyncProgress.Watch();
         String line = w.line();
