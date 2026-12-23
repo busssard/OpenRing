@@ -63,6 +63,9 @@ java $JAVA_OPTS -cp "$OUT" SyncProgressTest
 # the short tour (issue #453), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TourTest.java
 java $JAVA_OPTS -cp "$OUT" TourTest
+# the Watch setup's cards and sessions (issues #608, #416: core/withings/SetupSteps and SetupRun), on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/WatchSetupTest.java
+java $JAVA_OPTS -cp "$OUT" WatchSetupTest
 # the Bluetooth answer wait that ends when the link drops (issue #231), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LinkWaitTest.java
 java $JAVA_OPTS -cp "$OUT" LinkWaitTest

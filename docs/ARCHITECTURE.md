@@ -1523,6 +1523,11 @@ read, no Device Information or Battery service, silent until asked).
     never entered leads to Settings, Profile, whose save re analyses the history like any profile change), the first sync,
     done; each with its state and Retry. A watch with another address than the saved one is never taken as set up.
     Below: the alarm and the hand calibration. All sessions go through `WatchSync` with the ring's rules (the ring always wins).
+    The cards and their decisions are `core/withings/SetupSteps`: only the device being paired now counts in Android's bond
+    messages, and the screen coming back ends a waiting pairing by the bond state then (issue #608). One session at a time
+    reports to `core/withings/SetupRun`, not to a screen: the screen in front attaches in onResume (it is told the steps so
+    far) and detaches in onPause, so a screen opened again during Send the setup shows it and hears its end, and a closed
+    screen is never kept (issue #416). An unexpected error still ends the session.
 * Heart rate outside workouts seems to be one reading every 30 minutes by default, continuous during workouts.
 * Unknown: whether the watch drops records once one app synced them (requests ask "since a time", which suggests it keeps
   them for both apps), whether a workout's steps are also in the normal records, and the distance unit (shown as metres).
