@@ -645,6 +645,7 @@ public class PipelineTest {
                 && demo.count("SELECT COUNT(*) FROM nights WHERE json LIKE '%\"zone\"%'") == 0, demo.zones().size());
         check("demo days have readiness", demo.count("SELECT COUNT(*) FROM days WHERE json LIKE '%readiness%'") >= 20, "");
         dayLowRule72();
+        logPrivacy575();
         dayHeartChecks(demo, demoNow, "demo days", 0);
         dataCheckPrivate("demo", DataCheck.run(phone2).text, demo, LocalDate.now());
         exportChecks(phone2, demo, demoToday);
@@ -17457,6 +17458,39 @@ public class PipelineTest {
                 && db.eventCount() == events && files380(dir).equals(files), r.message);
         noTemp(c, "after the #380 restores");
         clean254();
+    }
+
+    /**
+     * Issue #575: an analysis of a made up history writes its nights into the log; the copy for sharing must not hold a clock
+     * time, minutes asleep or a score, while the Log tab's lines still show them.
+     */
+    static void logPrivacy575() throws Exception {
+        long now = T0 + 3 * 86400 + 7 * 3600 + 1800;
+        List<RingEvent> all = history(3);
+        Context ctx = freshDb("openring575");
+        Db db = Db.get(ctx);
+        for (int i = 0; i < all.size(); i += 4096) db.insertBatch(all.subList(i, Math.min(all.size(), i + 4096)), 1, now);
+        long lastDs = all.get(all.size() - 1).ds;
+        db.insertPhoneAnchor(1, lastDs, T0 + (lastDs - DS0) / 10);
+        final List<String> lines = new ArrayList<String>();
+        Analyzer.run(ctx, new Analyzer.Log() {
+            @Override
+            public void log(String line) {
+                lines.add(line);
+            }
+        });
+        java.util.regex.Pattern clock = java.util.regex.Pattern.compile("\\b\\d{1,2}:\\d{2}\\b|min asleep|score \\d");
+        List<String> leaks = new ArrayList<String>();
+        int nights = 0;
+        for (String l : lines) {
+            if (l.startsWith("sleep for ")) nights++;
+            if (clock.matcher(app.openring.core.LogPrivacy.shared(l)).find()) leaks.add(app.openring.core.LogPrivacy.shared(l));
+        }
+        check("#575 the analysis logged its nights", nights >= 2, lines);
+        check("#575 the copy for sharing holds no sleep time, minutes asleep or score", leaks.isEmpty(), leaks);
+        boolean shown = false;
+        for (String l : lines) if (l.startsWith("sleep for ") && app.openring.core.LogPrivacy.shown(l).contains("min asleep")) shown = true;
+        check("#575 the Log tab still shows them", shown, null);
     }
 
     /**

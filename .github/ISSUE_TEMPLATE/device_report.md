@@ -22,7 +22,7 @@ title: "Device report: "
 **What did not work, or looked wrong**
 
 
-**Data check or Log tab** (only if something did not work: Settings, Help and diagnostics, Data check and log, copy and paste here; it holds counts and dates, no health values)
+**Data check or Log tab** (only if something did not work: Settings, Help and diagnostics, Data check and log, tap "Copy this page" and paste here. That copy holds counts and dates, health values in the log show as "(hidden)". Never use "Copy with health values" for an issue.)
 
 ```
 
