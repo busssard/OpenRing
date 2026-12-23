@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import app.openring.ble.RingScanner;
 import app.openring.ble.WatchSync;
 import app.openring.core.PermissionAsk;
+import app.openring.core.PermissionGate;
 import app.openring.core.withings.Proto;
 import app.openring.core.withings.Session;
 import app.openring.core.withings.SetupRun;
@@ -72,10 +73,13 @@ public final class WatchSetupActivity extends Activity {
     /**
      * Bluetooth access and Location for the scan, as on the Watch check (issue #401): what stops it now
      * ({@link PermissionAsk#before}, GO for nothing), Android no longer asks, the last answer was a refusal without
-     * explanation, a tap asked, and the screen asked by itself once (after that only a tap asks).
+     * explanation (both in {@link PermissionGate}, which takes them from every answer, also one that comes after a turn
+     * of the phone, issue #636), and the screen asked by itself once (after that only a tap asks). No tapped action ever
+     * waits in the gate here ({@code ready} is not used): the scan starts only through {@link #startScan}.
      */
     private int access = PermissionAsk.GO;
-    private boolean permissionBlocked, quietDenial, askedPermission, autoAsked;
+    private final PermissionGate permission = new PermissionGate();
+    private boolean autoAsked;
 
     static final class Found {
         final String address;
@@ -122,8 +126,8 @@ public final class WatchSetupActivity extends Activity {
         demo = Prefs.of(this).demo();
         if (b != null) {
             // a turn of the phone does not ask again by itself, and keeps the way to the app's settings (issue #401)
-            permissionBlocked = b.getBoolean("permissionBlocked", false);
-            quietDenial = b.getBoolean("quietDenial", false);
+            permission.blocked = b.getBoolean("permissionBlocked", false);
+            permission.quiet = b.getBoolean("quietDenial", false);
             autoAsked = b.getBoolean("autoAsked", false);
         }
         scroll = new ScrollView(this);
@@ -167,7 +171,7 @@ public final class WatchSetupActivity extends Activity {
         resumed = true;
         if (demo) return;
         // granted in the app's settings meanwhile: forget the refusal, Android asks afresh if it takes it back (#140)
-        if (Permissions.granted(this)) permissionBlocked = quietDenial = false;
+        permission.resumed(Permissions.granted(this));
         Permissions.remember(this);
         refreshKnown();
         // the session running now or ended while no screen was in front: its steps so far, then each new one (issue #416)
@@ -179,8 +183,8 @@ public final class WatchSetupActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("permissionBlocked", permissionBlocked);
-        out.putBoolean("quietDenial", quietDenial);
+        out.putBoolean("permissionBlocked", permission.blocked);
+        out.putBoolean("quietDenial", permission.quiet);
         out.putBoolean("autoAsked", autoAsked);
     }
 
@@ -218,13 +222,10 @@ public final class WatchSetupActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         // the same rule as the Watch check: after a second refusal only the app's settings can switch it on (#140, #401);
-        // a refusal is not asked again by itself, the find step shows Allow or Open app settings
-        PermissionAsk.Answer a = Permissions.answer(this, perms, results, quietDenial);
-        if (askedPermission) {
-            permissionBlocked = a.blocked;
-            quietDenial = a.quiet;
-            askedPermission = false;
-        }
+        // a refusal is not asked again by itself, the find step shows Allow or Open app settings; the flags follow every
+        // answer, also one that arrives after a turn of the phone (issue #636)
+        if (code != Permissions.REQUEST) return;
+        permission.answer(Permissions.granted(this), Permissions.answer(this, perms, results, permission.quiet));
         if (resumed && !demo) startScan(false);
         if (!demo) render();
     }
@@ -913,11 +914,11 @@ public final class WatchSetupActivity extends Activity {
     void startScan(boolean tapped) {
         if (demo || !resumed || scan != null || state(FIND) == OK) return;
         int sdk = Build.VERSION.SDK_INT;
-        access = PermissionAsk.before(sdk, Permissions.granted(this), permissionBlocked, tapped || !autoAsked, true,
+        access = PermissionAsk.before(sdk, Permissions.granted(this), permission.blocked, tapped || !autoAsked, true,
                 sdk >= 31 || Permissions.locationOn(this));
         if (access == PermissionAsk.ASK) {
             access = PermissionAsk.OFFER; // shown if the answer is a refusal
-            autoAsked = askedPermission = true;
+            autoAsked = true;
             Permissions.request(this);
             return;
         }

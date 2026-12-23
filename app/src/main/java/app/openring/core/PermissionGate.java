@@ -9,6 +9,9 @@ package app.openring.core;
  * or back from the app's settings (opened from that window) with it allowed. It is dropped on a first refusal, on coming
  * back from the settings without allowing it, and when the permission turns up any other way (allowed by hand in
  * Android's settings after "Not now": nothing runs without a tap).
+ *
+ * <p>Watch setup keeps only its flags here (issue #636): it never calls {@link #ready}, so no action waits there, and the
+ * flags follow every answer, also one that arrives after the phone was turned while Android's dialog was open.
  */
 public final class PermissionGate {
     /** Android no longer asks; the last answer was a refusal without explanation (issue #140). */
