@@ -968,13 +968,6 @@ public final class RingManager {
         }
     }
 
-    /**
-     * Look first (issues #66, #106 and #134, option 3): after the download, also a failed one, the log gets one line with
-     * the ring's time reply, the saved cursor and how far apart they are, the events held back as impossible and how far
-     * counter and clock moved since the sync before ({@code core/CounterCheck}), and the one kv key
-     * {@link app.openring.core.CounterCheck#KEY} keeps it for the Data check. It only reads the cursor and the epoch;
-     * the events, their dates and the cursor stay as the download left them. A failure here is logged, never thrown.
-     */
     /** The counter note stored before this sync (null inside when there is none or it cannot be read). */
     private app.openring.core.CounterCheck.PerSync counterNotes() {
         try {
@@ -985,6 +978,13 @@ public final class RingManager {
         }
     }
 
+    /**
+     * Look first (issues #66, #106 and #134, option 3): after the download, also a failed one, the log gets one line with
+     * the ring's time reply, the saved cursor and how far apart they are, the events held back as impossible and how far
+     * counter and clock moved since the sync before ({@code core/CounterCheck}), and the one kv key
+     * {@link app.openring.core.CounterCheck#KEY} keeps it for the Data check. It only reads the cursor and the epoch;
+     * the events, their dates and the cursor stay as the download left them. A failure here is logged, never thrown.
+     */
     private void noteCounters(RingClient c, long ringNow, long at, long heldBefore, app.openring.core.CounterCheck.PerSync counters) {
         try {
             Db db = ringDb();

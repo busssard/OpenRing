@@ -32,8 +32,8 @@ public final class PhoneStore {
     /** kv: the rule version ({@code PhoneSteps.RULE}) the stored intervals come from. */
     static final String RULE = "phone_rule";
     /**
-     * Tests only: working the intervals out throws after this many rows, as a stop half way would; a newest reading's own
-     * interval ({@link #append}) throws after its row whenever this is set.
+     * Tests only: working the intervals out throws once this many rows are written, as a stop half way would (0: before
+     * the first); a newest reading's own interval ({@link #append}) throws after its row when 1 or more, before it when 0.
      */
     static volatile int failRebuildAfter = -1;
 

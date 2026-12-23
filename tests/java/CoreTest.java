@@ -5531,6 +5531,21 @@ public class CoreTest {
             "No ring found. Put it on its charger next to the phone, and close the Oura app if it is installed."};
         for (String r : stop) check("sync retry: stops after " + r, !SyncError.retryable(r, true));
         for (String r : retry) check("sync retry: stops with Bluetooth off after " + r, !SyncError.retryable(r, false));
+        // the kinds the retryable javadoc names are exactly the ones its switch does not retry (issue #639), so the list
+        // the next change reads cannot leave one out again
+        {
+            String s = src("app/src/main/java/app/openring/core/SyncError.java");
+            int m = s.indexOf("public static boolean retryable(");
+            int doc = s.lastIndexOf("/**", m);
+            java.util.Set<String> named = new java.util.TreeSet<String>(), notRetried = new java.util.TreeSet<String>();
+            java.util.regex.Matcher dm = java.util.regex.Pattern.compile("\\{@code ([A-Z_]+)\\}").matcher(s.substring(doc, m));
+            while (dm.find()) named.add(dm.group(1));
+            java.util.regex.Matcher cm = java.util.regex.Pattern.compile("case ([A-Z_]+):").matcher(s.substring(s.indexOf("switch (kind(raw))", m), s.indexOf("default:", m)));
+            while (cm.find()) notRetried.add(cm.group(1));
+            check("#639 the retryable javadoc names every kind that is not retried, and no other", !notRetried.isEmpty() && named.equals(notRetried),
+                "javadoc " + named + ", code " + notRetried);
+            check("#639 counter ahead is among them (its retry is pinned in CounterCheckTest)", notRetried.contains("COUNTER_AHEAD"), notRetried);
+        }
         // a key problem cannot pass on another attempt (independent review of #178)
         String[] keys = {"authentication failed: " + Auth.describe(Auth.WRONG_KEY), "authentication failed: " + Auth.describe(Auth.IN_FACTORY_RESET),
             "No ring key saved. Finish setup first."};
@@ -7232,6 +7247,34 @@ public class CoreTest {
             + "on for less than an hour the day before, so there is no activity to compare with your goal.");
         check("#240 explanations name the rule", app.openring.ui.Explain.of("prev_activity").endsWith("A day with less than an hour of wear is left out.")
             && app.openring.ui.Explain.of("activity_balance").endsWith("Days with less than an hour of wear are left out."), null);
+
+        // issue #637: the help names both points where Previous day activity drops under Good (needs attention), taken
+        // from the score itself (rounded as stored), so the text cannot drift from the curve
+        double lowPoint = Double.NaN, highPoint = Double.NaN;
+        for (int i = 0; i <= 40000; i++) {
+            double x = i / 10000.0;
+            if (!Scores.needsAttention(prevActivity637(x))) {
+                if (Double.isNaN(lowPoint)) lowPoint = x;
+                highPoint = x;
+            }
+        }
+        long lowPct = Math.round(lowPoint * 100);
+        check("#637 the low point is about 21 % of the goal", lowPct == 21, lowPoint);
+        check("#637 the high point is about twice the goal", Math.round(highPoint * 10) == 20, highPoint);
+        check("#637 just past each point it needs attention, just inside it does not",
+            Scores.needsAttention(prevActivity637((lowPct - 1) / 100.0)) && !Scores.needsAttention(prevActivity637((lowPct + 1) / 100.0))
+                && !Scores.needsAttention(prevActivity637(2.0)) && Scores.needsAttention(prevActivity637(2.05)), lowPoint + " " + highPoint);
+        String both = "Less lowers readiness, and so does more; under about " + lowPct + " % of the goal or over twice it, it needs attention.";
+        check("#637 the ring's help names both points", app.openring.ui.Explain.of("prev_activity").contains(both), app.openring.ui.Explain.of("prev_activity"));
+        check("#637 the watch's help names both points", app.openring.ui.Explain.ofDevice("prev_activity", true).contains(both),
+            app.openring.ui.Explain.ofDevice("prev_activity", true));
+    }
+
+    /** Previous day activity's score as readiness stores it, for {@code ratio} of the goal (issue #637). */
+    static double prevActivity637(double ratio) {
+        Scores.ReadinessInput in = new Scores.ReadinessInput();
+        in.prevDayActivity = ratio;
+        return Scores.readiness(in).get("prev_activity").score;
     }
 
     static Scores.ActivityInput activityIn(int days, double met, int train, double kcal) {
