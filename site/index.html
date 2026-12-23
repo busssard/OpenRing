@@ -76,6 +76,8 @@
   .readout .s { font-size: clamp(13px, 2.2vw, 16px); font-weight: 700; margin-top: 8px; transition: color .3s; }
   .readout .v { font-size: clamp(12px, 2vw, 14.5px); color: var(--muted); margin-top: 3px; max-width: 190px; }
   .dial-cap { text-align: center; margin-top: 6px; }
+  #dialSlider { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  #dialSlider:focus-visible { position: static; opacity: 1; pointer-events: auto; display: block; width: min(100%, 560px); height: auto; margin: 10px auto 0; accent-color: var(--sleep); }
   .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; padding: 0; list-style: none; }
@@ -224,7 +226,7 @@
         <span><i style="background:var(--deep)"></i>Deep</span><span><i style="background:var(--light)"></i>Light</span><span><i style="background:var(--rem)"></i>REM</span><span><i style="background:var(--aw)"></i>Awake</span><span><i style="background:var(--heart)"></i>Heart rate</span><span><i style="background:var(--active)"></i>Phone in use</span>
       </div>
       <p class="dial-cap demo-note">One made up day, midnight at the top. Tap the dial to jump to a time.</p>
-      <input type="range" id="dialSlider" min="0" max="287" value="252" aria-label="Time of day on the dial" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px">
+      <input type="range" id="dialSlider" min="0" max="287" value="252" aria-label="Time of day on the dial">
     </div>
   </div>
 </header>
@@ -241,7 +243,7 @@
       <div class="strip-top">
         <div class="totals num" id="totals"></div>
         <div class="chips" role="group" aria-label="Chart detail">
-          <button class="chip" data-d="0" aria-pressed="true">Every minute</button>
+          <button class="chip" data-d="0" aria-pressed="true">Full detail</button>
           <button class="chip" data-d="2" aria-pressed="false">Calmer</button>
           <button class="chip" data-d="4" aria-pressed="false">Calmest</button>
         </div>
@@ -486,7 +488,7 @@ const nightSlot = i => (N0 + i) % N;
     if (d.stage === null) { label = d.walk ? 'Awake, walking' : (d.screen ? 'Awake, phone in use' : 'Awake'); col = d.walk ? C.ready : (d.screen ? C.active : C.muted); }
     else if (d.screen) { label = 'Awake, phone in use'; col = C.active; }
     else { label = STAGE[d.stage]; col = d.stage === AW ? C.aw : SCOL[d.stage] === C.deep ? '#8E9BFF' : SCOL[d.stage]; }
-    rS.textContent = label; rS.style.color = col;
+    rS.textContent = label; rS.style.color = col; sl.setAttribute('aria-valuetext', clock(s) + ', ' + label);
     rV.textContent = d.hr + ' bpm' + (d.hrv ? ', HRV ' + d.hrv + ' ms' : '') + (d.stage !== null && d.screen ? '. Counts as awake.' : '');
     hero.style.setProperty('--glow', d.stage === null ? (d.walk ? C.ready : C.oxy) : (d.stage === AW ? C.life : SCOL[d.stage] === C.deep ? C.sleep : SCOL[d.stage]));
   }
@@ -526,8 +528,9 @@ const nightSlot = i => (N0 + i) % N;
 /* ---------- 2. one night strip with detail chips ---------- */
 (() => {
   const svg = document.getElementById('hypSvg'), box = document.getElementById('hyp'), tip = document.getElementById('hypTip');
-  const NS = 'http://www.w3.org/2000/svg', W = Math.round(Math.max(340, Math.min(930, box.clientWidth || 930))), H = 250, X0 = 44, PW = W - X0, step = PW / NLEN;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const NS = 'http://www.w3.org/2000/svg', H = 250, X0 = 44;
+  const width = () => Math.round(Math.max(340, Math.min(930, box.clientWidth || 930)));
+  let W = 0, step = 1;
   const yOf = st => [18, 56, 94, 132][st], bh = 22;
   const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
   // totals from the raw night, they never change
@@ -541,17 +544,23 @@ const nightSlot = i => (N0 + i) % N;
   const smooth = (st, min) => { if (!min) return st.slice(); const out = st.slice(); let i = 0;
     while (i < out.length) { let j = i; while (j < out.length && out[j] === out[i]) j++;
       if (j - i < min && i > 0 && j < out.length) for (let k = i; k < j; k++) out[k] = out[i - 1]; i = j; } return out; };
-  const g = el('g', {}), hr = el('path', { fill: 'none', stroke: C.heart, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  const axis = el('g', {}), g = el('g', {}), hr = el('path', { fill: 'none', stroke: C.heart, 'stroke-width': 2, 'stroke-linejoin': 'round' });
   ['Awake', 'REM', 'Light', 'Deep'].forEach((t, k) => { const tx = el('text', { x: 0, y: yOf(k) + 15, fill: C.muted, 'font-size': 12, 'font-weight': 600 }); tx.textContent = t; svg.appendChild(tx); });
-  for (let h = 0; h < 9; h++) { const s = (24 + 23 + h) % 24, i = ((s * 12 - N0) % N + N) % N; if (i >= NLEN || (W < 600 && s % 2)) continue;
-    const x = X0 + i * step; svg.appendChild(el('line', { x1: x, x2: x, y1: 10, y2: 236, stroke: 'rgba(255,255,255,.06)' }));
-    const t = el('text', { x, y: 248, fill: C.muted, 'font-size': 11, 'text-anchor': 'middle' }); t.textContent = pad(s) + ':00'; svg.appendChild(t); }
-  svg.appendChild(g); svg.appendChild(hr);
+  svg.appendChild(axis); svg.appendChild(g); svg.appendChild(hr);
   const cur = el('line', { y1: 8, y2: 238, stroke: C.text, 'stroke-width': 1.5, opacity: .9 }); svg.appendChild(cur);
   const hrY = v => 228 - (v - 45) / 30 * 60;
-  hr.setAttribute('d', nv.map((v, i) => (i ? 'L' : 'M') + (X0 + (i + .5) * step).toFixed(1) + ' ' + hrY(v.hr).toFixed(1)).join(' '));
+  let detail = 0, at0 = -1;
+  // the hour labels, the heart rate line and the stages fit the strip's width; laid out again when it changes (a turned phone)
+  function layout() {
+    W = width(); step = (W - X0) / NLEN; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); axis.innerHTML = '';
+    for (let h = 0; h < 9; h++) { const s = (24 + 23 + h) % 24, i = ((s * 12 - N0) % N + N) % N; if (i >= NLEN || (W < 600 && s % 2)) continue;
+      const x = X0 + i * step; axis.appendChild(el('line', { x1: x, x2: x, y1: 10, y2: 236, stroke: 'rgba(255,255,255,.06)' }));
+      const t = el('text', { x, y: 248, fill: C.muted, 'font-size': 11, 'text-anchor': 'middle' }); t.textContent = pad(s) + ':00'; axis.appendChild(t); }
+    hr.setAttribute('d', nv.map((v, i) => (i ? 'L' : 'M') + (X0 + (i + .5) * step).toFixed(1) + ' ' + hrY(v.hr).toFixed(1)).join(' '));
+    render(detail); if (at0 >= 0) show(at0);
+  }
   function render(min) {
-    g.innerHTML = ''; const st = smooth(night, min); let i = 0;
+    detail = min; g.innerHTML = ''; const st = smooth(night, min); let i = 0;
     while (i < NLEN) { let j = i; while (j < NLEN && st[j] === st[i]) j++;
       const r = el('rect', { x: X0 + i * step, y: yOf(st[i]), width: Math.max(1.5, (j - i) * step), height: bh, rx: 3, fill: SCOL[st[i]] });
       if (!reduced) { r.style.transition = 'all .5s'; }
@@ -559,11 +568,12 @@ const nightSlot = i => (N0 + i) % N;
       if (j < NLEN) { const y1 = yOf(st[i]) + bh / 2, y2 = yOf(st[j]) + bh / 2; g.appendChild(el('line', { x1: X0 + j * step, x2: X0 + j * step, y1, y2, stroke: 'rgba(255,255,255,.18)' })); }
       i = j; }
   }
-  render(0);
+  layout();
+  addEventListener('resize', () => { if (width() !== W) layout(); });
   document.querySelectorAll('#night .chip').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('#night .chip').forEach(o => o.setAttribute('aria-pressed', o === b)); render(+b.dataset.d); }));
   let user = false, t0 = 0, run = false;
-  function show(i) { i = Math.max(0, Math.min(NLEN - 1, i)); const x = X0 + (i + .5) * step; cur.setAttribute('x1', x); cur.setAttribute('x2', x);
+  function show(i) { i = Math.max(0, Math.min(NLEN - 1, i)); at0 = i; const x = X0 + (i + .5) * step; cur.setAttribute('x1', x); cur.setAttribute('x2', x);
     const s = nightSlot(i), rect = svg.getBoundingClientRect(); tip.hidden = false;
     tip.style.left = Math.max(70, Math.min(rect.width - 70, x / W * rect.width)) + 'px';
     tip.textContent = clock(s) + ', ' + (day[s].screen ? 'awake, phone in use' : STAGE[night[i]].toLowerCase()) + ', ' + nv[i].hr + ' bpm'; tip.style.top = '0'; }
@@ -708,7 +718,7 @@ const nightSlot = i => (N0 + i) % N;
 (() => {
   const room = document.getElementById('room'), cv = document.getElementById('roomCanvas'), dbm = document.getElementById('dbm'), hot = document.getElementById('hot');
   const hint = document.getElementById('hint'), again = document.getElementById('again');
-  let g, ring, trail = [], found = false, prev = null, seed = 11, t0 = 0, pulse = 0;
+  let g, ring, trail = [], found = false, prev = null, seed = 11, pulse = 0, seen = false, raf = 0;
   const rr = () => { const r = rng(seed++); return { x: .15 + r() * .7, y: .2 + r() * .6 }; };
   const rssi = (p) => { const dx = (p.x - ring.x) * 6, dy = (p.y - ring.y) * 4.5, d = Math.max(.3, Math.hypot(dx, dy));
     return Math.round(Math.max(-95, Math.min(-45, -45 - 25 * Math.log10(d / .3))) + (Math.random() - .5) * 4); };
@@ -723,21 +733,26 @@ const nightSlot = i => (N0 + i) % N;
     x.fillStyle = 'rgba(238,241,246,.35)'; x.font = '600 12px system-ui, sans-serif'; x.fillText('bed', w * .08, h * .08 + 20); x.fillText('sofa', w * .64, h * .6 + 20);
     // trail
     trail.forEach((p, i) => { x.globalAlpha = .25 + .75 * i / trail.length; x.fillStyle = colFor(p.v); x.beginPath(); x.arc(p.x * w, p.y * h, 5, 0, TAU); x.fill(); }); x.globalAlpha = 1;
-    if (found) { pulse += .02; const px = ring.x * w, py = ring.y * h;
+    if (found) { const px = ring.x * w, py = ring.y * h;
       for (let k = 0; k < 3; k++) { const ph = (pulse + k / 3) % 1; x.strokeStyle = `rgba(255,180,107,${1 - ph})`; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 10 + ph * 60, 0, TAU); x.stroke(); }
-      x.strokeStyle = C.text; x.lineWidth = 5; x.beginPath(); x.ellipse(px, py, 13, 10, 0, 0, TAU); x.stroke(); requestAnimationFrame(draw); }
+      x.strokeStyle = C.text; x.lineWidth = 5; x.beginPath(); x.ellipse(px, py, 13, 10, 0, 0, TAU); x.stroke(); }
     const last = trail[trail.length - 1]; if (last && !found) { x.strokeStyle = C.text; x.lineWidth = 2; x.beginPath(); x.arc(last.x * w, last.y * h, 12, 0, TAU); x.stroke(); }
   }
+  // the found ring pulses: one frame loop at most, only while it is on screen, none with reduced motion
+  function pulseFrame() { raf = 0; if (!found || !seen || reduced) return; pulse += .02; draw(); raf = requestAnimationFrame(pulseFrame); }
+  function animate() { if (!raf && found && seen && !reduced) raf = requestAnimationFrame(pulseFrame); }
+  function still() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
   function move(e) { if (found) return; const b = cv.getBoundingClientRect(), p = { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height };
     if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return; hint.hidden = true;
     const v = rssi(p); trail.push({ ...p, v }); if (trail.length > 220) trail.shift();
     dbm.textContent = v + ' dBm'; dbm.style.color = colFor(v);
     if (prev !== null && Math.abs(v - prev) > 2) hot.textContent = v > prev ? 'Warmer' : 'Colder'; prev = v;
     if (v >= -52) { found = true; dbm.textContent = 'Found it'; hot.textContent = 'In the app, this is your real ring'; again.hidden = false; }
-    draw(); }
+    draw(); animate(); }
   room.addEventListener('pointermove', move); room.addEventListener('pointerdown', move);
-  again.addEventListener('click', e => { e.stopPropagation(); found = false; trail = []; prev = null; ring = rr(); again.hidden = true; hint.hidden = false; dbm.textContent = 'Move to search'; dbm.style.color = ''; hot.textContent = 'Signal in dBm, closer to 0 is stronger'; draw(); });
+  again.addEventListener('click', e => { e.stopPropagation(); still(); found = false; trail = []; prev = null; ring = rr(); again.hidden = true; hint.hidden = false; dbm.textContent = 'Move to search'; dbm.style.color = ''; hot.textContent = 'Signal in dBm, closer to 0 is stronger'; draw(); });
   g = fitCanvas(cv); ring = rr(); draw(); addEventListener('resize', () => { g = fitCanvas(cv); draw(); });
+  onVisible(cv, v => { seen = v; if (v) animate(); else still(); });
 })();
 
 /* ---------- small things ---------- */
