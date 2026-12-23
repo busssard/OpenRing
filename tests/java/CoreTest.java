@@ -6854,7 +6854,7 @@ public class CoreTest {
                 && la.contains("shared.append(app.openring.core.LogPrivacy.shared(l))"));
         // review of #630: the shown and the shared text come from one snapshot of the log
         int snap = la.indexOf("RingManager.get(this).logMarked()");
-        check("#630 the Log tab takes one snapshot for both texts", snap > 0 && la.indexOf("logMarked()", snap + 1) < 0 && !la.contains("logLines(")
+        check("#630 the Log tab takes one snapshot for both texts", snap > 0 && la.indexOf("logMarked()", snap + "RingManager.get(this).logMarked()".length()) < 0 && !la.contains("logLines(")
                 && la.indexOf("all.append(app.openring.core.LogPrivacy.shown(l))") > snap);
         check("#575 the copy with health values warns", la.contains("LogPrivacy.COPIED_ALL") && LogPrivacy.COPIED_ALL.contains("public issue"));
         String tpl = src(".github/ISSUE_TEMPLATE/device_report.md");
