@@ -117,7 +117,11 @@ public final class SyncService extends Service implements RingManager.Listener {
         } catch (RuntimeException e) {
             // e.g. Bluetooth permission revoked: a connected device service may not start
             RingManager.get(this).log("could not start the sync service: " + e.getMessage());
-            if (watch) android.widget.Toast.makeText(getApplicationContext(), SyncRuns.WATCH_NOT_STARTED, android.widget.Toast.LENGTH_LONG).show();
+            if (watch) {
+                android.widget.Toast.makeText(getApplicationContext(), SyncRuns.WATCH_NOT_STARTED, android.widget.Toast.LENGTH_LONG).show();
+                // a watch card that already shows the syncing line fills again with how things are
+                RingManager.get(this).showChanged();
+            }
             // a sync that runs keeps its service; only an idle one stops, and only up to this start (issue #592)
             if (!RUNS.running()) stopSelf(startId);
             return START_NOT_STICKY;

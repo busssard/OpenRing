@@ -1126,6 +1126,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         return card;
     }
 
+    /** Set right after "Sync the watch now" for the next fill only: the service has not taken the start yet (review of 2949437). */
+    private boolean watchStarting;
     /** The watch card's line while a watch sync runs, null otherwise (issue #478). */
     private TextView watchLine;
     /** The explanation of the step and percent under {@link #watchLine}, shown only while a sync shows them (not for the setup, alarm or hands). */
@@ -1218,7 +1220,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
         }, "watch battery").start();
         watchLine = null;
         watchExplain = null;
-        if (SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running()) {
+        boolean starting = watchStarting;
+        watchStarting = false;
+        if (starting || SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running()) {
             // its step and percent, kept up to date by onRingStatus (issue #478)
             String l = app.openring.ble.WatchSync.SHOWN.line();
             watchLine = Ui.text(this, l != null ? l : "Syncing the watch, this takes up to two minutes.", 13, Ui.TEXT_2, Ui.REGULAR);
@@ -1241,6 +1245,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 // in the sync service, as the ring's sync (issue #609): it goes on when Settings is left; its sentence comes as a
                 // toast from the service, and the card fills again when the sync tells the screens it ended (onRingStatus)
                 SyncService.startWatch(SettingsActivity.this, false, null);
+                // the service takes the start a moment later: show the syncing card now instead of a brief idle one
+                watchStarting = true;
                 fillWatchCard();
             }
         });

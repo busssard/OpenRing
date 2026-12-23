@@ -35,6 +35,7 @@ public class SyncRunsTest {
     public static void main(String[] args) throws Exception {
         order();
         race592();
+        newLifetime();
         watchDone();
         texts();
         threads();
@@ -102,9 +103,42 @@ public class SyncRunsTest {
         check("no work no worker", !r.ask(false, false, null, 5));
         check("not running", !r.running());
         eq("start id kept", r.lastStart(), 5);
-        // start ids only go up (Android counts them up)
-        r.ask(false, false, null, 2);
-        eq("an older id does not win", r.lastStart(), 5);
+        // while a sync runs, start ids only go up (Android counts them up within one service)
+        r = new SyncRuns();
+        r.ask(false, true, null, 5);
+        r.ask(false, true, null, 6);
+        eq("newer id while running", r.lastStart(), 6);
+        r.ask(false, true, null, 2);
+        eq("an older id does not win while running", r.lastStart(), 6);
+    }
+
+    /**
+     * Review of 2949437: Android counts start ids from 1 again for each new service, and stopSelf(int) stops only on the newest
+     * one. Before, the shared counter only grew, so the second service of a process ended with stopSelf(2) and stayed started.
+     */
+    static void newLifetime() {
+        SyncRuns r = new SyncRuns();
+        // the first service: the auto sync (start 1), a tap on Sync during it (start 2)
+        check("first lifetime starts", r.ask(false, true, null, 1));
+        check("tap during it", !r.ask(false, true, null, 2));
+        eq("ring", r.next(), SyncRuns.RING);
+        eq("done", r.next(), SyncRuns.NONE);
+        check("ends", r.end());
+        eq("first lifetime stops with 2", r.lastStart(), 2);
+        // a later Sync in the same process is start 1 of a new service
+        check("second lifetime starts", r.ask(false, true, null, 1));
+        eq("ring", r.next(), SyncRuns.RING);
+        eq("done", r.next(), SyncRuns.NONE);
+        check("ends", r.end());
+        eq("second lifetime stops with stopSelf(1)", r.lastStart(), 1);
+        // an idle start (nothing to do) stops its own service at its id, and the next service starts at 1 again
+        check("idle start", !r.ask(false, false, null, 1));
+        eq("idle stops with its id", r.lastStart(), 1);
+        check("third lifetime starts", r.ask(true, false, null, 1));
+        eq("watch", r.next(), SyncRuns.WATCH);
+        eq("done", r.next(), SyncRuns.NONE);
+        check("ends", r.end());
+        eq("third lifetime stops with stopSelf(1)", r.lastStart(), 1);
     }
 
     /**
@@ -158,6 +192,7 @@ public class SyncRunsTest {
         for (String t : new String[] {SyncRuns.WATCH_TITLE, SyncRuns.WATCH_NOT_STARTED, SyncRuns.watchToast(null, null)}) {
             check("no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("\u2013") && !t.contains("\u2014"));
         }
+        check("the failure names where to look, as WatchSync.FAILED", SyncRuns.WATCH_NOT_STARTED.contains("Settings, Help, Data check and log shows why"));
         // the watch's real line starts with the title the notice strips
         app.openring.core.SyncProgress.Watch w = new app.openring.core.SyncProgress.Watch();
         String line = w.line();

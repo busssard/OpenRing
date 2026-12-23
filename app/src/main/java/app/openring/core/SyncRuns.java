@@ -12,7 +12,7 @@ public final class SyncRuns {
     /** The sync notification's title during the watch part (the ring part keeps {@link SyncProgress#NOTIFICATION_TITLE}). */
     public static final String WATCH_TITLE = "Syncing your watch";
     /** The watch part could not start (the service was refused, Bluetooth access taken back). */
-    public static final String WATCH_NOT_STARTED = "The watch sync did not start. Data check and log says why.";
+    public static final String WATCH_NOT_STARTED = "The watch sync did not start. Settings, Help, Data check and log shows why.";
 
     private boolean running, watch, ring;
     private int current = NONE;
@@ -26,7 +26,9 @@ public final class SyncRuns {
      * when a worker must start now; false when the running worker takes it, or there is nothing to do.
      */
     public synchronized boolean ask(boolean wantWatch, boolean wantRing, String note, int startId) {
-        if (startId > lastStart) lastStart = startId;
+        // Android counts the start ids from 1 again for each new service, and stopSelf(int) stops only on the newest one: an idle
+        // service was stopped (or stops up to this start), so this start begins a new count; while a sync runs they only go up
+        if (!running || startId > lastStart) lastStart = startId;
         if (wantWatch && current != WATCH && !watch) {
             watch = true;
             this.note = note;
@@ -68,7 +70,10 @@ public final class SyncRuns {
         return true;
     }
 
-    /** The newest start id, for {@code stopSelf(int)}: Android keeps the service when a newer start was delivered. */
+    /**
+     * The newest start id of this service's lifetime, for {@code stopSelf(int)}: Android keeps the service when a newer start
+     * was delivered. A start while nothing runs begins a new lifetime's count (ids start at 1 again for a new service).
+     */
     public synchronized int lastStart() {
         return lastStart;
     }
