@@ -483,31 +483,68 @@ public class BothDevicesTest {
         check("#505 1b lines: a missing line is an empty one, never null", empty.a != null && empty.b != null && empty.a.size() == 0 && empty.b.size() == 0);
     }
 
-    /** The choice never changes a number: on WatchTest's 30 made up days the day and its heart rate numbers are the same for every choice. */
+    /** The numbers Body's heart rate card takes from {@code line}: Lowest, Average, Highest with their times, the points, and each logged time's "during". */
+    static String heartCard(TS line, double f, double t, List<app.openring.core.LifeTimes.Band> life) {
+        app.openring.core.analysis.DayHeart h = app.openring.core.analysis.DayHeart.of(line, f, t);
+        StringBuilder b = new StringBuilder();
+        for (double v : new double[] {h.low, h.lowAt, h.avg, h.high, h.highAt}) b.append(Long.toHexString(Double.doubleToLongBits(v))).append(',');
+        b.append(h.points);
+        for (app.openring.core.LifeTimes.Band x : life)
+            b.append('|').append(Long.toHexString(Double.doubleToLongBits(app.openring.core.LifeTimes.during(line, x, app.openring.core.analysis.DayHeart.STEP_S))));
+        return b.toString();
+    }
+
+    /**
+     * The choice never changes a number (#640, review of #547: a test that can fail). On WatchTest's 30 made up days, for every
+     * choice, it takes the lines the choice gives, reads them by touch every 5 minutes as the chart does, then takes the card's
+     * numbers from the main line as Body does ({@link #review547} pins that in the source) and compares them with Main device's.
+     * Any change to {@code BothDevices.lines} that changes a line it is given, or draws another line than the card reads for Main
+     * device, makes it fail.
+     */
     static void numbersStay1b() throws Exception {
-        boolean same = true;
-        int days = 0, both = 0;
+        boolean same = true, mainDraws = true, linesKept = true;
+        int days = 0, both = 0, during = 0;
         for (Object[] c : WatchTest.srcCases()) {
             LocalDate d = (LocalDate) c[1];
             double f = from(d, Z), t = to(d, Z);
+            List<app.openring.core.LifeTimes.Band> life = Arrays.asList(app.openring.core.LifeTimes.band(d, "sauna", "Sauna", "19:00", 45, Z),
+                    app.openring.core.LifeTimes.band(d, "walk", "Walk", "08:00", 60, Z));
+            LeftOut left = LeftOut.of(Collections.singletonList(new double[] {at(d, 13, Z), at(d, 14, Z)}));
             for (int main : new int[] {MainDevice.RING, MainDevice.WATCH}) {
                 MainDevice.Day x = MainDevice.of(main, d, f, t, Z, (MainDevice.Ring) c[2], (MainDevice.Watch) c[3]);
                 String before = WatchTest.srcPrint(x);
-                app.openring.core.analysis.DayHeart h0 = app.openring.core.analysis.DayHeart.of(x.hr, f, t);
+                TS ring = BothDevices.dayHeart(x, MainDevice.RING), watch = BothDevices.dayHeart(x, MainDevice.WATCH);
+                String ringBefore = WatchTest.srcTs(ring), watchBefore = WatchTest.srcTs(watch);
                 boolean has = BothDevices.bothDayHeart(x);
                 if (has) both++;
+                String mainCard = null;
                 for (int choice = 0; choice < ChartDevices.count(); choice++) {
-                    BothDevices.Lines l = BothDevices.lines(choice, has, x.hr, BothDevices.dayHeart(x, MainDevice.RING), BothDevices.dayHeart(x, MainDevice.WATCH));
-                    // the card's numbers are worked out from the main line, whatever is drawn
-                    app.openring.core.analysis.DayHeart h = app.openring.core.analysis.DayHeart.of(x.hr, f, t);
-                    same &= l != null && WatchTest.bits(h.low, h0.low) && WatchTest.bits(h.avg, h0.avg) && WatchTest.bits(h.high, h0.high) && h.points == h0.points;
+                    BothDevices.Lines l = BothDevices.lines(choice, has, x.hr, ring, watch);
+                    // what the chart does with the lines: read them by touch, the ring's with its left out time
+                    for (double s = f; s < t; s += 300) {
+                        BothDevices.nearest(l.a, s, BothDevices.REACH_S, l.deviceA == MainDevice.RING ? left : null);
+                        if (l.both()) BothDevices.at(l.a, left, l.b, null, s, BothDevices.REACH_S);
+                    }
+                    // the card's numbers, from the main line as Body takes them, whatever is drawn
+                    String card = heartCard(x.hr, f, t, life);
+                    if (choice == ChartDevices.MAIN) {
+                        mainCard = card;
+                        mainDraws &= heartCard(l.a, f, t, life).equals(card);
+                        for (app.openring.core.LifeTimes.Band b : life)
+                            if (!Double.isNaN(app.openring.core.LifeTimes.during(x.hr, b, app.openring.core.analysis.DayHeart.STEP_S))) during++;
+                    }
+                    same &= mainCard != null && card.equals(mainCard);
                 }
+                linesKept &= ringBefore.equals(WatchTest.srcTs(ring)) && watchBefore.equals(WatchTest.srcTs(watch));
                 same &= before.equals(WatchTest.srcPrint(x));
                 days++;
             }
         }
-        check("#505 1b numbers: every choice leaves every shown field, line and heart rate number of the day the same (" + days + " days)", same && days == 30);
-        check("#505 1b numbers: the made up days include days with both heart rates (" + both + ")", both > 0);
+        check("#640 1b numbers: every choice gives the card the same Lowest, Average, Highest, their times and each logged time's value as Main device ("
+                + days + " days)", same && days == 30);
+        check("#640 1b numbers: Main device draws the line the card reads", mainDraws);
+        check("#640 1b numbers: no choice changes the ring's or the watch's own line", linesKept);
+        check("#640 1b numbers: the made up days include days with both heart rates (" + both + ") and logged times with a value (" + during + ")", both > 0 && during > 0);
     }
 
     static void dayHeart1b() {
