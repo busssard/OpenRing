@@ -448,13 +448,17 @@ public final class Db extends SQLiteOpenHelper {
         db.beginTransaction();
         try {
             SQLiteStatement st = db.compileStatement("INSERT INTO events(epoch, tag, ds, body, captured) VALUES (?,?,?,?,?)");
-            for (RingEvent e : events) {
-                st.bindLong(1, epoch);
-                st.bindLong(2, e.tag);
-                st.bindLong(3, e.ds);
-                st.bindBlob(4, e.body);
-                st.bindLong(5, captured);
-                if (st.executeInsert() != -1) inserted++;
+            try {
+                for (RingEvent e : events) {
+                    st.bindLong(1, epoch);
+                    st.bindLong(2, e.tag);
+                    st.bindLong(3, e.ds);
+                    st.bindBlob(4, e.body);
+                    st.bindLong(5, captured);
+                    if (st.executeInsert() != -1) inserted++;
+                }
+            } finally {
+                st.close();
             }
             db.setTransactionSuccessful();
         } finally {
@@ -563,7 +567,7 @@ public final class Db extends SQLiteOpenHelper {
         while (rows.n < n) {
             // pages by id: one cursor over the whole table makes Android step over all rows
             // before it again each time it refills its window
-            Cursor c = db.rawQuery("SELECT id, epoch, tag, ds, CASE WHEN tag IN (66, 133) THEN body END, seg, unix FROM events"
+            Cursor c = db.rawQuery("SELECT id, epoch, tag, ds, CASE WHEN tag IN (" + EventCodec.ANCHOR_TAGS_SQL + ") THEN body END, seg, unix FROM events"
                     + " WHERE id > ? ORDER BY id LIMIT " + PAGE, new String[] {String.valueOf(last)});
             int got = 0;
             try {
@@ -664,7 +668,7 @@ public final class Db extends SQLiteOpenHelper {
         long freshAnchors = 0;
         long last = st.lastId;
         while (true) {
-            Cursor c = db.rawQuery("SELECT id, epoch, tag, ds, CASE WHEN tag IN (66, 133) THEN body END, seg, unix FROM events"
+            Cursor c = db.rawQuery("SELECT id, epoch, tag, ds, CASE WHEN tag IN (" + EventCodec.ANCHOR_TAGS_SQL + ") THEN body END, seg, unix FROM events"
                     + " WHERE id > ? ORDER BY id LIMIT " + PAGE, new String[] {String.valueOf(last)});
             int got = 0;
             try {
@@ -691,12 +695,12 @@ public final class Db extends SQLiteOpenHelper {
             if (got < PAGE) break;
         }
         // a time record row gone (the app never deletes one): the stored dates may lean on it
-        long anchorRows = countOf(db, "SELECT COUNT(*) FROM events WHERE tag IN (66, 133)");
+        long anchorRows = countOf(db, "SELECT COUNT(*) FROM events WHERE tag IN (" + EventCodec.ANCHOR_TAGS_SQL + ")");
         if (anchorRows != st.anchorRows + freshAnchors) return "time records differ from the saved state";
         // the stored time_sync rows of the newest boot (about two per sync): a phone anchor may change its boot
         Dating.Rows phones = new Dating.Rows(16);
         long firstLast = st.segs.isEmpty() ? 0 : st.segs.get(st.segs.size() - 1).firstId;
-        Cursor pc = db.rawQuery("SELECT id, epoch, ds, body FROM events WHERE tag = 66 AND id >= ? AND id <= ? ORDER BY id",
+        Cursor pc = db.rawQuery("SELECT id, epoch, ds, body FROM events WHERE tag = " + EventCodec.TIME_SYNC + " AND id >= ? AND id <= ? ORDER BY id",
                 new String[] {String.valueOf(firstLast), String.valueOf(st.lastId)});
         try {
             while (pc.moveToNext()) {
@@ -1185,7 +1189,7 @@ public final class Db extends SQLiteOpenHelper {
      * the newest row only.
      */
     public boolean undatedAfterNewest() {
-        Cursor c = getReadableDatabase().rawQuery("SELECT EXISTS (SELECT 1 FROM events WHERE unix IS NULL AND tag NOT IN (66, 133) AND id >"
+        Cursor c = getReadableDatabase().rawQuery("SELECT EXISTS (SELECT 1 FROM events WHERE unix IS NULL AND tag NOT IN (" + EventCodec.ANCHOR_TAGS_SQL + ") AND id >"
                 + " (SELECT id FROM events WHERE unix IS NOT NULL ORDER BY id DESC LIMIT 1))", null);
         try {
             return c.moveToFirst() && c.getInt(0) == 1;

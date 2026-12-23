@@ -70,7 +70,7 @@ public final class DataCheck {
         long dated = db.count("SELECT COUNT(*) FROM events WHERE unix IS NOT NULL");
         long segs = db.count("SELECT COUNT(DISTINCT seg) FROM events WHERE seg IS NOT NULL");
         long datedSegs = db.count("SELECT COUNT(DISTINCT seg) FROM events WHERE unix IS NOT NULL");
-        long anchors = db.count("SELECT COUNT(*) FROM events WHERE tag IN (66, 133)");
+        long anchors = db.count("SELECT COUNT(*) FROM events WHERE tag IN (" + EventCodec.ANCHOR_TAGS_SQL + ")");
         long nights = db.count("SELECT COUNT(*) FROM nights");
         long mainNights = db.count("SELECT COUNT(*) FROM nights WHERE main = 1");
         long days = db.count("SELECT COUNT(*) FROM days");

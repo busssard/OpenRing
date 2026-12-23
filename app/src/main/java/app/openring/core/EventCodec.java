@@ -38,6 +38,12 @@ public final class EventCodec {
     public static final int AOHR_EVENT = 0x86;
     public static final int SPO2_R_PI = 0x8b;
 
+    /**
+     * The time record tags ({@link #TIME_SYNC}, {@link #RTC_BEACON}) as an SQL list, "66, 133", for the queries that
+     * pick or skip them. One place, so the SQL and {@link #anchorUnix} cannot drift apart.
+     */
+    public static final String ANCHOR_TAGS_SQL = TIME_SYNC + ", " + RTC_BEACON;
+
     public static String name(int tag) {
         switch (tag) {
             case 0x41: return "ring_start";
