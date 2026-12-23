@@ -82,6 +82,10 @@ java $JAVA_OPTS -cp "$OUT" EffectTest
 # the Watch page's per day lookups (WatchDays.Index) against the code before they were worked out once, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/WatchIndexTest.java
 java $JAVA_OPTS -cp "$OUT" WatchIndexTest
+# how the ring key is stored when the Keystore fails (issue #550: core/KeySeal), on lines of its own
+# (in the middle, away from the lines other open pull requests add)
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/KeySealTest.java
+java $JAVA_OPTS -cp "$OUT" KeySealTest
 # the timers of a Live session (issue #233), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/LiveTimersTest.java
 java $JAVA_OPTS -cp "$OUT" LiveTimersTest
@@ -91,6 +95,3 @@ java $JAVA_OPTS -cp "$OUT" BackupCryptTest
 # connecting and logging in to the ring (issues #241, #534, #232: core/RingConnect, the new texts, no address or serial in the log), on lines of its own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/RingConnectTest.java
 java $JAVA_OPTS -cp "$OUT" RingConnectTest
-# how the ring key is stored when the Keystore fails (issue #550: core/KeySeal), on lines of its own
-javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/KeySealTest.java
-java $JAVA_OPTS -cp "$OUT" KeySealTest
