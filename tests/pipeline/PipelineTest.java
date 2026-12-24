@@ -1022,6 +1022,8 @@ public class PipelineTest {
         soundFinishFails1b450();
         // sleep sounds, phase 1c (issue #380): the gaps of a night and the zone of a night, read only
         soundTimeline1c380();
+        // code health: the screens' and Delete this night's end of a night is the rule Trends and the life factors count with
+        soundNightEnd380();
         // the indexes of the history file (issues #257 and #271): the unused events index goes, the nights get one by their end
         nightQueries271();
         nightQueriesLarge271();
@@ -18935,6 +18937,66 @@ public class PipelineTest {
         check("#380 1b: the real sounds and files are untouched by the demo's", soundRows380(realDb).equals(realRows)
                 && files380(app.openring.data.Sounds.folder(c, false)).equals(realFiles), null);
         clean254();
+    }
+
+    /**
+     * Code health (one rule for where a night's marks end): {@code Sounds.night} and {@code Sounds.deleteNight} take the marks
+     * and gaps {@code core/SoundNights.assign} gives each night: up to a minute after its stop, 13 hours without a stop, never
+     * into the next night. Pinned on made up rows at each edge; reading changes nothing stored.
+     */
+    static void soundNightEnd380() throws Exception {
+        Context c = phone254("openring380-end");
+        Db db = Db.get(c);
+        ZoneId zh = ZoneId.of("Europe/Zurich");
+        double a = LocalDate.of(2026, 12, 1).atTime(23, 0).atZone(zh).toEpochSecond(), aStop = a + 7200;
+        double b = a + 86400, bStop = b + 7200;
+        double cs = bStop + 20; // the third night starts 20 s after the second stopped, so the second ends there
+        app.openring.data.Sounds.addNight(db, a, aStop, -60.0, 0, app.openring.data.Sounds.ENDED_HAND);
+        app.openring.data.Sounds.addNight(db, b, bStop, -60.0, 0, app.openring.data.Sounds.ENDED_HAND);
+        app.openring.data.Sounds.addNight(db, cs, null, -60.0, 0, null);
+        String talk = app.openring.core.analysis.SoundDetector.TALK;
+        double[] marks = {a - 10, a + 5, aStop + 59, aStop + 60, aStop + 61, b + 100, bStop + 19, bStop + 30, cs + 13 * 3600 - 1, cs + 13 * 3600, cs + 13 * 3600 + 1};
+        for (double m : marks) app.openring.data.Sounds.addMark(db, m, m + 2, talk, -30.0);
+        double[] gaps = {a + 100, aStop + 59.5, b + 200, bStop + 20, cs + 13 * 3600 - 0.5, cs + 13 * 3600 + 0.5};
+        for (double g : gaps) app.openring.data.Sounds.addGap(db, g, g + 1, app.openring.data.Sounds.GAP_SILENCE);
+        String rows = soundRows380(db);
+
+        // the same rows through core's rule
+        List<app.openring.core.SoundNights.Night> ns = new ArrayList<app.openring.core.SoundNights.Night>();
+        ns.add(new app.openring.core.SoundNights.Night(a, aStop, app.openring.core.SleepSounds.ENDED_HAND, zh));
+        ns.add(new app.openring.core.SoundNights.Night(b, bStop, app.openring.core.SleepSounds.ENDED_HAND, zh));
+        ns.add(new app.openring.core.SoundNights.Night(cs, Double.NaN, null, zh));
+        List<app.openring.core.SleepSounds.Mark> ms = new ArrayList<app.openring.core.SleepSounds.Mark>();
+        for (double m : marks) ms.add(new app.openring.core.SleepSounds.Mark(m, m + 2, talk, false, false));
+        List<app.openring.core.SoundMarks.Gap> gs = new ArrayList<app.openring.core.SoundMarks.Gap>();
+        for (double g : gaps) gs.add(new app.openring.core.SoundMarks.Gap(g, g + 1, app.openring.core.SoundMarks.GAP_SILENCE));
+        app.openring.core.SoundNights.assign(ns, ms, gs);
+
+        String[] want = {(a + 5) + " " + (aStop + 59) + " | " + (a + 100) + " " + (aStop + 59.5),
+            (b + 100) + " " + (bStop + 19) + " | " + (b + 200),
+            (bStop + 30) + " " + (cs + 13 * 3600 - 1) + " | " + (bStop + 20) + " " + (cs + 13 * 3600 - 0.5)};
+        double[] starts = {a, b, cs};
+        for (int i = 0; i < 3; i++) {
+            app.openring.data.Sounds.Night n = app.openring.data.Sounds.night(db, starts[i]);
+            StringBuilder got = new StringBuilder(), core = new StringBuilder();
+            if (n != null) {
+                for (app.openring.data.Sounds.Clip k : n.clips) got.append(got.length() == 0 ? "" : " ").append(k.start);
+                got.append(" |");
+                for (app.openring.core.SoundMarks.Gap g : n.gaps) got.append(' ').append(g.start);
+            }
+            app.openring.core.SoundNights.Night cn = ns.get(i);
+            for (app.openring.core.SleepSounds.Mark m : cn.marks) core.append(core.length() == 0 ? "" : " ").append(m.start);
+            core.append(" |");
+            for (app.openring.core.SoundMarks.Gap g : cn.gaps) core.append(' ').append(g.start);
+            check("code health: night " + (i + 1) + "'s marks and gaps end where they ended before", got.toString().equals(want[i]), got);
+            check("code health: night " + (i + 1) + " reads as Trends and the life factors count it", got.toString().equals(core.toString()), got + " / " + core);
+        }
+        check("code health: reading the nights changes nothing stored", soundRows380(db).equals(rows), null);
+        // Delete this night takes the same range: the second night's two marks and one gap, nothing of the nights beside it
+        int deleted = app.openring.data.Sounds.deleteNight(db, app.openring.data.Sounds.folder(c, false), b);
+        check("code health: deleting the second night deletes its own marks only", deleted == 2
+                && db.count("SELECT COUNT(*) FROM sound_clips") == marks.length - 2 && db.count("SELECT COUNT(*) FROM sound_gaps") == gaps.length - 1
+                && db.count("SELECT COUNT(*) FROM sound_clips WHERE start = " + (bStop + 30)) == 1, deleted);
     }
 
     /**
