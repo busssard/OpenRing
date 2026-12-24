@@ -121,9 +121,22 @@ public final class SoundNights {
         }
     }
 
+    /** How long after its stop a night still takes marks and gaps (a minute). */
+    public static final int AFTER_STOP_S = 60;
+    /** How long a night without a known stop takes marks and gaps (13 hours). */
+    public static final int NO_STOP_S = 13 * 3600;
+
     /** Where a night's marks and gaps end: a minute after its last known time (13 hours when unknown), before {@code next}. */
     public static double end(Night n, double next) {
-        double e = Double.isNaN(n.stop) ? n.start + 13 * 3600 : n.stop + 60;
+        return end(n.start, n.stop, next);
+    }
+
+    /**
+     * The same for a night given by its {@code start} and {@code stop} (NaN when unknown), before {@code next} (the next night's
+     * start, positive infinity for none). The one rule {@code data/Sounds} reads and deletes a night with.
+     */
+    public static double end(double start, double stop, double next) {
+        double e = Double.isNaN(stop) ? start + NO_STOP_S : stop + AFTER_STOP_S;
         return Math.min(e, next);
     }
 }
