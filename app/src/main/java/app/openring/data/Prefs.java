@@ -736,6 +736,26 @@ public final class Prefs {
         }
     }
 
+    /** {@link #keepAfterReset}: the old key is now the kept key. */
+    public static final int RESET_KEY_KEPT = 0;
+    /** {@link #keepAfterReset}: a kept key of another ring is there and stays; nothing was written. */
+    public static final int RESET_OTHER_KEPT = 1;
+    /** {@link #keepAfterReset}: the write to disk failed (storage full); the saved key must stay (review of #622). */
+    public static final int RESET_NOT_WRITTEN = 2;
+
+    /**
+     * Keeps the key of the ring a factory reset just erased as the kept key (issue #574). A kept key for another ring stays
+     * as it is (it may be the only copy of that ring's key); a kept key for this ring is replaced, the ring just took the
+     * saved key. Returns one of the RESET_ values: only after {@link #RESET_NOT_WRITTEN} the old key is nowhere else on
+     * disk, so the caller keeps the saved key then.
+     */
+    public int keepAfterReset(byte[] key16, String serial) {
+        synchronized (KEY_WRITE) {
+            if (pendingKey() != null && !app.openring.core.Pairing.keepOnReset(pendingKeySerial(), serial)) return RESET_OTHER_KEPT;
+            return keepResetKey(key16, serial) ? RESET_KEY_KEPT : RESET_NOT_WRITTEN;
+        }
+    }
+
     /** Whether the kept key is the one a factory reset kept (review of #622); false for a key from a pairing try. */
     public boolean pendingKeyFromReset() { return sp.getBoolean("pending_key_reset", false); }
 

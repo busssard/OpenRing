@@ -6901,14 +6901,46 @@ public class CoreTest {
             ok = false;
         }
         check("#574 written then quiet is a reset", ok && quiet.writes.size() == 1);
+        // written and acknowledged, then a stop while waiting (review of #622): handled as a reset, the stop stays visible
+        final List<String> sentI = new ArrayList<String>();
+        RingClient.Link stopWait = new RingClient.Link() {
+            public void write(byte[] data) {
+                sentI.add(Hex.encode(data));
+            }
+
+            public byte[] poll(long timeoutMs) throws InterruptedException {
+                throw new InterruptedException();
+            }
+
+            public void clearInbox() {}
+        };
+        ok = true;
+        boolean flag = false;
+        try {
+            new RingClient(stopWait).factoryReset();
+        } catch (Exception e) {
+            ok = false;
+        } finally {
+            flag = Thread.interrupted(); // also clears it for the tests after this one
+        }
+        check("#622 a stop after the acknowledged write is a reset, not a skipped one", ok && sentI.contains(reset));
+        check("#622 ... the interrupt flag is set again", flag);
+        String rmI = src("app/src/main/java/app/openring/ble/RingManager.java");
+        int fr = rmI.indexOf("s.client.factoryReset();"), ti = rmI.indexOf("if (Thread.interrupted())", fr);
+        check("#622 RingManager clears the flag before its writes after the reset", fr > 0 && ti > fr && ti < rmI.indexOf("prefs.keepAfterReset(ringKey, serial)", fr));
         // the erased ring's key becomes the kept key unless another ring's key is kept
         check("#574 no kept key: keep the erased ring's", Pairing.keepOnReset(null, "ABC123"));
         check("#574 kept key of the same ring: replaced", Pairing.keepOnReset("abc123", "ABC123"));
         check("#574 kept key of another ring: left as it is", !Pairing.keepOnReset("XYZ999", "ABC123"));
         // the source: RingManager clears the key only after factoryReset returned and keeps it first
         String rm = src("app/src/main/java/app/openring/ble/RingManager.java");
-        int a = rm.indexOf("s.client.factoryReset();"), k = rm.indexOf("keepAfterReset(prefs, ringKey, serial)"), c = rm.indexOf("prefs.clearKey();", a);
+        int a = rm.indexOf("s.client.factoryReset();"), k = rm.indexOf("prefs.keepAfterReset(ringKey, serial)"), c = rm.indexOf("prefs.clearKey();", a);
         check("#574 RingManager keeps the key, then clears it, after the reset returned", a > 0 && k > a && c > k);
+        // review of #622: a kept key that could not be written keeps the saved key (its only copy) and set up
+        int nw = rm.indexOf("if (kept == Prefs.RESET_NOT_WRITTEN) {", k), el = rm.indexOf("} else {", nw);
+        check("#622 a failed write of the kept key skips clearKey and set up", nw > k && el > nw && c > el
+                && !rm.substring(nw, el).contains("clearKey") && !rm.substring(nw, el).contains("setSetupDone")
+                && rm.substring(nw, el).contains("the old key could not be kept, it stays saved") && rm.indexOf("prefs.setSetupDone(false);", el) > el);
         String rc = src("app/src/main/java/app/openring/core/RingClient.java");
         int f = rc.indexOf("public void factoryReset()");
         check("#574 factoryReset no longer swallows a failed write", f > 0 && !rc.substring(f, rc.indexOf("\n    }\n", f)).contains("request(Protocol.factoryReset()"));
@@ -7024,7 +7056,7 @@ public class CoreTest {
                 && setup.contains("Pairing.keptNote(Prefs.of(this).pendingKeyFromReset())") && !setup.contains("Pairing.KEPT_TITLE"));
         check("#622 Settings too", settings.contains("Pairing.keptSettings(p.pendingKeyFromReset())"));
         String rm = src("app/src/main/java/app/openring/ble/RingManager.java");
-        check("#622 a reset keeps the key marked as from the reset", rm.contains("return prefs.keepResetKey(key, serial);") && rm.contains("return prefs.pendingKeyFromReset();"));
+        check("#622 a reset keeps the key marked as from the reset", src("app/src/main/java/app/openring/data/Prefs.java").contains("return keepResetKey(key16, serial) ? RESET_KEY_KEPT : RESET_NOT_WRITTEN;") && rm.contains("return prefs.pendingKeyFromReset();"));
         String prefs = src("app/src/main/java/app/openring/data/Prefs.java");
         check("#622 the mark goes with the kept key", prefs.split("\\.remove\\(\"pending_key_reset\"\\)", -1).length - 1 >= 3);
     }

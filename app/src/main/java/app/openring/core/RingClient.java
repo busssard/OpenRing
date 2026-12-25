@@ -490,7 +490,8 @@ public final class RingClient {
      * Factory reset. The ring drops the link without answering; once the request was written and acknowledged, a drop or
      * silence is the expected outcome. A request that was never written (stopped before, link down before the write, the
      * Bluetooth stack refused the write) throws {@link #RESET_NOT_SENT}; a write that went out but failed later throws
-     * {@link #RESET_UNCONFIRMED}. In both cases the caller keeps the key (issue #574).
+     * {@link #RESET_UNCONFIRMED}. In both cases the caller keeps the key (issue #574). An interrupt during the wait after
+     * an acknowledged write returns like a reset, with the thread's interrupt flag set again.
      */
     public void factoryReset() throws IOException, InterruptedException {
         if (cancelled) throw new RingException(RESET_NOT_SENT + ": cancelled");
@@ -509,6 +510,10 @@ public final class RingClient {
             }
         } catch (IOException expected) {
             // expected: the link drops
+        } catch (InterruptedException e) {
+            // the write was acknowledged, so the ring may be erased already: return as after a reset, so the caller keeps
+            // the key, clears it and starts a new epoch; the stop stays visible to it (review of #622)
+            Thread.currentThread().interrupt();
         }
     }
 }

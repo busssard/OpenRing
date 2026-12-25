@@ -174,6 +174,7 @@ public class KeySealPipelineTest {
         pairingAtTheSameTime();
         restores();
         pendingKey();
+        resetKey();
         unreadableUntouched();
         System.out.println("keyseal pipeline: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -357,6 +358,70 @@ public class KeySealPipelineTest {
         check("kept key: no saved key was made from it", !p.hasKey(), null);
         p.forgetPendingKey();
         check("kept key: forgotten", p.pendingKey() == null, null);
+    }
+
+    /**
+     * The key a factory reset keeps (#574, review of #622) goes through the same write as the kept key: plain and readable
+     * while the Keystore fails, sealed later with its mark and serial, and an older plain kept key being sealed at the same
+     * moment never comes back over it (one lock for every key write).
+     */
+    static void resetKey() throws Exception {
+        Context c = fresh("key550-reset");
+        Prefs p = Prefs.of(c);
+        keystoreFails();
+        check("reset key: written while the Keystore fails", p.keepResetKey(K1, "2X0001"), null);
+        check("reset key: plain and readable", KeySeal.isPlain(sp(c).getString("pending_key_enc", null))
+                && Arrays.equals(p.pendingKey(), K1) && p.pendingKeyFromReset() && "2X0001".equals(p.pendingKeySerial()), null);
+        keystoreWorks();
+        p.sealPlainKey();
+        check("reset key: sealed, same key, still marked as from the reset", !KeySeal.isPlain(sp(c).getString("pending_key_enc", null))
+                && Arrays.equals(p.pendingKey(), K1) && p.pendingKeyFromReset() && "2X0001".equals(p.pendingKeySerial()), null);
+        p.forgetPendingKey();
+        check("reset key: forgotten with its mark", p.pendingKey() == null && !p.pendingKeyFromReset(), null);
+
+        // an older plain kept key (a pairing try while the Keystore failed) is being sealed while the reset keeps its key
+        final Context r = fresh("key550-reset-race");
+        sp(r).edit().putString("pending_key_enc", "plain:" + Hex.encode(K2)).putString("pending_key_serial", "2X0002").commit();
+        final Prefs q = Prefs.of(r);
+        final boolean[] kept = {false};
+        final Thread[] t = new Thread[1];
+        atUse = () -> {
+            t[0] = new Thread(() -> kept[0] = Prefs.of(r).keepResetKey(K1, "2X0001"));
+            t[0].start();
+            try {
+                t[0].join(300); // it waits for the sealing to finish
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        q.sealPlainKey();
+        t[0].join(5000);
+        check("reset key, same time: written after the sealing", kept[0], null);
+        check("reset key, same time: the reset key wins, the older key does not come back", Arrays.equals(q.pendingKey(), K1)
+                && q.pendingKeyFromReset() && "2X0001".equals(q.pendingKeySerial()), Hex.encode(q.pendingKey()));
+        q.sealPlainKey();
+        check("reset key, same time: still the reset key after the next sealing", Arrays.equals(q.pendingKey(), K1) && q.pendingKeyFromReset(), null);
+
+        // what RingManager.factoryReset does with the answer of keepAfterReset (review of #622)
+        Context k = fresh("key574-after");
+        Prefs a = Prefs.of(k);
+        a.saveKey(K1);
+        check("after a reset: no kept key, the old key is kept", a.keepAfterReset(K1, "2X0001") == Prefs.RESET_KEY_KEPT
+                && Arrays.equals(a.pendingKey(), K1) && a.pendingKeyFromReset(), null);
+        check("after a reset: a kept key of the same ring is replaced", a.keepAfterReset(K1, "2x0001") == Prefs.RESET_KEY_KEPT, null);
+        a.keepPendingKey(K2, "2X0002");
+        check("after a reset: a kept key of another ring stays, nothing written", a.keepAfterReset(K1, "2X0001") == Prefs.RESET_OTHER_KEPT
+                && Arrays.equals(a.pendingKey(), K2) && "2X0002".equals(a.pendingKeySerial()) && !a.pendingKeyFromReset(), null);
+        a.forgetPendingKey();
+        SharedPreferences.failCommits = 1;
+        int r0;
+        try {
+            r0 = a.keepAfterReset(K1, "2X0001");
+        } finally {
+            SharedPreferences.failCommits = 0;
+        }
+        check("after a reset, storage full: said as not written (not as another ring's key)", r0 == Prefs.RESET_NOT_WRITTEN, r0);
+        check("after a reset, storage full: the saved key is still there", a.hasKey() && Arrays.equals(a.loadKey(), K1), null);
     }
 
     /** A sealed key whose Keystore lock stayed on another phone (#199): never touched, never replaced by sealing. */

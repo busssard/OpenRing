@@ -102,9 +102,13 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
   Factory reset (#574, review of #622): `RingClient.factoryReset` throws "factory reset not sent" when the write never
   went out (stopped, link down before the write, the stack refused it) and "factory reset not confirmed" when it went out
   but was not acknowledged; in both cases the phone keeps key, set up and epoch. After a confirmed write the old key
-  becomes the kept key marked `pending_key_reset` (`Prefs.keepResetKey`; not when a kept key of another ring is there).
-  "Pair and create a new key" first tries that key on the same ring: it works (the ring was not reset), the ring pairs
-  with it; "factory reset" or "wrong key", the kept key goes and a new key is made and kept before it is written.
+  becomes the kept key marked `pending_key_reset` (`Prefs.keepAfterReset`; not when a kept key of another ring is there).
+  When that write fails (storage full) the saved key and set up stay, and the next sync says the ring was reset. An
+  interrupt while waiting after the acknowledged write counts as a reset. "Pair and create a new key" first tries that
+  key on the same ring: it works (the ring was not reset), the ring pairs with it; "factory reset" or "wrong key", the
+  kept key goes and a new key is made and kept before it is written. A ring that was not reset is read again from
+  cursor 0 under the new epoch: the events it sends again are ignored by `UNIQUE(tag, ds, body)` (see #578), so no
+  event or night is stored twice; only the events after the old cursor are new.
 * History: the ring keeps events (tag `0x41` and up) with a per boot decisecond counter. `RingClient`
   drains them in batches (extended `2f 0c 41`, or legacy GetEvent `0x10` on firmware that lacks it,
   like Ring 4 fw 2.6.7), with safeguards against replays, reboots and lost links. A cursor in `Db.kv`
