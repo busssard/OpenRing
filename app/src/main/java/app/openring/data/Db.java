@@ -2001,7 +2001,7 @@ public final class Db extends SQLiteOpenHelper {
         TableRows phoneLife = null;
         TableRows phoneSounds = null;
         List<Object[]> phoneHand = null;
-        TableRows phoneOnly = null;
+        PhoneOnly.Rows phoneOnly = null;
         boolean logDamaged = false;
         if (instance != null) {
             try {
@@ -2075,11 +2075,15 @@ public final class Db extends SQLiteOpenHelper {
             // the phone's nights by hand win over the backup's on the same key, removal marks included; an older backup without
             // the table got it empty from the upgrade, so it keeps the phone's (issue #427)
             if (phoneHand != null) HandNights.merge(instance.getWritableDatabase(), phoneHand);
-            // the phone's screen time, apps, time zones and left out times win over the backup's on the same key (issue #606);
-            // a left out time the backup lacks: its nights are analysed again without it, so nobody else's night counts
+            // the phone's screen time, apps, time zones and left out times win over the backup's on the same key (issue #606),
+            // with the notes on its screen and app rows from a clock that was ahead (#607); a left out time the backup lacks:
+            // its nights are analysed again without it, so nobody else's night counts
             if (phoneOnly != null) {
-                double first = PhoneOnly.merge(instance.getWritableDatabase(), phoneOnly);
-                if (!Double.isNaN(first)) instance.reanalyseFrom(first);
+                PhoneOnly.Merged m = PhoneOnly.merge(instance.getWritableDatabase(), phoneOnly);
+                if (!Double.isNaN(m.leftOut)) instance.reanalyseFrom(m.leftOut);
+                // phone use the backup lacked, in time it already analysed with phone use as awake (as ScreenUse does after a
+                // read; review of e2c1b7c): those nights are analysed again with it
+                if (!Double.isNaN(m.screen) && instance.kvLong("screen_awake", 1) == 1) instance.reanalyseFrom(m.screen);
             }
             mergeStep(MERGE_PHONE);
             // a failed shrink noted in the backup's file (issue #299) is not true here: the restored file is compact

@@ -521,6 +521,9 @@ public class RestorePipelineTest {
         db.putScreenRead(t0, t0 + 6 * 86400);
         db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO apps(pkg, start, stop) VALUES ('app.example', ?, ?)", new Object[] {t0, t0 + 600});
         db.getWritableDatabase().execSQL("INSERT INTO excluded(start, stop, made, note) VALUES (?, ?, ?, 'a friend')", new Object[] {t0, t0 + 3600, t0 + 86400});
+        // the notes of rows from a clock that was ahead (#623), carried with their rows: a stop must leave them as they were
+        db.put("screen_ahead", String.valueOf(t0 + 5 * 86400));
+        db.put("apps_ahead", String.valueOf(t0));
         String before = text(rows(db)) + phoneOnly(db);
         long events = db.eventCount();
         byte[] old = PipelineTest.withDb(full, PipelineTest.alter(PipelineTest.zipEntry(full, "openring.db"), 11, "DROP TABLE life_days",
@@ -547,10 +550,14 @@ public class RestorePipelineTest {
         check("#501 after the stops a restore works", r.ok && r.history, r.message);
     }
 
-    /** Every row of the phone's own records a restore carries (screen time, apps, read spans, zones, left out times; #606). */
+    /**
+     * Every row of the phone's own records a restore carries (screen time, apps, read spans, zones, left out times; #606), and
+     * the notes of its screen and app rows from a clock that was ahead (#623).
+     */
     static String phoneOnly(Db db) {
         StringBuilder sb = new StringBuilder();
         for (String t : new String[] {"screen", "apps", "screen_reads", "zones", "excluded"}) sb.append(t).append(PipelineTest.tableRows380(db, t)).append('\n');
+        sb.append(db.kv("screen_ahead", null)).append(' ').append(db.kv("apps_ahead", null)).append('\n');
         return sb.toString();
     }
 

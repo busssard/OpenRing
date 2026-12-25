@@ -1293,7 +1293,9 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   issue #607) sets its session aside for good in kv `watch_ahead_<type>_<address>` (`ClockAhead.Aside`: newest record of the
   other sessions, newest session looked at, the sessions aside); once that key exists the request starts from it, before and
   after the wrong date comes. The screen read does the same with kv `screen_ahead` (session starts after now, `Db.screenGoOnFrom`) and the read of
-  the apps in front with kv `apps_ahead` (app range starts after now, `Db.appsGoOnFrom`).
+  the apps in front with kv `apps_ahead` (app range starts after now, `Db.appsGoOnFrom`). A restore keeps the phone's screen
+  and app rows (issue #606), so it keeps these two notes too: the backup's and the phone's starts together, only those that
+  still have a row (`PhoneOnly.merge`); the `watch_ahead_*` notes follow the backup, like the rest of kv.
   The records stay stored at their wrong dates. Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
   them, a restore carries the phone's raw messages and devices into the restored file like the period log (same step of
   `Db.replaceWith`, the phone's row wins, any failure puts the old file back) and works the rows out again. A damaged phone
