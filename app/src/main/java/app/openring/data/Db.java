@@ -1454,6 +1454,68 @@ public final class Db extends SQLiteOpenHelper {
         return out;
     }
 
+    /** kv: the starts of the screen sessions a clock that was ahead dated after now ({@link #screenGoOnFrom}). */
+    static final String SCREEN_AHEAD = "screen_ahead";
+    /** kv: the starts of the app ranges a clock that was ahead dated after now ({@link #appsGoOnFrom}). */
+    static final String APPS_AHEAD = "apps_ahead";
+
+    /**
+     * Start of the newest stored screen session the next read goes on from (unix seconds), or -1: the newest one, but
+     * sessions that started after {@code now} (a clock that was ahead, issue #607) are noted in {@link #SCREEN_AHEAD} and
+     * left aside for good, also once their date has come, so the read neither asks for the future nor skips the real use
+     * from before that date (review of b838568). Only that key is written: the sessions stay stored as they are.
+     */
+    public double screenGoOnFrom(double now) {
+        return goOnFrom("screen", SCREEN_AHEAD, now);
+    }
+
+    /**
+     * Start of the newest stored app range the next read of the apps goes on from (unix seconds), or -1, the same way as
+     * {@link #screenGoOnFrom}: ranges that started after {@code now} (a clock that was ahead, issue #607) are noted in
+     * {@link #APPS_AHEAD} and left aside for good, so the apps between the last read and that date are read too (Android
+     * keeps its log only about a week). Only that key is written: the ranges stay stored as they are.
+     */
+    public double appsGoOnFrom(double now) {
+        return goOnFrom("apps", APPS_AHEAD, now);
+    }
+
+    /**
+     * The newest start in {@code table} (screen or apps) up to {@code now} that is not noted in kv {@code key}; starts after
+     * now are added to that note first. Without a note and without a start after now this is the newest start, as before.
+     */
+    private double goOnFrom(String table, String key, double now) {
+        Cursor m = getReadableDatabase().rawQuery("SELECT MAX(start) FROM " + table, null);
+        double last;
+        try {
+            last = m.moveToFirst() && !m.isNull(0) ? m.getDouble(0) : -1;
+        } finally {
+            m.close();
+        }
+        String have = kv(key, null);
+        if (have == null && !(last > now)) return last;
+        java.util.TreeSet<Double> aside = app.openring.core.ClockAhead.starts(have);
+        if (last > now) {
+            Cursor c = getReadableDatabase().rawQuery("SELECT start FROM " + table + " WHERE start > ?", new String[] {String.valueOf(now)});
+            try {
+                while (c.moveToNext()) aside.add(c.getDouble(0));
+            } finally {
+                c.close();
+            }
+            String v = app.openring.core.ClockAhead.starts(aside);
+            if (!v.equals(have)) put(key, v);
+        }
+        Cursor c = getReadableDatabase().rawQuery("SELECT start FROM " + table + " WHERE start <= ? ORDER BY start DESC", new String[] {String.valueOf(now)});
+        try {
+            while (c.moveToNext()) {
+                double s = c.getDouble(0);
+                if (!aside.contains(s)) return s;
+            }
+            return -1;
+        } finally {
+            c.close();
+        }
+    }
+
     /** Start of the newest (first = false) or oldest (first = true) stored screen session, or -1. */
     public double screenStart(boolean first) {
         Cursor c = getReadableDatabase().rawQuery("SELECT " + (first ? "MIN" : "MAX") + "(start) FROM screen", null);
@@ -1939,6 +2001,7 @@ public final class Db extends SQLiteOpenHelper {
         TableRows phoneLife = null;
         TableRows phoneSounds = null;
         List<Object[]> phoneHand = null;
+        PhoneOnly.Rows phoneOnly = null;
         boolean logDamaged = false;
         if (instance != null) {
             try {
@@ -1959,6 +2022,9 @@ public final class Db extends SQLiteOpenHelper {
                 phoneSounds = Sounds.read(instance.getReadableDatabase());
                 // the nights entered by hand on this phone (issue #427): nothing else can bring them back
                 phoneHand = HandNights.read(instance.getReadableDatabase());
+                // screen time, apps, time zones and left out times of this phone (issue #606): Android keeps its usage log
+                // about a week, and a left out time is the person's own choice, so nothing can bring them back
+                phoneOnly = PhoneOnly.read(instance.getReadableDatabase());
                 mergeStep(MERGE_READ);
             } catch (RuntimeException e) {
                 // a damaged file (at the open or in a period table) has no log that can be read: it is replaced without it,
@@ -1970,6 +2036,7 @@ public final class Db extends SQLiteOpenHelper {
                 phoneLife = null;
                 phoneSounds = null;
                 phoneHand = null;
+                phoneOnly = null;
                 logDamaged = true;
             } catch (java.io.IOException e) {
                 // nothing moved yet: the phone keeps everything as it is; the person is told it was the phone's log, not the backup
@@ -2008,6 +2075,16 @@ public final class Db extends SQLiteOpenHelper {
             // the phone's nights by hand win over the backup's on the same key, removal marks included; an older backup without
             // the table got it empty from the upgrade, so it keeps the phone's (issue #427)
             if (phoneHand != null) HandNights.merge(instance.getWritableDatabase(), phoneHand);
+            // the phone's screen time, apps, time zones and left out times win over the backup's on the same key (issue #606),
+            // with the notes on its screen and app rows from a clock that was ahead (#607); a left out time the backup lacks:
+            // its nights are analysed again without it, so nobody else's night counts
+            if (phoneOnly != null) {
+                PhoneOnly.Merged m = PhoneOnly.merge(instance.getWritableDatabase(), phoneOnly);
+                if (!Double.isNaN(m.leftOut)) instance.reanalyseFrom(m.leftOut);
+                // phone use the backup lacked, in time it already analysed with phone use as awake (as ScreenUse does after a
+                // read; review of e2c1b7c): those nights are analysed again with it
+                if (!Double.isNaN(m.screen) && instance.kvLong("screen_awake", 1) == 1) instance.reanalyseFrom(m.screen);
+            }
             mergeStep(MERGE_PHONE);
             // a failed shrink noted in the backup's file (issue #299) is not true here: the restored file is compact
             instance.getWritableDatabase().delete("kv", "k = ?", new String[] {DataCheck.SHRINK_ERROR});
@@ -2077,7 +2154,7 @@ public final class Db extends SQLiteOpenHelper {
     }
 
     /** The steps of the period merge in {@link #replaceWith} (issue #252), where a test can stop it. */
-    static final String MERGE_READ = "read", MERGE_WRITE = "write", MERGE_LIFE = "life", MERGE_SOUNDS = "sounds", MERGE_HAND = "hand", MERGE_PHONE = "phone", MERGE_DONE = "done";
+    static final String MERGE_READ = "read", MERGE_WRITE = "write", MERGE_LIFE = "life", MERGE_SOUNDS = "sounds", MERGE_HAND = "hand", MERGE_SCREEN = "screen", MERGE_PHONE = "phone", MERGE_DONE = "done";
     /** Tests only: the merge throws at this step, as a failure there would. */
     static volatile String failMergeAt;
 
@@ -2102,6 +2179,15 @@ public final class Db extends SQLiteOpenHelper {
      * and checks every table here keeps the phone's rows).
      */
     static final String[] KEPT_TABLES = join(join(join(join(join(Periods.TABLES, WatchStore.TABLES), PhoneStore.TABLES), LifeLog.TABLES), Sounds.TABLES), HandNights.TABLES);
+    /**
+     * Every table a restore carries from the phone into the restored history (issue #606): the kept tables and the phone's
+     * own records ({@link PhoneOnly#TABLES}). Every other table of {@link #SCHEMA} comes from the backup (ring events and what
+     * is worked out from them, settings), see {@link #RESTORE_REPLACED}; a pipeline test fails for a new table on neither
+     * list. After {@link #KEPT_TABLES}, which it needs.
+     */
+    static final String[] RESTORE_CARRIED = join(KEPT_TABLES, PhoneOnly.TABLES);
+    /** The tables a restore takes from the backup as they are: the ring's history, results and settings (issue #606). */
+    static final String[] RESTORE_REPLACED = {"events", "anchors", "nights", "days", "battery", "kv"};
 
     /**
      * The tables of one ring's history and what was worked out from it, emptied when a different ring is paired

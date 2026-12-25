@@ -934,6 +934,8 @@ public class PipelineTest {
         dataCheck469();
         fixes332();
         cursor251();
+        clockAhead607();
+        clockAheadMore607();
         pendingDecode251();
         lostPiece251();
         decoder3For251();
@@ -985,6 +987,15 @@ public class PipelineTest {
         soundUpgrade380();
         soundRestore380();
         soundKeptTables380();
+        restoreCarries606();
+        restoreZones606();
+        restoreScreen606();
+        restoreOlder606();
+        restoreLarge606();
+        restoreZoneAcross629();
+        restoreScreenSame629();
+        restoreScreenAnalysed629();
+        restoreAhead629();
         soundResets380();
         soundSweep380();
         soundRetain380();
@@ -13826,6 +13837,200 @@ public class PipelineTest {
     }
 
     /**
+     * Issue #607: one sync while the phone's clock was 30 days ahead dates the watch's records and a screen session in the
+     * future. The next reads must go on from the newest real record, before and after that date comes (review of b838568:
+     * once now came within an hour of the future record, the reads went on from it and the real data before it was never
+     * asked for); the records stay stored, exactly as they were.
+     */
+    static void clockAhead607() throws Exception {
+        Context c = phone254("openring607-clock");
+        Db db = Db.get(c);
+        int ACT = app.openring.core.withings.Proto.ACTIVITY, HR = app.openring.core.withings.Proto.HEART_RATE;
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L;
+        // sessions are named by the phone's time they began (milliseconds), as WatchSync does
+        session251(db, T251 * 1000 + 11 * 3600000L, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long newestAct = T251 + 40 * 900;
+        check("#607 a normal sync: the activity request starts 2 hours before its newest record", app.openring.data.WatchStore.since(db, DEV251, ACT, now) == newestAct - 7200, null);
+        check("#607 a normal sync notes nothing aside", db.kv("watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251, null) == null, null);
+        // a sync with the clock 30 days ahead: the watch's answer holds records dated then
+        long aheadSession = (ahead + 3600) * 1000;
+        session251(db, aheadSession, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        long future = ahead + 3 * 900;
+        check("#607 the future record is noted as the newest", app.openring.data.WatchStore.newest(db, DEV251, ACT) == future, null);
+        long futureSteps = db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + ahead + " AND start < " + (ahead + 86400));
+        check("#607 the next request starts at the newest real record, not in the future",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == newestAct - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400));
+        check("#607 and still once a day has passed", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 3 * 86400) == newestAct - 7200, null);
+        // the clock is right again: syncs once a day go on, the last one a day before the future record's date
+        long real = newestAct;
+        for (long day = now + 86400; day < future - 86400; day += 86400) {
+            check("#607 a daily sync after the clock was right starts at the newest real record",
+                    app.openring.data.WatchStore.since(db, DEV251, ACT, day) == real - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, day));
+            session251(db, day * 1000, answer251(ACT, Math.max(real - 7200, day - 86400), 8, 900, true, false), day);
+            real = Math.max(real - 7200, day - 86400) + 7 * 900;
+        }
+        long lastReal = real;
+        check("#607 a day later the future record's date has come within the hour: the request still starts at the newest real record",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, future - 1800) == lastReal - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, future - 1800));
+        check("#607 and once that date has passed", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400));
+        String key = "watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251;
+        String noted = db.kv(key, null);
+        check("#607 the session that brought the future records is set aside", noted != null
+                && app.openring.core.ClockAhead.Aside.parse(noted).sessions.contains(aheadSession), noted);
+        check("#607 asked twice, the note stays the same (safe to run again)", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200
+                && noted.equals(db.kv(key, null)), db.kv(key, null));
+        check("#607 the noted newest record (an older version reads it) is not changed", app.openring.data.WatchStore.newest(db, DEV251, ACT) == future, null);
+        // the clock ahead again for a sync: once it is right, the newest record noted then lies ahead and everything is looked at again
+        long again = future + 40 * 86400L, againSession = again * 1000;
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again);
+        session251(db, againSession, answer251(ACT, again - 3600, 4, 900, true, false), again);
+        check("#607 while the clock is ahead, its records count as now", app.openring.data.WatchStore.since(db, DEV251, ACT, again + 3600) == again - 3600 + 3 * 900 - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, again + 3600));
+        check("#607 the clock ahead again, then right: the request starts at the newest real record", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200
+                && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.contains(aheadSession)
+                && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.contains(againSession), db.kv(key, null));
+        check("#607 a request with only future records asks a month back", app.openring.data.WatchStore.since(db, "none607", HR, now) == now - 30 * 86400L, null);
+        long allSteps = db.count("SELECT COUNT(*) FROM watch_steps");
+        session251(db, aheadSession + 1, answer251(HR, ahead, 3, 600, true, true), ahead);
+        long hr = db.count("SELECT COUNT(*) FROM watch_hr WHERE t >= " + ahead);
+        check("#607 a heart rate request whose only whole answer lies ahead asks a month back",
+                app.openring.data.WatchStore.since(db, DEV251, HR, now) == now - 30 * 86400L, app.openring.data.WatchStore.since(db, DEV251, HR, now));
+        check("#607 the future rows stay stored, the same number", futureSteps > 0 && db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + ahead + " AND start < " + (ahead + 86400)) == futureSteps
+                && db.count("SELECT COUNT(*) FROM watch_steps") == allSteps && hr > 0 && db.count("SELECT COUNT(*) FROM watch_hr WHERE t >= " + ahead) == hr, futureSteps + " " + hr);
+        String before = watchRows251(db);
+        for (int t : app.openring.data.WatchStore.REQUESTS) {
+            app.openring.data.WatchStore.since(db, DEV251, t, now);
+            app.openring.data.WatchStore.since(db, DEV251, t, future + 86400);
+        }
+        check("#607 asking where a request starts changes no watch row", before.equals(watchRows251(db)), null);
+        // screen time: a session in the future, then the real ones
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        sc.add(new double[] {now - 7200, now - 7000});
+        sc.add(new double[] {now - 3600, now - 3500});
+        sc.add(new double[] {ahead, ahead + 60});
+        db.putScreen(sc);
+        long screens = db.count("SELECT COUNT(*) FROM screen");
+        check("#607 the newest screen session is the future one", db.screenStart(false) == ahead, null);
+        check("#607 the screen read goes on from the newest session up to now", db.screenGoOnFrom(now) == now - 3600, db.screenGoOnFrom(now));
+        check("#607 the future session is noted aside", app.openring.core.ClockAhead.starts(db.kv("screen_ahead", null)).contains((double) ahead), db.kv("screen_ahead", null));
+        // the clock right again: reads go on, the last one 10 minutes before the future session's date
+        java.util.List<double[]> later = new java.util.ArrayList<double[]>();
+        later.add(new double[] {ahead - 600, ahead - 500});
+        db.putScreen(later);
+        check("#607 the screen read goes on from the newest real session, before the future date", db.screenGoOnFrom(ahead - 60) == ahead - 600, db.screenGoOnFrom(ahead - 60));
+        check("#607 and after it: the real use since the last read is read", db.screenGoOnFrom(ahead + 120) == ahead - 600, db.screenGoOnFrom(ahead + 120));
+        check("#607 the screen sessions stay stored, the same number", db.count("SELECT COUNT(*) FROM screen") == screens + 1, db.count("SELECT COUNT(*) FROM screen"));
+        Db fresh = Db.get(phone254("openring607-screen"));
+        java.util.List<double[]> only = new java.util.ArrayList<double[]>();
+        only.add(new double[] {ahead, ahead + 60});
+        fresh.putScreen(only);
+        check("#607 with only future sessions there is none to go on from (the first read's 10 days)", fresh.screenGoOnFrom(now) == -1
+                && app.openring.core.ClockAhead.screenFrom(fresh.screenGoOnFrom(now), now * 1000, now * 1000 - 864000000L) == now * 1000 - 864000000L, null);
+        Db none = Db.get(phone254("openring607-none"));
+        check("#607 without sessions: none, and nothing noted", none.screenGoOnFrom(now) == -1 && none.kv("screen_ahead", null) == null, null);
+        // the apps in front: an app range from the clock that was ahead must not stop the read of the apps until its date
+        // comes, nor make it start there (Android keeps its log about a week, the apps in between would be lost for good)
+        Db ap = Db.get(phone254("openring607-apps"));
+        java.util.Map<String, java.util.List<double[]>> apps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        apps.put("a.real", new java.util.ArrayList<double[]>(java.util.Arrays.asList(new double[] {now - 7200, now - 7000}, new double[] {now - 3600, now - 3500})));
+        apps.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        ap.putApps(apps);
+        long tenDays = 10L * 86400;
+        check("#607 the apps read goes on from the newest app up to now, not from the future one", ap.appsGoOnFrom(now) == now - 3600, ap.appsGoOnFrom(now));
+        check("#607 the read of the apps starts there (not at now, which read no apps until the future date)",
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now) == now - 3600,
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now));
+        check("#607 the future app is noted aside", app.openring.core.ClockAhead.starts(ap.kv("apps_ahead", null)).contains((double) ahead), ap.kv("apps_ahead", null));
+        String appsNoted = ap.kv("apps_ahead", null);
+        check("#607 asked twice, the apps note stays the same", ap.appsGoOnFrom(now) == now - 3600 && appsNoted.equals(ap.kv("apps_ahead", null)), ap.kv("apps_ahead", null));
+        java.util.Map<String, java.util.List<double[]>> laterApps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        laterApps.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead - 600, ahead - 500})));
+        ap.putApps(laterApps);
+        check("#607 the apps read goes on from the newest real app, before the future date", ap.appsGoOnFrom(ahead - 60) == ahead - 600, ap.appsGoOnFrom(ahead - 60));
+        check("#607 and after it: the apps since the last read are read, not only those from the future date on",
+                ap.appsGoOnFrom(ahead + 120) == ahead - 600
+                        && ScreenTime.appsReadFrom(false, ahead + 120 - tenDays, ahead - 600, ap.appsGoOnFrom(ahead + 120), ahead + 120) == ahead - 600,
+                ap.appsGoOnFrom(ahead + 120));
+        check("#607 the app rows stay stored as they were (the future one too)", ap.count("SELECT COUNT(*) FROM apps") == 4
+                && ap.count("SELECT COUNT(*) FROM apps WHERE pkg = 'b.ahead' AND start = " + ahead + " AND stop = " + (ahead + 60)) == 1
+                && ap.count("SELECT COUNT(*) FROM apps WHERE start < " + (ahead - 600)) == 2, ap.count("SELECT COUNT(*) FROM apps"));
+        Db apNone = Db.get(phone254("openring607-apps-none"));
+        java.util.Map<String, java.util.List<double[]>> plain = new java.util.TreeMap<String, java.util.List<double[]>>();
+        plain.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {now - 3600, now - 3500})));
+        apNone.putApps(plain);
+        check("#607 without future apps: the newest app as before, and nothing noted", apNone.appsGoOnFrom(now) == now - 3600
+                && apNone.appsGoOnFrom(now) == apNone.appsNewest() && apNone.kv("apps_ahead", null) == null, null);
+        Db apOnly = Db.get(phone254("openring607-apps-only"));
+        java.util.Map<String, java.util.List<double[]>> onlyAhead = new java.util.TreeMap<String, java.util.List<double[]>>();
+        onlyAhead.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        apOnly.putApps(onlyAhead);
+        check("#607 with only future apps there is none to go on from (read like no app yet)", apOnly.appsGoOnFrom(now) == -1
+                && ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, apOnly.appsGoOnFrom(now), now) == now - 3600, null);
+        // ScreenUse needs Android's usage log and is not compiled here: it must take its start from the ones tested above
+        String su = new String(java.nio.file.Files.readAllBytes(new java.io.File("app/src/main/java/app/openring/data/ScreenUse.java").toPath()), "UTF-8");
+        check("#607 ScreenUse starts its read where these say", su.contains("ClockAhead.screenFrom(db.screenGoOnFrom(now / 1000.0), now, back)"), null);
+        check("#607 ScreenUse starts the apps where these say", su.contains("db.appsGoOnFrom(now / 1000.0)") && !su.contains("db.appsNewest()"), null);
+    }
+
+    /**
+     * Issue #607, review of f69429e: the clock ahead a second time with answers that brought no record dated then (empty),
+     * more than one page (500) of sessions to look at, and a note that stays once a real record is newer than the future one.
+     */
+    static void clockAheadMore607() throws Exception {
+        int ACT = app.openring.core.withings.Proto.ACTIVITY;
+        String key = "watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251;
+        Db db = Db.get(phone254("openring607-again"));
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L, future = ahead + 3 * 900;
+        session251(db, T251 * 1000 + 11 * 3600000L, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long real = T251 + 40 * 900;
+        session251(db, (ahead + 3600) * 1000, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        check("#607 again: the first ahead sync is set aside", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == real - 7200, null);
+        // the clock ahead a second time (60 days), two syncs whose answers bring no record
+        long again = now + 60 * 86400L;
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again);
+        session251(db, again * 1000, answer251(ACT, again, 0, 900, true, false), again);
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again + 600);
+        session251(db, (again + 600) * 1000, answer251(ACT, again + 600, 0, 900, true, false), again + 600);
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again + 1200);
+        check("#607 again: while ahead, the newest session looked at is the ahead one",
+                app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).scanned == (again + 600) * 1000, db.kv(key, null));
+        // the clock right again: a real sync, then the next request must go on from its records
+        long right = now + 2 * 86400L;
+        check("#607 again: the clock right, the request starts at the newest real record", app.openring.data.WatchStore.since(db, DEV251, ACT, right) == real - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, right));
+        session251(db, right * 1000, answer251(ACT, real + 900, 8, 900, true, false), right);
+        long real2 = real + 900 + 7 * 900;
+        check("#607 again: the real sessions after the clock was right are read again (not skipped behind the ahead name)",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, right + 86400) == real2 - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, right + 86400));
+        check("#607 again: the newest session looked at is not after now any more",
+                app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).scanned == right * 1000, db.kv(key, null));
+        // the note set, the newest record no longer ahead: once its date has passed, a real record newer than the future one
+        long after = future + 5 * 86400L;
+        session251(db, after * 1000, answer251(ACT, future + 86400, 4, 900, true, false), after);
+        long real3 = future + 86400 + 3 * 900;
+        String noted = db.kv(key, null);
+        check("#607 a real record newer than the future one: the request goes on from it", app.openring.data.WatchStore.since(db, DEV251, ACT, after + 3600) == real3 - 7200
+                && app.openring.data.WatchStore.newest(db, DEV251, ACT) == real3, app.openring.data.WatchStore.since(db, DEV251, ACT, after + 3600));
+        check("#607 the sessions set aside stay aside", noted != null && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.equals(app.openring.core.ClockAhead.Aside.parse(noted).sessions)
+                && app.openring.core.ClockAhead.Aside.parse(noted).sessions.contains((ahead + 3600) * 1000), db.kv(key, null));
+        // more than one page of sessions: the look goes through all of them
+        Db many = Db.get(phone254("openring607-many"));
+        int n = 520;
+        long base = T251 - 40 * 86400L;
+        for (int i = 0; i < n; i++) session251(many, (base + i * 3600L) * 1000, answer251(ACT, base + i * 3600L, 1, 900, true, false), base + i * 3600L);
+        long last = base + (n - 1) * 3600L;
+        long far = T251 + 30 * 86400L;
+        session251(many, (far + 3600) * 1000, answer251(ACT, far, 4, 900, true, false), far + 3600);
+        long t = last + 86400;
+        check("#607 more than 500 sessions: the request starts at the newest record of the last page", app.openring.data.WatchStore.since(many, DEV251, ACT, t) == last - 7200,
+                app.openring.data.WatchStore.since(many, DEV251, ACT, t));
+        app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(many.kv(key, null));
+        check("#607 more than 500 sessions: all looked at, the ahead one set aside", a.newest == last && a.scanned == last * 1000 && a.sessions.size() == 1
+                && a.sessions.contains((far + 3600) * 1000), many.kv(key, null));
+    }
+
+    /**
      * The owner's report of 11 November (a sync brought only the battery, a later one the data): where each request starts
      * must only move once a whole answer of that request is stored. Before, the starts were worked out from the stored rows of
      * any answer: heart rates inside an activity answer moved the heart rate request's start, and the movement request used
@@ -17457,6 +17662,434 @@ public class PipelineTest {
                 && db.eventCount() == events && files380(dir).equals(files), r.message);
         noTemp(c, "after the #380 restores");
         clean254();
+    }
+
+    /**
+     * Issue #606: a restore carried the period log, life factors, watch, phone steps, sounds and nights by hand from the phone,
+     * but not its screen time, the apps in front, the read spans, its time zones and the left out times, which nothing can
+     * bring back either. Every table of the schema must be carried or on the short list a restore replaces.
+     */
+    static void restoreCarries606() throws Exception {
+        List<String> carried = Arrays.asList((String[]) field252(Db.class, "RESTORE_CARRIED"));
+        List<String> replaced = Arrays.asList((String[]) field252(Db.class, "RESTORE_REPLACED"));
+        List<String> all = Arrays.asList((String[]) field252(Db.class, "ALL_TABLES"));
+        List<String> neither = new ArrayList<String>(), both = new ArrayList<String>();
+        for (String t : all) {
+            if (!carried.contains(t) && !replaced.contains(t)) neither.add(t);
+            if (carried.contains(t) && replaced.contains(t)) both.add(t);
+        }
+        check("#606 every table is carried over by a restore or replaced by the backup (a new table must be put on one list)", neither.isEmpty(), neither);
+        check("#606 no table is on both lists", both.isEmpty(), both);
+        check("#606 the lists name only tables of the schema", all.containsAll(carried) && all.containsAll(replaced), null);
+        Context c = phone254("openring606-carry");
+        Db db = Db.get(c);
+        byte[] full = backup252(c);
+        // after the backup: the other kept tables, then 10 days of screen time, apps, a read span, a time zone, a left out time
+        otherKept380(db);
+        someSounds380(c, db);
+        double t0 = 1.7e9;
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        for (int d = 0; d < 10; d++) sc.add(new double[] {t0 + d * 86400, t0 + d * 86400 + 900});
+        db.putScreen(sc);
+        db.putScreenRead(t0, t0 + 10 * 86400);
+        db.getWritableDatabase().execSQL("INSERT INTO apps(pkg, start, stop) VALUES ('app.example', ?, ?)", new Object[] {t0, t0 + 600});
+        db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO zones(start, stop, id) VALUES (?, ?, 'Europe/Zurich')", new Object[] {t0, t0 + 10 * 86400});
+        db.getWritableDatabase().execSQL("INSERT INTO excluded(start, stop, made, note) VALUES (?, ?, ?, 'a friend')", new Object[] {t0 + 3 * 86400, t0 + 3 * 86400 + 8 * 3600, t0 + 4 * 86400});
+        db.put("analyzed_until", (long) (t0 + 9 * 86400));
+        java.util.Map<String, List<String>> phone = new java.util.LinkedHashMap<String, List<String>>();
+        List<String> empty = new ArrayList<String>();
+        for (String t : carried) {
+            phone.put(t, tableRows380(db, t));
+            if (phone.get(t).isEmpty()) empty.add(t);
+        }
+        check("#606 this test fills every carried table (a new one must be added here, with its restore merge)", empty.isEmpty(), empty);
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        List<String> lost = new ArrayList<String>();
+        for (String t : carried) {
+            List<String> after = tableRows380(db, t);
+            for (String row : phone.get(t)) if (!after.contains(row)) lost.add(t + ": " + row);
+        }
+        check("#606 a restore of a full backup keeps every row of every carried table (" + carried.size() + " tables)", r.ok && r.history && lost.isEmpty(),
+                lost.size() > 5 ? lost.subList(0, 5) + " and " + (lost.size() - 5) + " more" : lost);
+        check("#606 the screen sessions after the backup are all there", db.count("SELECT COUNT(*) FROM screen WHERE start >= " + t0) == 10, null);
+        check("#606 the left out time is there", db.count("SELECT COUNT(*) FROM excluded WHERE note = 'a friend'") == 1, null);
+        check("#606 the nights from the left out time on are analysed again", db.kvLong("analyzed_until", 0) <= (long) (t0 + 3 * 86400), db.kvLong("analyzed_until", 0));
+        // the same restore again changes nothing (safe to run twice)
+        java.util.Map<String, List<String>> once = new java.util.LinkedHashMap<String, List<String>>();
+        for (String t : carried) once.put(t, tableRows380(db, t));
+        app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        boolean same = true;
+        for (String t : carried) same &= once.get(t).equals(tableRows380(db, t));
+        check("#606 restoring the same backup again gives the same rows", same, null);
+        clean254();
+    }
+
+    /** The rows of {@code zones} (oldest first) overlap: a row that starts before the one before it ends. */
+    static boolean zonesOverlap606(List<Object[]> zones) {
+        for (int i = 1; i < zones.size(); i++) if ((Double) zones.get(i)[0] < (Double) zones.get(i - 1)[1]) return true;
+        return false;
+    }
+
+    /** The screen sessions overlap: one starts before the one before it ends (they would count twice). */
+    static boolean screenOverlap606(Db db) {
+        android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT start, stop FROM screen ORDER BY start", null);
+        try {
+            double end = Double.NEGATIVE_INFINITY;
+            while (c.moveToNext()) {
+                if (c.getDouble(0) < end) return true;
+                end = Math.max(end, c.getDouble(1));
+            }
+            return false;
+        } finally {
+            c.close();
+        }
+    }
+
+    /**
+     * Review of #629: the time zones a restore carries. A new phone has one row from 0 on; carried as it was, it replaced the
+     * backup's first row and covered all of the past, so a trip in the backup was dated in the new phone's zone. Now only the
+     * phone's rows after the backup's zone history come along (and the phone's longer stop of the backup's newest row): rows
+     * never overlap, every old span keeps its zone.
+     */
+    static void restoreZones606() throws Exception {
+        Context c = phone254("openring606-zones");
+        Db db = Db.get(c);
+        double now = Math.floor(System.currentTimeMillis() / 1000.0);
+        double t1 = now - 60 * 86400, t2 = now - 50 * 86400, t3 = now - 40 * 86400;
+        db.getWritableDatabase().execSQL("DELETE FROM zones");
+        db.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Asia/Tokyo'), (?, ?, 'Europe/Zurich')",
+                new Object[] {t1, t1, t2, t2, t3});
+        byte[] full = backup252(c);
+        double[] at = {t1 - 86400, (t1 + t2) / 2, (t2 + t3) / 2};
+        String[] was = {"Europe/Zurich", "Asia/Tokyo", "Europe/Zurich"};
+        // a new phone in Zurich: its first row starts at 0
+        Context e = freshDb("openring606-zones-new");
+        MADE_254.add(e);
+        Db de = Db.get(e);
+        de.noteZone(now, "Europe/Zurich");
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        StringBuilder wrong = new StringBuilder();
+        for (int i = 0; i < at.length; i++) if (!was[i].equals(de.zoneAt(at[i]))) wrong.append(i).append(' ').append(de.zoneAt(at[i])).append(", ");
+        check("#629 a new phone restores a backup with a trip: every old span keeps its zone (Tokyo stays Tokyo)", r.ok && wrong.length() == 0, r.message + " " + wrong);
+        check("#629 and its zone rows do not overlap", !zonesOverlap606(de.zones()), null);
+        // the same phone after the backup: the newest zone went on, then a trip to New York; both stay after the restore
+        PipelineTest.restart242();
+        db = Db.get(c);
+        db.noteZone(t3 + 5 * 86400, "Europe/Zurich");
+        db.noteZone(t3 + 6 * 86400, "America/New_York");
+        db.noteZone(t3 + 8 * 86400, "America/New_York");
+        List<Object[]> phone = db.zones();
+        r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        List<Object[]> after = db.zones();
+        boolean same = after.size() >= phone.size();
+        for (int i = 0; same && i < phone.size(); i++) same = Arrays.equals(phone.get(i), after.get(i));
+        check("#629 going back on the same phone keeps its zones after the backup (the longer Zurich row, the New York trip)", r.ok && same
+                && "America/New_York".equals(db.zoneAt(t3 + 7 * 86400)) && "Asia/Tokyo".equals(db.zoneAt(at[1])), r.message + " " + after.size());
+        check("#629 and the rows do not overlap", !zonesOverlap606(after), null);
+        // a backup without any zone row (as before 1.26): the phone's rows all come along
+        byte[] none = withDb(full, alter(zipEntry(full, "openring.db"), CUR, "DELETE FROM zones"));
+        phone = db.zones();
+        r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(none));
+        db = Db.get(c);
+        after = db.zones();
+        same = after.size() >= phone.size();
+        for (int i = 0; same && i < phone.size(); i++) same = Arrays.equals(phone.get(i), after.get(i));
+        check("#629 a backup without zones: the phone's zone rows all stay", r.ok && same && !zonesOverlap606(after), r.message);
+        clean254();
+    }
+
+    /**
+     * Review of #629: screen sessions are keyed by their start only. A backup from another phone and the new phone's first read
+     * (about a week back) can hold two sessions for the same minutes; the phone's session that overlaps one of the backup's is
+     * not carried, so no minute counts twice. The same start is the same session: the phone's (longer) one wins.
+     */
+    static void restoreScreen606() throws Exception {
+        Context c = phone254("openring606-screen");
+        Db db = Db.get(c);
+        double now = Math.floor(System.currentTimeMillis() / 1000.0);
+        double s0 = now - 5 * 86400, s1 = now - 4 * 86400;
+        List<double[]> old = new ArrayList<double[]>();
+        for (int d = 0; d < 5; d++) old.add(new double[] {now - (5 - d) * 86400, now - (5 - d) * 86400 + 600});
+        db.putScreen(old);
+        byte[] full = backup252(c);
+        Context e = freshDb("openring606-screen-new");
+        MADE_254.add(e);
+        Db de = Db.get(e);
+        List<double[]> mine = new ArrayList<double[]>();
+        mine.add(new double[] {s0 + 100, s0 + 700});
+        mine.add(new double[] {s0 + 3600, s0 + 4000});
+        mine.add(new double[] {s1, s1 + 900});
+        mine.add(new double[] {now - 3 * 86400 - 300, now - 3 * 86400 + 60});
+        de.putScreen(mine);
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        check("#629 a restore leaves out the phone's screen sessions that overlap the backup's, so no minute counts twice", r.ok && !screenOverlap606(de)
+                && de.count("SELECT COUNT(*) FROM screen WHERE start = " + (s0 + 100)) == 0 && de.count("SELECT COUNT(*) FROM screen WHERE start = " + (now - 3 * 86400 - 300)) == 0,
+                r.message);
+        check("#629 the phone's other sessions stay, and on the same start the phone's longer session wins", de.count("SELECT COUNT(*) FROM screen WHERE start = " + (s0 + 3600)) == 1
+                && de.count("SELECT COUNT(*) FROM screen WHERE start = " + s1 + " AND stop = " + (s1 + 900)) == 1
+                && de.count("SELECT COUNT(*) FROM screen") == 6, de.count("SELECT COUNT(*) FROM screen"));
+        clean254();
+    }
+
+    /**
+     * Review of #629: an older backup (schema 6, before the left out times) restores with the phone's screen time, apps, zones
+     * and left out times; the upgrade makes the table first, then the phone's rows go in.
+     */
+    static void restoreOlder606() throws Exception {
+        Context c = phone254("openring606-older");
+        Db db = Db.get(c);
+        byte[] full = backup252(c);
+        byte[] v6 = withDb(full, alter(zipEntry(full, "openring.db"), 6, "DROP TABLE excluded"));
+        double now = Math.floor(System.currentTimeMillis() / 1000.0), t0 = now - 3 * 86400;
+        List<double[]> sc = new ArrayList<double[]>();
+        for (int d = 0; d < 3; d++) sc.add(new double[] {t0 + d * 86400 + 7200, t0 + d * 86400 + 7800});
+        db.putScreen(sc);
+        db.putScreenRead(t0, now);
+        db.getWritableDatabase().execSQL("INSERT OR REPLACE INTO apps(pkg, start, stop) VALUES ('app.example', ?, ?)", new Object[] {t0 + 7200, t0 + 7500});
+        db.getWritableDatabase().execSQL("INSERT INTO excluded(start, stop, made, note) VALUES (?, ?, ?, 'a friend')", new Object[] {t0, t0 + 8 * 3600, t0 + 86400});
+        java.util.Map<String, List<String>> phone = new java.util.LinkedHashMap<String, List<String>>();
+        for (String t : new String[] {"screen", "apps", "screen_reads", "excluded"}) phone.put(t, tableRows380(db, t));
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(v6));
+        db = Db.get(c);
+        List<String> lost = new ArrayList<String>();
+        for (String t : phone.keySet()) for (String row : phone.get(t)) if (!tableRows380(db, t).contains(row)) lost.add(t + ": " + row);
+        check("#629 a schema 6 backup (no left out times) restores with the phone's screen time, apps, read spans and left out time", r.ok && r.history
+                && lost.isEmpty() && db.getReadableDatabase().getVersion() == CUR && db.count("SELECT COUNT(*) FROM excluded WHERE note = 'a friend'") == 1, r.message + " " + lost);
+        clean254();
+    }
+
+    /**
+     * Review of #629: a large history. A year of the phone's apps (about 150k rows) and screen sessions (about 36k) after a
+     * backup with a year of other screen sessions in between: every row comes through the restore, none is left out as
+     * overlapping.
+     */
+    static void restoreLarge606() throws Exception {
+        Context c = phone254("openring606-large");
+        Db db = Db.get(c);
+        double t0 = Math.floor(System.currentTimeMillis() / 1000.0) - 366 * 86400;
+        android.database.sqlite.SQLiteDatabase w = db.getWritableDatabase();
+        // the backup holds a year of screen sessions between the phone's, so each of the phone's is checked against them
+        List<double[]> backed = new ArrayList<double[]>();
+        for (int d = 0; d < 365; d++) for (int i = 0; i < 410; i += 4) backed.add(new double[] {t0 + d * 86400 + i * 200 + 160, t0 + d * 86400 + i * 200 + 190});
+        db.putScreen(backed);
+        byte[] full = backup252(c);
+        w.beginTransaction();
+        try {
+            for (int d = 0; d < 365; d++) for (int i = 0; i < 410; i++) {
+                double s = t0 + d * 86400 + i * 200;
+                w.execSQL("INSERT OR REPLACE INTO apps(pkg, start, stop) VALUES (?, ?, ?)", new Object[] {"app.n" + (i % 40), s, s + 120});
+                if (i % 4 == 0) w.execSQL("INSERT OR REPLACE INTO screen(start, stop) VALUES (?, ?)", new Object[] {s, s + 150});
+            }
+            w.setTransactionSuccessful();
+        } finally {
+            w.endTransaction();
+        }
+        long apps = db.count("SELECT COUNT(*) FROM apps"), screen = db.count("SELECT COUNT(*) FROM screen");
+        double sumApps = sum606(db, "SELECT SUM(start + stop) FROM apps");
+        double sumScreen = sum606(db, "SELECT SUM(start + stop) FROM screen");
+        long ms = System.currentTimeMillis();
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        ms = System.currentTimeMillis() - ms;
+        db = Db.get(c);
+        check("#629 a year of apps (" + apps + " rows) and screen sessions (" + screen + ") all come through a restore (" + ms + " ms)", r.ok && apps >= 149000 && screen >= 75000
+                && db.count("SELECT COUNT(*) FROM apps") == apps && db.count("SELECT COUNT(*) FROM screen") == screen
+                && sum606(db, "SELECT SUM(start + stop) FROM apps") == sumApps && sum606(db, "SELECT SUM(start + stop) FROM screen") == sumScreen, r.message);
+        clean254();
+    }
+
+    /**
+     * Review of e2c1b7c (#629): the phone's zone row that spans the backup's newest stop was dropped unless it started where
+     * the backup's newest row starts, so the time between the backup's stop and the phone's next row took that later row's
+     * zone. Backup Zurich, then London until 20 days ago; a new phone Zurich until 10 days ago, Tokyo 9 to 5 days ago, then
+     * Zurich: 14 days ago came back as Tokyo. Now that row comes along from the backup's stop on (or extends the backup's
+     * newest row when it is the same zone), and a row starting exactly at the backup's stop comes along too.
+     */
+    static void restoreZoneAcross629() throws Exception {
+        double now = Math.floor(System.currentTimeMillis() / 1000.0), day = 86400;
+        Context c = phone254("openring629-across");
+        Db db = Db.get(c);
+        db.getWritableDatabase().execSQL("DELETE FROM zones");
+        db.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Europe/London')",
+                new Object[] {now - 40 * day, now - 40 * day, now - 20 * day});
+        byte[] full = backup252(c);
+        Context e = freshDb("openring629-across-new");
+        MADE_254.add(e);
+        Db de = Db.get(e);
+        de.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Asia/Tokyo'), (?, ?, 'Europe/Zurich')",
+                new Object[] {now - 10 * day, now - 9 * day, now - 5 * day, now - 5 * day, now});
+        String[] phone = new String[25];
+        for (int d = 0; d < 20; d++) phone[d] = de.zoneAt(now - d * day - 3600);
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        StringBuilder wrong = new StringBuilder();
+        for (int d = 0; d < 20; d++) if (!phone[d].equals(de.zoneAt(now - d * day - 3600))) wrong.append(d).append(' ').append(de.zoneAt(now - d * day - 3600)).append(", ");
+        check("#629 a new phone: every span after the backup's newest stop keeps the phone's zone (14 days ago stays Zurich)", r.ok && wrong.length() == 0
+                && "Europe/Zurich".equals(de.zoneAt(now - 14 * day)), r.message + " " + wrong);
+        check("#629 the backup's spans keep their zones (London stays London)", "Europe/London".equals(de.zoneAt(now - 30 * day))
+                && "Europe/Zurich".equals(de.zoneAt(now - 50 * day)), de.zoneAt(now - 30 * day));
+        check("#629 and the rows do not overlap", !zonesOverlap606(de.zones()), de.zones().size());
+        // safe to run twice
+        List<Object[]> once = de.zones();
+        r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        boolean same = once.size() == de.zones().size();
+        for (int i = 0; same && i < once.size(); i++) same = Arrays.equals(once.get(i), de.zones().get(i));
+        check("#629 restoring the same backup again gives the same zone rows", r.ok && same, r.message + " " + rows629(once) + " / " + rows629(de.zones()));
+        // the same zone as the backup's newest row across its stop: that row's stop goes on, no second row
+        Context f = freshDb("openring629-across-same");
+        MADE_254.add(f);
+        Db df = Db.get(f);
+        df.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Europe/London'), (?, ?, 'Asia/Tokyo')",
+                new Object[] {now - 45 * day, now - 45 * day, now - 10 * day, now - 9 * day, now});
+        r = app.openring.data.Backup.read(f, new java.io.ByteArrayInputStream(full));
+        df = Db.get(f);
+        List<Object[]> z = df.zones();
+        check("#629 the same zone across the backup's stop extends the backup's newest row", r.ok && z.size() == 3 && (Double) z.get(1)[0] == now - 40 * day
+                && (Double) z.get(1)[1] == now - 10 * day && "Europe/London".equals(df.zoneAt(now - 15 * day)) && "Asia/Tokyo".equals(df.zoneAt(now - 3 * day))
+                && !zonesOverlap606(z), r.message + " " + z.size());
+        // a phone row that starts exactly at the backup's stop (a clock set back) comes along
+        Context g = freshDb("openring629-across-at");
+        MADE_254.add(g);
+        Db dg = Db.get(g);
+        dg.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Asia/Tokyo')",
+                new Object[] {now - 20 * day, now - 20 * day, now});
+        r = app.openring.data.Backup.read(g, new java.io.ByteArrayInputStream(full));
+        dg = Db.get(g);
+        check("#629 a phone row starting exactly at the backup's stop comes along", r.ok && "Asia/Tokyo".equals(dg.zoneAt(now - 10 * day))
+                && "Europe/London".equals(dg.zoneAt(now - 25 * day)) && !zonesOverlap606(dg.zones()), r.message + " " + dg.zones().size());
+        clean254();
+    }
+
+    /**
+     * Review of e2c1b7c (#629): a phone session with the same start as one of the backup's was kept without looking at the
+     * backup's next sessions: phone [a, a + 100], backup [a, a + 10] and [a + 50, a + 60] overlapped after the restore.
+     */
+    static void restoreScreenSame629() throws Exception {
+        double a = Math.floor(System.currentTimeMillis() / 1000.0) - 3 * 86400;
+        Context c = phone254("openring629-same");
+        Db db = Db.get(c);
+        db.getWritableDatabase().execSQL("DELETE FROM screen");
+        db.getWritableDatabase().execSQL("INSERT INTO screen(start, stop) VALUES (?, ?), (?, ?), (?, ?)", new Object[] {a, a + 10, a + 50, a + 60, a + 500, a + 510});
+        byte[] full = backup252(c);
+        Context e = freshDb("openring629-same-new");
+        MADE_254.add(e);
+        Db de = Db.get(e);
+        // the first overlaps the backup's next session, the second only replaces its own (longer, the phone's wins)
+        de.getWritableDatabase().execSQL("INSERT INTO screen(start, stop) VALUES (?, ?), (?, ?)", new Object[] {a, a + 100, a + 500, a + 520});
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        check("#629 a phone session with the backup's start that overlaps the backup's next one is left out, no minute counts twice", r.ok && !screenOverlap606(de)
+                && de.count("SELECT COUNT(*) FROM screen WHERE start = " + a + " AND stop = " + (a + 10)) == 1
+                && de.count("SELECT COUNT(*) FROM screen WHERE start = " + (a + 50)) == 1, r.message);
+        check("#629 the same start without overlap: the phone's longer session wins", de.count("SELECT COUNT(*) FROM screen WHERE start = " + (a + 500) + " AND stop = " + (a + 520)) == 1
+                && de.count("SELECT COUNT(*) FROM screen") == 3, de.count("SELECT COUNT(*) FROM screen"));
+        clean254();
+    }
+
+    /**
+     * Review of e2c1b7c (#629): carried screen sessions inside time the backup already analysed did not lower analyzed_until,
+     * so with "count phone use as awake" those nights stayed analysed without that phone use. Sessions the backup has as
+     * they are change nothing.
+     */
+    static void restoreScreenAnalysed629() throws Exception {
+        double now = Math.floor(System.currentTimeMillis() / 1000.0), s = now - 6 * 86400;
+        Context c = phone254("openring629-analysed");
+        Db db = Db.get(c);
+        db.getWritableDatabase().execSQL("DELETE FROM screen");
+        db.getWritableDatabase().execSQL("INSERT INTO screen(start, stop) VALUES (?, ?)", new Object[] {s - 86400, s - 86400 + 600});
+        db.put("screen_awake", 1);
+        db.put("analyzed_until", (long) (now - 86400));
+        byte[] full = backup252(c);
+        // the same phone: only the session the backup has, nothing new for its nights
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        check("#629 a restore with only the backup's own screen sessions leaves the analysis mark", r.ok && db.kvLong("analyzed_until", 0) == (long) (now - 86400),
+                r.message + " " + db.kvLong("analyzed_until", 0));
+        // then phone use in the analysed time: those nights are analysed again after the restore
+        db.getWritableDatabase().execSQL("INSERT INTO screen(start, stop) VALUES (?, ?), (?, ?)", new Object[] {s, s + 900, s + 86400, s + 86400 + 300});
+        r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        check("#629 carried phone use inside analysed time: the nights from its first session on are analysed again", r.ok
+                && db.kvLong("analyzed_until", 0) <= (long) s && db.kvLong("analyzed_until", 0) > 0, r.message + " " + db.kvLong("analyzed_until", 0));
+        clean254();
+    }
+
+    /**
+     * #629 stacked on #623: the notes of screen sessions and app ranges a clock that was ahead dated after now (kv
+     * screen_ahead and apps_ahead) belong to rows; the restore keeps the phone's rows, so it keeps their notes too: the
+     * backup's and the phone's lists together, only starts that still have a row. The watch notes follow the backup.
+     */
+    static void restoreAhead629() throws Exception {
+        double now = Math.floor(System.currentTimeMillis() / 1000.0), b1 = now - 2 * 86400, bX = now + 30 * 86400;
+        double pY = now - 1800, q = b1, aX = now + 40 * 86400, aY = now - 1800;
+        Context c = phone254("openring629-ahead");
+        Db db = Db.get(c);
+        android.database.sqlite.SQLiteDatabase w = db.getWritableDatabase();
+        w.execSQL("DELETE FROM screen");
+        w.execSQL("DELETE FROM apps");
+        w.execSQL("INSERT INTO screen(start, stop) VALUES (?, ?), (?, ?)", new Object[] {b1, b1 + 600, bX, bX + 60});
+        w.execSQL("INSERT INTO apps(pkg, start, stop) VALUES ('app.b', ?, ?), ('app.b', ?, ?)", new Object[] {b1, b1 + 300, aX, aX + 60});
+        db.put("screen_ahead", app.openring.core.ClockAhead.starts(new java.util.TreeSet<Double>(Arrays.asList(bX))));
+        db.put("apps_ahead", app.openring.core.ClockAhead.starts(new java.util.TreeSet<Double>(Arrays.asList(aX))));
+        db.put("watch_ahead_42_backup", "1;2;3");
+        byte[] full = backup252(c);
+        Context e = freshDb("openring629-ahead-new");
+        MADE_254.add(e);
+        Db de = Db.get(e);
+        w = de.getWritableDatabase();
+        // the new phone: a session from a clock that was ahead (its date has come since), one that overlaps the backup's (left
+        // out, so its note goes too)
+        w.execSQL("INSERT INTO screen(start, stop) VALUES (?, ?), (?, ?), (?, ?)", new Object[] {now - 3600, now - 3000, q + 100, q + 300, pY, pY + 60});
+        w.execSQL("INSERT INTO apps(pkg, start, stop) VALUES ('app.p', ?, ?), ('app.p', ?, ?)", new Object[] {now - 3600, now - 3500, aY, aY + 60});
+        de.put("screen_ahead", app.openring.core.ClockAhead.starts(new java.util.TreeSet<Double>(Arrays.asList(pY, q + 100))));
+        de.put("apps_ahead", app.openring.core.ClockAhead.starts(new java.util.TreeSet<Double>(Arrays.asList(aY, 777.0))));
+        de.put("watch_ahead_42_phone", "4;5;6");
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        java.util.Set<Double> sa = app.openring.core.ClockAhead.starts(de.kv("screen_ahead", null));
+        java.util.Set<Double> aa = app.openring.core.ClockAhead.starts(de.kv("apps_ahead", null));
+        check("#629 after a restore the screen note holds the backup's and the phone's starts that still have a row", r.ok
+                && sa.equals(new java.util.TreeSet<Double>(Arrays.asList(pY, bX))), r.message + " " + sa);
+        check("#629 and the apps note too (a start without a row is dropped)", aa.equals(new java.util.TreeSet<Double>(Arrays.asList(aY, aX))), aa);
+        check("#629 so the next screen and apps reads go on from the newest real start, not from the clock ahead's",
+                de.screenGoOnFrom(now) == now - 3600 && de.appsGoOnFrom(now) == now - 3600, de.screenGoOnFrom(now) + " " + de.appsGoOnFrom(now));
+        check("#629 the watch notes follow the backup, as its watch rows do", "1;2;3".equals(de.kv("watch_ahead_42_backup", null))
+                && de.kv("watch_ahead_42_phone", null) == null, de.kv("watch_ahead_42_phone", null));
+        String once = de.kv("screen_ahead", null) + " " + de.kv("apps_ahead", null);
+        r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
+        de = Db.get(e);
+        check("#629 restoring the same backup again gives the same notes", r.ok && once.equals(de.kv("screen_ahead", null) + " " + de.kv("apps_ahead", null)), once);
+        // neither has a note: none after the restore either (the reads go on from the newest start, as before #623)
+        Context f = freshDb("openring629-ahead-none");
+        MADE_254.add(f);
+        Db df = Db.get(f);
+        df.getWritableDatabase().execSQL("INSERT INTO screen(start, stop) VALUES (?, ?)", new Object[] {now - 3600, now - 3000});
+        byte[] plain = withDb(full, alter(zipEntry(full, "openring.db"), CUR, "DELETE FROM kv WHERE k IN ('screen_ahead', 'apps_ahead')"));
+        r = app.openring.data.Backup.read(f, new java.io.ByteArrayInputStream(plain));
+        df = Db.get(f);
+        check("#629 no note on the phone nor in the backup: none after the restore", r.ok && df.kv("screen_ahead", null) == null && df.kv("apps_ahead", null) == null,
+                df.kv("screen_ahead", null));
+        clean254();
+    }
+
+    static String rows629(List<Object[]> rows) {
+        StringBuilder b = new StringBuilder();
+        for (Object[] r : rows) b.append(Arrays.toString(r));
+        return b.toString();
+    }
+
+    static double sum606(Db db, String q) {
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(q, null);
+        try {
+            return c.moveToFirst() ? c.getDouble(0) : Double.NaN;
+        } finally {
+            c.close();
+        }
     }
 
     /**
