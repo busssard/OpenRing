@@ -472,12 +472,14 @@ public final class WatchStore {
      * notes the result in its own kv key (issue #607). Only that key is written: no row and no other key changes. A session
      * is named by the phone's time it began (milliseconds), so the sessions from the clock that was ahead have the newest
      * names: the note of the newest session looked at only moves past names up to now, the others are looked at each time
-     * until that time comes (only the few from that time). When the noted newest record itself lies beyond now (the clock
-     * was ahead again while sessions were looked at), every session is looked at again; the ones set aside stay aside.
+     * until that time comes (only the few from that time). When the noted newest record itself lies beyond now, or the
+     * newest session looked at was named after now (the clock was ahead again while sessions were looked at, also when its
+     * answers brought no record dated then), every session is looked at again; the ones set aside stay aside.
      */
     static long aside(SQLiteDatabase d, String k, String have, String device, int type, long now) {
         app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(have);
-        if (app.openring.core.ClockAhead.beyond(a.newest, now)) a.rescan();
+        // a.scanned is a session name (milliseconds), now is in seconds
+        if (app.openring.core.ClockAhead.beyond(a.newest, now) || a.scanned > now * 1000) a.rescan();
         double limit = app.openring.core.ClockAhead.limit(now);
         long last = a.scanned;
         while (true) {
