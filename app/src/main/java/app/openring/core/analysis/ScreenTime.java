@@ -510,7 +510,8 @@ public final class ScreenTime {
     public static double appsReadFrom(boolean firstRead, double back, double screenFrom, double newestAppStart, double now) {
         if (firstRead) return Math.min(now, back);
         if (newestAppStart < 0) return Math.min(now, screenFrom);
-        // a stored start in the future (the phone's clock was set back) must not stop reading the apps
+        // a stored start in the future (the phone's clock was ahead, issue #607) must not stop reading the apps:
+        // the caller passes the newest start up to now that is not set aside (Db.appsGoOnFrom), this stays a guard
         return Math.min(now, Math.max(back, newestAppStart));
     }
 

@@ -934,6 +934,8 @@ public class PipelineTest {
         dataCheck469();
         fixes332();
         cursor251();
+        clockAhead607();
+        clockAheadMore607();
         pendingDecode251();
         lostPiece251();
         decoder3For251();
@@ -13828,6 +13830,200 @@ public class PipelineTest {
             out = new ArrayList<byte[]>(out.subList(0, out.size() - 1));
         }
         return out;
+    }
+
+    /**
+     * Issue #607: one sync while the phone's clock was 30 days ahead dates the watch's records and a screen session in the
+     * future. The next reads must go on from the newest real record, before and after that date comes (review of b838568:
+     * once now came within an hour of the future record, the reads went on from it and the real data before it was never
+     * asked for); the records stay stored, exactly as they were.
+     */
+    static void clockAhead607() throws Exception {
+        Context c = phone254("openring607-clock");
+        Db db = Db.get(c);
+        int ACT = app.openring.core.withings.Proto.ACTIVITY, HR = app.openring.core.withings.Proto.HEART_RATE;
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L;
+        // sessions are named by the phone's time they began (milliseconds), as WatchSync does
+        session251(db, T251 * 1000 + 11 * 3600000L, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long newestAct = T251 + 40 * 900;
+        check("#607 a normal sync: the activity request starts 2 hours before its newest record", app.openring.data.WatchStore.since(db, DEV251, ACT, now) == newestAct - 7200, null);
+        check("#607 a normal sync notes nothing aside", db.kv("watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251, null) == null, null);
+        // a sync with the clock 30 days ahead: the watch's answer holds records dated then
+        long aheadSession = (ahead + 3600) * 1000;
+        session251(db, aheadSession, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        long future = ahead + 3 * 900;
+        check("#607 the future record is noted as the newest", app.openring.data.WatchStore.newest(db, DEV251, ACT) == future, null);
+        long futureSteps = db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + ahead + " AND start < " + (ahead + 86400));
+        check("#607 the next request starts at the newest real record, not in the future",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == newestAct - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400));
+        check("#607 and still once a day has passed", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 3 * 86400) == newestAct - 7200, null);
+        // the clock is right again: syncs once a day go on, the last one a day before the future record's date
+        long real = newestAct;
+        for (long day = now + 86400; day < future - 86400; day += 86400) {
+            check("#607 a daily sync after the clock was right starts at the newest real record",
+                    app.openring.data.WatchStore.since(db, DEV251, ACT, day) == real - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, day));
+            session251(db, day * 1000, answer251(ACT, Math.max(real - 7200, day - 86400), 8, 900, true, false), day);
+            real = Math.max(real - 7200, day - 86400) + 7 * 900;
+        }
+        long lastReal = real;
+        check("#607 a day later the future record's date has come within the hour: the request still starts at the newest real record",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, future - 1800) == lastReal - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, future - 1800));
+        check("#607 and once that date has passed", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400));
+        String key = "watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251;
+        String noted = db.kv(key, null);
+        check("#607 the session that brought the future records is set aside", noted != null
+                && app.openring.core.ClockAhead.Aside.parse(noted).sessions.contains(aheadSession), noted);
+        check("#607 asked twice, the note stays the same (safe to run again)", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200
+                && noted.equals(db.kv(key, null)), db.kv(key, null));
+        check("#607 the noted newest record (an older version reads it) is not changed", app.openring.data.WatchStore.newest(db, DEV251, ACT) == future, null);
+        // the clock ahead again for a sync: once it is right, the newest record noted then lies ahead and everything is looked at again
+        long again = future + 40 * 86400L, againSession = again * 1000;
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again);
+        session251(db, againSession, answer251(ACT, again - 3600, 4, 900, true, false), again);
+        check("#607 while the clock is ahead, its records count as now", app.openring.data.WatchStore.since(db, DEV251, ACT, again + 3600) == again - 3600 + 3 * 900 - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, again + 3600));
+        check("#607 the clock ahead again, then right: the request starts at the newest real record", app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == lastReal - 7200
+                && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.contains(aheadSession)
+                && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.contains(againSession), db.kv(key, null));
+        check("#607 a request with only future records asks a month back", app.openring.data.WatchStore.since(db, "none607", HR, now) == now - 30 * 86400L, null);
+        long allSteps = db.count("SELECT COUNT(*) FROM watch_steps");
+        session251(db, aheadSession + 1, answer251(HR, ahead, 3, 600, true, true), ahead);
+        long hr = db.count("SELECT COUNT(*) FROM watch_hr WHERE t >= " + ahead);
+        check("#607 a heart rate request whose only whole answer lies ahead asks a month back",
+                app.openring.data.WatchStore.since(db, DEV251, HR, now) == now - 30 * 86400L, app.openring.data.WatchStore.since(db, DEV251, HR, now));
+        check("#607 the future rows stay stored, the same number", futureSteps > 0 && db.count("SELECT COUNT(*) FROM watch_steps WHERE start >= " + ahead + " AND start < " + (ahead + 86400)) == futureSteps
+                && db.count("SELECT COUNT(*) FROM watch_steps") == allSteps && hr > 0 && db.count("SELECT COUNT(*) FROM watch_hr WHERE t >= " + ahead) == hr, futureSteps + " " + hr);
+        String before = watchRows251(db);
+        for (int t : app.openring.data.WatchStore.REQUESTS) {
+            app.openring.data.WatchStore.since(db, DEV251, t, now);
+            app.openring.data.WatchStore.since(db, DEV251, t, future + 86400);
+        }
+        check("#607 asking where a request starts changes no watch row", before.equals(watchRows251(db)), null);
+        // screen time: a session in the future, then the real ones
+        java.util.List<double[]> sc = new java.util.ArrayList<double[]>();
+        sc.add(new double[] {now - 7200, now - 7000});
+        sc.add(new double[] {now - 3600, now - 3500});
+        sc.add(new double[] {ahead, ahead + 60});
+        db.putScreen(sc);
+        long screens = db.count("SELECT COUNT(*) FROM screen");
+        check("#607 the newest screen session is the future one", db.screenStart(false) == ahead, null);
+        check("#607 the screen read goes on from the newest session up to now", db.screenGoOnFrom(now) == now - 3600, db.screenGoOnFrom(now));
+        check("#607 the future session is noted aside", app.openring.core.ClockAhead.starts(db.kv("screen_ahead", null)).contains((double) ahead), db.kv("screen_ahead", null));
+        // the clock right again: reads go on, the last one 10 minutes before the future session's date
+        java.util.List<double[]> later = new java.util.ArrayList<double[]>();
+        later.add(new double[] {ahead - 600, ahead - 500});
+        db.putScreen(later);
+        check("#607 the screen read goes on from the newest real session, before the future date", db.screenGoOnFrom(ahead - 60) == ahead - 600, db.screenGoOnFrom(ahead - 60));
+        check("#607 and after it: the real use since the last read is read", db.screenGoOnFrom(ahead + 120) == ahead - 600, db.screenGoOnFrom(ahead + 120));
+        check("#607 the screen sessions stay stored, the same number", db.count("SELECT COUNT(*) FROM screen") == screens + 1, db.count("SELECT COUNT(*) FROM screen"));
+        Db fresh = Db.get(phone254("openring607-screen"));
+        java.util.List<double[]> only = new java.util.ArrayList<double[]>();
+        only.add(new double[] {ahead, ahead + 60});
+        fresh.putScreen(only);
+        check("#607 with only future sessions there is none to go on from (the first read's 10 days)", fresh.screenGoOnFrom(now) == -1
+                && app.openring.core.ClockAhead.screenFrom(fresh.screenGoOnFrom(now), now * 1000, now * 1000 - 864000000L) == now * 1000 - 864000000L, null);
+        Db none = Db.get(phone254("openring607-none"));
+        check("#607 without sessions: none, and nothing noted", none.screenGoOnFrom(now) == -1 && none.kv("screen_ahead", null) == null, null);
+        // the apps in front: an app range from the clock that was ahead must not stop the read of the apps until its date
+        // comes, nor make it start there (Android keeps its log about a week, the apps in between would be lost for good)
+        Db ap = Db.get(phone254("openring607-apps"));
+        java.util.Map<String, java.util.List<double[]>> apps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        apps.put("a.real", new java.util.ArrayList<double[]>(java.util.Arrays.asList(new double[] {now - 7200, now - 7000}, new double[] {now - 3600, now - 3500})));
+        apps.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        ap.putApps(apps);
+        long tenDays = 10L * 86400;
+        check("#607 the apps read goes on from the newest app up to now, not from the future one", ap.appsGoOnFrom(now) == now - 3600, ap.appsGoOnFrom(now));
+        check("#607 the read of the apps starts there (not at now, which read no apps until the future date)",
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now) == now - 3600,
+                ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, ap.appsGoOnFrom(now), now));
+        check("#607 the future app is noted aside", app.openring.core.ClockAhead.starts(ap.kv("apps_ahead", null)).contains((double) ahead), ap.kv("apps_ahead", null));
+        String appsNoted = ap.kv("apps_ahead", null);
+        check("#607 asked twice, the apps note stays the same", ap.appsGoOnFrom(now) == now - 3600 && appsNoted.equals(ap.kv("apps_ahead", null)), ap.kv("apps_ahead", null));
+        java.util.Map<String, java.util.List<double[]>> laterApps = new java.util.TreeMap<String, java.util.List<double[]>>();
+        laterApps.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead - 600, ahead - 500})));
+        ap.putApps(laterApps);
+        check("#607 the apps read goes on from the newest real app, before the future date", ap.appsGoOnFrom(ahead - 60) == ahead - 600, ap.appsGoOnFrom(ahead - 60));
+        check("#607 and after it: the apps since the last read are read, not only those from the future date on",
+                ap.appsGoOnFrom(ahead + 120) == ahead - 600
+                        && ScreenTime.appsReadFrom(false, ahead + 120 - tenDays, ahead - 600, ap.appsGoOnFrom(ahead + 120), ahead + 120) == ahead - 600,
+                ap.appsGoOnFrom(ahead + 120));
+        check("#607 the app rows stay stored as they were (the future one too)", ap.count("SELECT COUNT(*) FROM apps") == 4
+                && ap.count("SELECT COUNT(*) FROM apps WHERE pkg = 'b.ahead' AND start = " + ahead + " AND stop = " + (ahead + 60)) == 1
+                && ap.count("SELECT COUNT(*) FROM apps WHERE start < " + (ahead - 600)) == 2, ap.count("SELECT COUNT(*) FROM apps"));
+        Db apNone = Db.get(phone254("openring607-apps-none"));
+        java.util.Map<String, java.util.List<double[]>> plain = new java.util.TreeMap<String, java.util.List<double[]>>();
+        plain.put("a.real", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {now - 3600, now - 3500})));
+        apNone.putApps(plain);
+        check("#607 without future apps: the newest app as before, and nothing noted", apNone.appsGoOnFrom(now) == now - 3600
+                && apNone.appsGoOnFrom(now) == apNone.appsNewest() && apNone.kv("apps_ahead", null) == null, null);
+        Db apOnly = Db.get(phone254("openring607-apps-only"));
+        java.util.Map<String, java.util.List<double[]>> onlyAhead = new java.util.TreeMap<String, java.util.List<double[]>>();
+        onlyAhead.put("b.ahead", new java.util.ArrayList<double[]>(java.util.Collections.singletonList(new double[] {ahead, ahead + 60})));
+        apOnly.putApps(onlyAhead);
+        check("#607 with only future apps there is none to go on from (read like no app yet)", apOnly.appsGoOnFrom(now) == -1
+                && ScreenTime.appsReadFrom(false, now - tenDays, now - 3600, apOnly.appsGoOnFrom(now), now) == now - 3600, null);
+        // ScreenUse needs Android's usage log and is not compiled here: it must take its start from the ones tested above
+        String su = new String(java.nio.file.Files.readAllBytes(new java.io.File("app/src/main/java/app/openring/data/ScreenUse.java").toPath()), "UTF-8");
+        check("#607 ScreenUse starts its read where these say", su.contains("ClockAhead.screenFrom(db.screenGoOnFrom(now / 1000.0), now, back)"), null);
+        check("#607 ScreenUse starts the apps where these say", su.contains("db.appsGoOnFrom(now / 1000.0)") && !su.contains("db.appsNewest()"), null);
+    }
+
+    /**
+     * Issue #607, review of f69429e: the clock ahead a second time with answers that brought no record dated then (empty),
+     * more than one page (500) of sessions to look at, and a note that stays once a real record is newer than the future one.
+     */
+    static void clockAheadMore607() throws Exception {
+        int ACT = app.openring.core.withings.Proto.ACTIVITY;
+        String key = "watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251;
+        Db db = Db.get(phone254("openring607-again"));
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L, future = ahead + 3 * 900;
+        session251(db, T251 * 1000 + 11 * 3600000L, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long real = T251 + 40 * 900;
+        session251(db, (ahead + 3600) * 1000, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        check("#607 again: the first ahead sync is set aside", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == real - 7200, null);
+        // the clock ahead a second time (60 days), two syncs whose answers bring no record
+        long again = now + 60 * 86400L;
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again);
+        session251(db, again * 1000, answer251(ACT, again, 0, 900, true, false), again);
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again + 600);
+        session251(db, (again + 600) * 1000, answer251(ACT, again + 600, 0, 900, true, false), again + 600);
+        app.openring.data.WatchStore.since(db, DEV251, ACT, again + 1200);
+        check("#607 again: while ahead, the newest session looked at is the ahead one",
+                app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).scanned == (again + 600) * 1000, db.kv(key, null));
+        // the clock right again: a real sync, then the next request must go on from its records
+        long right = now + 2 * 86400L;
+        check("#607 again: the clock right, the request starts at the newest real record", app.openring.data.WatchStore.since(db, DEV251, ACT, right) == real - 7200,
+                app.openring.data.WatchStore.since(db, DEV251, ACT, right));
+        session251(db, right * 1000, answer251(ACT, real + 900, 8, 900, true, false), right);
+        long real2 = real + 900 + 7 * 900;
+        check("#607 again: the real sessions after the clock was right are read again (not skipped behind the ahead name)",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, right + 86400) == real2 - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, right + 86400));
+        check("#607 again: the newest session looked at is not after now any more",
+                app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).scanned == right * 1000, db.kv(key, null));
+        // the note set, the newest record no longer ahead: once its date has passed, a real record newer than the future one
+        long after = future + 5 * 86400L;
+        session251(db, after * 1000, answer251(ACT, future + 86400, 4, 900, true, false), after);
+        long real3 = future + 86400 + 3 * 900;
+        String noted = db.kv(key, null);
+        check("#607 a real record newer than the future one: the request goes on from it", app.openring.data.WatchStore.since(db, DEV251, ACT, after + 3600) == real3 - 7200
+                && app.openring.data.WatchStore.newest(db, DEV251, ACT) == real3, app.openring.data.WatchStore.since(db, DEV251, ACT, after + 3600));
+        check("#607 the sessions set aside stay aside", noted != null && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.equals(app.openring.core.ClockAhead.Aside.parse(noted).sessions)
+                && app.openring.core.ClockAhead.Aside.parse(noted).sessions.contains((ahead + 3600) * 1000), db.kv(key, null));
+        // more than one page of sessions: the look goes through all of them
+        Db many = Db.get(phone254("openring607-many"));
+        int n = 520;
+        long base = T251 - 40 * 86400L;
+        for (int i = 0; i < n; i++) session251(many, (base + i * 3600L) * 1000, answer251(ACT, base + i * 3600L, 1, 900, true, false), base + i * 3600L);
+        long last = base + (n - 1) * 3600L;
+        long far = T251 + 30 * 86400L;
+        session251(many, (far + 3600) * 1000, answer251(ACT, far, 4, 900, true, false), far + 3600);
+        long t = last + 86400;
+        check("#607 more than 500 sessions: the request starts at the newest record of the last page", app.openring.data.WatchStore.since(many, DEV251, ACT, t) == last - 7200,
+                app.openring.data.WatchStore.since(many, DEV251, ACT, t));
+        app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(many.kv(key, null));
+        check("#607 more than 500 sessions: all looked at, the ahead one set aside", a.newest == last && a.scanned == last * 1000 && a.sessions.size() == 1
+                && a.sessions.contains((far + 3600) * 1000), many.kv(key, null));
     }
 
     /**

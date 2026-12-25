@@ -1675,6 +1675,7 @@ public class CoreTest {
     }
 
     public static void main(String[] args) throws Exception {
+        clockAhead607();
         permissionSettings();
         permissionActions();
         keyState199();
@@ -10233,6 +10234,44 @@ public class CoreTest {
      * the transfer (also boot 40, 1 hour up, counters 800 and 1,500) under one id make up a 48,500 step interval over about 10
      * days, which passes the speed check. {@code PhoneSteps.samePhone} tells the new phone by the mark of the last reading.
      */
+    /** Issue #607: when a stored time counts as from a clock that was ahead, and the notes of what was set aside. */
+    static void clockAhead607() {
+        double now = 1700000000;
+        check("#607 a record an hour after now is not ahead", !app.openring.core.ClockAhead.beyond(now + 3600, now));
+        check("#607 a record more than an hour after now is ahead", app.openring.core.ClockAhead.beyond(now + 3601, now));
+        check("#607 none stored (-1) is not ahead", !app.openring.core.ClockAhead.beyond(-1, now));
+        check("#607 an unknown time is not ahead", !app.openring.core.ClockAhead.beyond(Double.NaN, now) && !app.openring.core.ClockAhead.beyond(now + 7200, Double.NaN));
+        check("#607 the limit is now plus an hour", app.openring.core.ClockAhead.limit(now) == now + 3600 && app.openring.core.ClockAhead.SLACK_S == 3600);
+        long nowMs = 1700000000000L, back = nowMs - 864000000L;
+        check("#607 the screen read starts at the session it goes on from", app.openring.core.ClockAhead.screenFrom(now - 60.5, nowMs, back) == nowMs - 60500);
+        check("#607 without one, 10 days back", app.openring.core.ClockAhead.screenFrom(-1, nowMs, back) == back
+                && app.openring.core.ClockAhead.screenFrom(Double.NaN, nowMs, back) == back && app.openring.core.ClockAhead.screenFrom(0, nowMs, back) == back);
+        check("#607 never after now", app.openring.core.ClockAhead.screenFrom(now + 86400, nowMs, back) == nowMs);
+        app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(null);
+        check("#607 nothing noted: nothing aside, every session to look at", a.newest == 0 && a.scanned == Long.MIN_VALUE && a.sessions.isEmpty());
+        a.newest = 1546340000L;
+        a.scanned = 1546300800000L;
+        a.sessions.add(1549000000000L);
+        a.sessions.add(1548000000000L);
+        app.openring.core.ClockAhead.Aside b = app.openring.core.ClockAhead.Aside.parse(a.toString());
+        check("#607 the note reads back the same", b.newest == a.newest && b.scanned == a.scanned && b.sessions.equals(a.sessions) && b.toString().equals(a.toString()), a);
+        check("#607 an empty set reads back", app.openring.core.ClockAhead.Aside.parse("5;-9223372036854775808;").sessions.isEmpty()
+                && app.openring.core.ClockAhead.Aside.parse("5;-9223372036854775808;").scanned == Long.MIN_VALUE);
+        for (String bad : new String[] {"", "x", "1;2", "1;2;3;4", "a;2;3", "1;2;3,x"}) {
+            app.openring.core.ClockAhead.Aside d = app.openring.core.ClockAhead.Aside.parse(bad);
+            check("#607 a damaged note starts over: " + bad, d.newest == 0 && d.scanned == Long.MIN_VALUE && d.sessions.isEmpty());
+        }
+        b.rescan();
+        check("#607 looking again keeps the sessions aside", b.newest == 0 && b.scanned == Long.MIN_VALUE && b.sessions.equals(a.sessions));
+        java.util.TreeSet<Double> st = new java.util.TreeSet<Double>();
+        st.add(1546300800.123);
+        st.add(0.1 + 0.2);
+        st.add(1549000000.0);
+        check("#607 the screen starts read back exactly", app.openring.core.ClockAhead.starts(app.openring.core.ClockAhead.starts(st)).equals(st));
+        check("#607 no note, no starts; damaged parts are skipped", app.openring.core.ClockAhead.starts((String) null).isEmpty()
+                && app.openring.core.ClockAhead.starts("1.5,x,,NaN,Infinity,2").equals(new java.util.TreeSet<Double>(java.util.Arrays.asList(1.5, 2.0))));
+    }
+
     /**
      * Code review of the device choice: Sync with only a watch asked for Bluetooth without the Sync bookkeeping, so after two
      * refusals nothing happened, and after allowing it the watch did not sync; the main screen never asked a watch only person.
