@@ -241,7 +241,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
             if (watchExplain != null) watchExplain.setVisibility(l != null ? View.VISIBLE : View.GONE);
             // a sync that ended: WatchSync tells the screens once more after its unlock, so running() is false by then
             if (l != null) watchLine.setText(l);
-            else if (!watchSyncing && !app.openring.ble.WatchSync.running()) fillWatchCard();
+            else if (!SyncService.RUNS.watchAsked() && !app.openring.ble.WatchSync.running()) fillWatchCard();
         } else if (l != null && watchCard != null) {
             fillWatchCard();
         }
@@ -1126,8 +1126,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         return card;
     }
 
-    /** A watch sync started from this card runs; its sentence shows when it ends. */
-    private static volatile boolean watchSyncing;
+    /** Set right after "Sync the watch now" for the next fill only: the service has not taken the start yet (review of 2949437). */
+    private boolean watchStarting;
     /** The watch card's line while a watch sync runs, null otherwise (issue #478). */
     private TextView watchLine;
     /** The explanation of the step and percent under {@link #watchLine}, shown only while a sync shows them (not for the setup, alarm or hands). */
@@ -1220,7 +1220,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
         }, "watch battery").start();
         watchLine = null;
         watchExplain = null;
-        if (watchSyncing || app.openring.ble.WatchSync.running()) {
+        boolean starting = watchStarting;
+        watchStarting = false;
+        if (starting || SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running()) {
             // its step and percent, kept up to date by onRingStatus (issue #478)
             String l = app.openring.ble.WatchSync.SHOWN.line();
             watchLine = Ui.text(this, l != null ? l : "Syncing the watch, this takes up to two minutes.", 13, Ui.TEXT_2, Ui.REGULAR);
@@ -1236,27 +1238,16 @@ public final class SettingsActivity extends Activity implements RingManager.List
             @Override
             public void run() {
                 if (!access.ready(SettingsActivity.this, app.openring.core.PermissionAsk.accessText("Sync", true), this)) return;
-                if (watchSyncing || app.openring.ble.WatchSync.running()) {
+                if (SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running()) {
                     say(app.openring.ble.WatchSync.ALREADY);
                     return;
                 }
-                watchSyncing = true;
+                // in the sync service, as the ring's sync (issue #609): it goes on when Settings is left; its sentence comes as a
+                // toast from the service, and the card fills again when the sync tells the screens it ended (onRingStatus)
+                SyncService.startWatch(SettingsActivity.this, false, null);
+                // the service takes the start a moment later: show the syncing card now instead of a brief idle one
+                watchStarting = true;
                 fillWatchCard();
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        final String r = app.openring.ble.WatchSync.run(appCtx);
-                        watchSyncing = false;
-                        runOnUiThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (isFinishing() || isDestroyed()) return;
-                                say(r == null ? "Watch synced" : r);
-                                fillWatchCard();
-                            }
-                        });
-                    }
-                }, "watch sync").start();
             }
         });
         card.addView(Ui.gap(this, 10));
@@ -2505,7 +2496,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
     }
 
     String watchStatus(Prefs p) {
-        boolean syncing = watchSyncing || app.openring.ble.WatchSync.running();
+        boolean syncing = SyncService.RUNS.watchAsked() || app.openring.ble.WatchSync.running();
         return app.openring.core.SettingsBlocks.watchStatus(p.demo(), p.watchAddress() != null, p.watchName(), p.watchLastOk(),
                 p.watchLastOk() == 0 ? null : ago(p.watchLastOk()), syncing, p.watchError() != null);
     }

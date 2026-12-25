@@ -617,11 +617,13 @@ public class SyncProgressTest {
                 + count(ws, "SHOWN.message(") + count(ws, "SHOWN.plan(") + count(ws, "SHOWN.saving(") + count(ws, "SHOWN.end("));
         check("source: core/SyncProgress knows no Android", !sp.contains("import android"));
         String svc = read(base + "sync/SyncService.java");
-        check("source: the notification's title and its text without the title's words", svc.contains(".setContentTitle(app.openring.core.SyncProgress.NOTIFICATION_TITLE)")
-                && svc.contains("String text = app.openring.core.SyncProgress.notificationText(RingManager.get(this).status());")
-                && svc.contains("nm.notify(ID, build(text));"));
+        // the ring part's title and its text without the title's words; the watch part's the same way (issues #592, #609, SyncRunsTest)
+        check("source: the notification's title and its text without the title's words", svc.contains(".setContentTitle(title)")
+                && svc.contains("String title = watch ? SyncRuns.WATCH_TITLE : app.openring.core.SyncProgress.NOTIFICATION_TITLE;")
+                && svc.contains(": app.openring.core.SyncProgress.notificationText(RingManager.get(this).status());")
+                && svc.contains("nm.notify(ID, build(title, text));"));
         // an unchanged text is not sent again (review of dbc5c9d): the check comes before notify
-        int same = svc.indexOf("text.equals(shownText)) return;"), sent = svc.indexOf("nm.notify(ID, build(text));");
-        check("source: the same notification text is not sent again", same > 0 && same < sent && svc.contains("shownText = text;"));
+        int same = svc.indexOf("if (both.equals(shownText)) return;"), sent = svc.indexOf("nm.notify(ID, build(title, text));");
+        check("source: the same notification text is not sent again", same > 0 && same < sent && svc.contains("shownText = both;"));
     }
 }
