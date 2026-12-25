@@ -13,12 +13,13 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-import app.openring.core.Hex;
 import app.openring.core.InputLimit;
 
 /**
- * Settings and the ring auth key. The key is encrypted with an AES key that lives in the Android
- * Keystore, so it never sits in plain text on disk.
+ * Settings and the ring auth key. The key is encrypted with an AES key that lives in the Android Keystore. When the
+ * Keystore fails (or the encrypted key does not read back the same), the key is kept without encryption in the app's
+ * private settings ({@code "plain:" + hex}, also what older versions wrote then), so pairing and a restore never lose it;
+ * {@link #sealPlainKey} encrypts it at the next sync once the Keystore works (issue #550).
  */
 public final class Prefs {
     private static final String ALIAS = "openring_ring_key";
@@ -630,8 +631,10 @@ public final class Prefs {
     private static volatile String keyError;
 
     public void saveKey(byte[] key16) {
-        String[] e = encrypt(key16);
-        put(sp.edit(), "key_enc", "key_iv", e).apply();
+        synchronized (KEY_WRITE) {
+            String[] e = encrypt(key16);
+            put(sp.edit(), "key_enc", "key_iv", e).apply();
+        }
     }
 
     public byte[] loadKey() {
@@ -640,7 +643,66 @@ public final class Prefs {
 
     /** Also drops the note that the key page was not shown yet (issue #218). */
     public void clearKey() {
-        sp.edit().remove("key_enc").remove("key_iv").remove("pair_unseen").apply();
+        synchronized (KEY_WRITE) {
+            sp.edit().remove("key_enc").remove("key_iv").remove("pair_unseen").apply();
+        }
+    }
+
+    /**
+     * Every write of the saved or the kept key holds this lock (issue #550), so {@link #sealPlainKey} never puts an old key
+     * back over one a pairing or a restore wrote at the same moment. Today these are saveKey, clearKey, seal,
+     * keepPendingKey, forgetPendingKey and pairDone; a new method that writes key_enc, key_iv or a pending_key value
+     * holds it too. One for all instances: {@code Prefs.of} makes a new one
+     * each time, the settings behind it are the same.
+     */
+    private static final Object KEY_WRITE = new Object();
+    /** Whether the Bluetooth log already said in this app run that a plain key could not be encrypted. */
+    private static volatile boolean plainNoted;
+
+    /**
+     * Encrypts a key kept without encryption (the Keystore failed when it was saved, issue #550), the saved key and the
+     * kept one. The plain value is replaced only by an encrypted pair that read back the same key, in one write, and only
+     * while it is still the value read here; when the write fails or the stored pair does not read back the same, the plain
+     * value is written back. A malformed plain value and a key this phone cannot read (issue #199) are left as they are.
+     * Writes to disk: call it off the main thread. Returns the line for the Bluetooth log, or null.
+     */
+    public String sealPlainKey() {
+        seal("pending_key_enc", "pending_key_iv");
+        String[] r = seal("key_enc", "key_iv");
+        if (r == null) return null;
+        if (r[0] != null) {
+            // a later failure in this app run is said again (review of #634)
+            plainNoted = false;
+            return app.openring.core.KeySeal.SEALED;
+        }
+        if (plainNoted) return null;
+        plainNoted = true;
+        return app.openring.core.KeySeal.stillPlain(r[1]);
+    }
+
+    /** Null when the value is not plain or did not change; {sealed line, null} when sealed; {null, why} when it stays plain. */
+    private String[] seal(String encName, String ivName) {
+        synchronized (KEY_WRITE) {
+            String plain = sp.getString(encName, null);
+            byte[] key = app.openring.core.KeySeal.plainKey(plain);
+            if (key == null) return null;
+            app.openring.core.KeySeal.Stored s = app.openring.core.KeySeal.store(KEYSTORE, key);
+            if (s.plain()) return new String[]{null, s.why};
+            // still the value read above (every key write holds KEY_WRITE), so nothing newer is overwritten
+            boolean written = sp.edit().putString(encName, s.enc).putString(ivName, s.iv).commit();
+            byte[] back = decrypt(encName, ivName);
+            if (!written || !java.util.Arrays.equals(back, key)) {
+                boolean restored = sp.edit().putString(encName, plain).remove(ivName).commit();
+                String why = written ? "the stored key did not read back the same" : "the settings could not be written";
+                // The plain value is in memory either way (a failed commit keeps its values there), so the key reads in this
+                // run. On disk: when the pair was not written, the plain value stays. When the pair was written but read back
+                // differently and the write back failed too, the disk keeps that pair. A lockout after a restart is very
+                // unlikely: KeySeal.store decrypted this same pair moments before, and a pair that fails to read is kept
+                // and tried again later (issue #199). Review of #634.
+                return new String[]{null, restored ? why : why + ", and the plain key could not be written back"};
+            }
+            return new String[]{"sealed", null};
+        }
     }
 
     // ---- pairing (issue #218) ----
@@ -650,10 +712,12 @@ public final class Prefs {
      * is). Written to disk before it returns ({@code commit}); false when that failed, then nothing goes to the ring.
      */
     public boolean keepPendingKey(byte[] key16, String serial) {
-        SharedPreferences.Editor e = put(sp.edit(), "pending_key_enc", "pending_key_iv", encrypt(key16));
-        if (serial == null) e.remove("pending_key_serial");
-        else e.putString("pending_key_serial", serial);
-        return e.commit();
+        synchronized (KEY_WRITE) {
+            SharedPreferences.Editor e = put(sp.edit(), "pending_key_enc", "pending_key_iv", encrypt(key16));
+            if (serial == null) e.remove("pending_key_serial");
+            else e.putString("pending_key_serial", serial);
+            return e.commit();
+        }
     }
 
     /** The serial of the ring the kept key was meant for, or null. */
@@ -665,7 +729,9 @@ public final class Prefs {
     }
 
     public void forgetPendingKey() {
-        sp.edit().remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial").commit();
+        synchronized (KEY_WRITE) {
+            sp.edit().remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial").commit();
+        }
     }
 
     /**
@@ -674,12 +740,14 @@ public final class Prefs {
      * False when the write failed.
      */
     public boolean pairDone(byte[] key16, String address, String serial, String message, boolean dropPending) {
-        SharedPreferences.Editor e = put(sp.edit(), "key_enc", "key_iv", encrypt(key16));
-        if (address != null) e.putString("address", address);
-        // a ring paired after "Use without a ring" (issue #329): the key wins anyway, the choice is no longer needed
-        e.putString("serial", serial).putBoolean("setup_done", true).putString("pair_unseen", message).remove("no_ring");
-        if (dropPending) e.remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial");
-        return e.commit();
+        synchronized (KEY_WRITE) {
+            SharedPreferences.Editor e = put(sp.edit(), "key_enc", "key_iv", encrypt(key16));
+            if (address != null) e.putString("address", address);
+            // a ring paired after "Use without a ring" (issue #329): the key wins anyway, the choice is no longer needed
+            e.putString("serial", serial).putBoolean("setup_done", true).putString("pair_unseen", message).remove("no_ring");
+            if (dropPending) e.remove("pending_key_enc").remove("pending_key_iv").remove("pending_key_serial");
+            return e.commit();
+        }
     }
 
     /** The message of a pairing whose key page the person has not left yet, or null. */
@@ -687,18 +755,34 @@ public final class Prefs {
 
     public void clearPairUnseen() { sp.edit().remove("pair_unseen").commit(); }
 
-    /** {enc, iv}: the key encrypted with the Keystore key, or {"plain:hex", null} when the Keystore is unavailable. */
+    /**
+     * {enc, iv}: the key encrypted with the Keystore key, checked by reading it back; or {"plain:hex", null} when the
+     * Keystore fails or the check does (issue #550: kept readable, never lost; {@link #sealPlainKey} encrypts it later).
+     */
     private static String[] encrypt(byte[] key16) {
-        try {
+        app.openring.core.KeySeal.Stored s = app.openring.core.KeySeal.store(KEYSTORE, key16);
+        // one line with the reason, never the key; the Bluetooth log gets its line from sealPlainKey at the next sync
+        if (s.plain()) android.util.Log.w("OpenRing", "ring key saved without encryption: " + s.why);
+        return new String[]{s.enc, s.iv};
+    }
+
+    /** The Android Keystore as {@code core/KeySeal} uses it: AES/GCM with the key under {@link #ALIAS}. */
+    private static final app.openring.core.KeySeal.Lock KEYSTORE = new app.openring.core.KeySeal.Lock() {
+        @Override
+        public String[] seal(byte[] key) throws Exception {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, wrapKey());
-            byte[] enc = c.doFinal(key16);
+            byte[] enc = c.doFinal(key);
             return new String[]{Base64.encodeToString(enc, Base64.NO_WRAP), Base64.encodeToString(c.getIV(), Base64.NO_WRAP)};
-        } catch (Exception e) {
-            // Keystore unavailable (rare): fall back to app private storage
-            return new String[]{"plain:" + Hex.encode(key16), null};
         }
-    }
+
+        @Override
+        public byte[] open(String enc, String iv) throws Exception {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, wrapKey(), new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+            return c.doFinal(Base64.decode(enc, Base64.NO_WRAP));
+        }
+    };
 
     private static SharedPreferences.Editor put(SharedPreferences.Editor e, String encName, String ivName, String[] v) {
         e.putString(encName, v[0]);
@@ -710,15 +794,12 @@ public final class Prefs {
     private byte[] decrypt(String encName, String ivName) {
         String enc = sp.getString(encName, null);
         if (enc == null) return null;
-        if (enc.startsWith("plain:")) return Hex.parseKey(enc.substring(6));
+        if (app.openring.core.KeySeal.isPlain(enc)) return app.openring.core.KeySeal.plainKey(enc);
         try {
-            byte[] iv = Base64.decode(sp.getString(ivName, ""), Base64.NO_WRAP);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, wrapKey(), new GCMParameterSpec(128, iv));
-            return c.doFinal(Base64.decode(enc, Base64.NO_WRAP));
+            return KEYSTORE.open(enc, sp.getString(ivName, ""));
         } catch (Exception e) {
             // the stored value stays as it is: a lock that fails only for a while reads it again later (issue #199)
-            if ("key_enc".equals(encName)) keyError = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            if ("key_enc".equals(encName)) keyError = app.openring.core.KeySeal.reason(e);
             return null;
         }
     }

@@ -618,6 +618,9 @@ public final class RingManager {
             if (prefs.hasKey()) log("the saved ring key cannot be read on this phone: " + Prefs.keyError());
             return res;
         }
+        // a key kept without encryption because the Keystore failed when it was saved: encrypted now if it works (issue #550)
+        String sealed = prefs.sealPlainKey();
+        if (sealed != null) log(sealed);
         // counted from here, also while it waits for the ring, so busy() sees it (issue #43). busy()
         // stays true until the analysis has ended, also when the download fails with an Error, so
         // screens reload only once the new nights are there (issue #21)
