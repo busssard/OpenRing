@@ -13,6 +13,10 @@ public final class SyncRuns {
     public static final String WATCH_TITLE = "Syncing your watch";
     /** The watch part could not start (the service was refused, Bluetooth access taken back). */
     public static final String WATCH_NOT_STARTED = "The watch sync did not start. See Help, Data check and log.";
+    /** The title of the notice with a watch result too long for a toast (as the ring's "Sync did not finish", #91). */
+    public static final String WATCH_NOTICE_TITLE = "Watch sync did not finish";
+    /** The toast while that notice shows the whole sentence. */
+    public static final String WATCH_SEE_NOTICE = "The watch sync did not finish. See the notification.";
 
     private boolean running, watch, ring;
     private int current = NONE;
@@ -21,14 +25,21 @@ public final class SyncRuns {
     private String note, currentNote;
 
     /**
+     * A start was delivered (main thread), also one whose service could not go to the foreground, so the end stops up to it.
+     * Android counts the start ids from 1 again for each new service, and stopSelf(int) stops only on the newest one: an idle
+     * service was stopped (or stops up to this start), so this start begins a new count; while a sync runs they only go up.
+     */
+    public synchronized void started(int startId) {
+        if (!running || startId > lastStart) lastStart = startId;
+    }
+
+    /**
      * A start of the service (main thread). {@code note}: shown after a good watch part instead of "Watch synced". A ring
      * asked while the ring part runs is not run twice (as before), a ring asked during the watch part runs after it. True
      * when a worker must start now; false when the running worker takes it, or there is nothing to do.
      */
     public synchronized boolean ask(boolean wantWatch, boolean wantRing, String note, int startId) {
-        // Android counts the start ids from 1 again for each new service, and stopSelf(int) stops only on the newest one: an idle
-        // service was stopped (or stops up to this start), so this start begins a new count; while a sync runs they only go up
-        if (!running || startId > lastStart) lastStart = startId;
+        started(startId);
         if (wantWatch && current != WATCH && !watch) {
             watch = true;
             this.note = note;
@@ -106,6 +117,15 @@ public final class SyncRuns {
     public static String watchToast(String result, String note) {
         if (result != null) return result;
         return note != null ? note : "Watch synced";
+    }
+
+    /**
+     * The whole sentence for a notice when the watch part's result does not fit a toast (60 characters, {@link
+     * Texts#fitsToast}), as a Settings dialog showed it before (#60, #89); null when the toast shows it in full. The toast
+     * then says {@link #WATCH_SEE_NOTICE}.
+     */
+    public static String watchNotice(String result) {
+        return result == null || Texts.fitsToast(result) ? null : result;
     }
 
     /**

@@ -36,8 +36,10 @@ public class SyncRunsTest {
         order();
         race592();
         newLifetime();
+        foregroundRefused();
         watchDone();
         texts();
+        watchResults();
         threads();
         sources();
         System.out.println("SyncRunsTest: " + passed + " passed, " + failed + " failed");
@@ -139,6 +141,88 @@ public class SyncRunsTest {
         eq("done", r.next(), SyncRuns.NONE);
         check("ends", r.end());
         eq("third lifetime stops with stopSelf(1)", r.lastStart(), 1);
+    }
+
+    /**
+     * Review of 86b5c5a: a start whose startForeground throws while a sync runs never reaches ask(), but Android counts its
+     * id; the end must stop up to it, else the service stays started without its notification.
+     */
+    static void foregroundRefused() {
+        SyncRuns r = new SyncRuns();
+        r.started(1);
+        check("ring starts", r.ask(false, true, null, 1));
+        eq("ring", r.next(), SyncRuns.RING);
+        // start 2: the service could not go to the foreground, so only started() saw it
+        r.started(2);
+        eq("done", r.next(), SyncRuns.NONE);
+        check("ends", r.end());
+        eq("the end stops up to the refused start", r.lastStart(), 2);
+        // idle and refused: its own id (stopSelf(startId) there), and the next service counts from 1 again
+        r.started(1);
+        eq("idle refused start", r.lastStart(), 1);
+        r.started(1);
+        check("next lifetime starts", r.ask(true, false, null, 1));
+        eq("watch", r.next(), SyncRuns.WATCH);
+        eq("done", r.next(), SyncRuns.NONE);
+        check("ends", r.end());
+        eq("next lifetime stops with stopSelf(1)", r.lastStart(), 1);
+        // an older id during a run does not win
+        r.ask(false, true, null, 5);
+        r.started(3);
+        eq("older id during a run ignored", r.lastStart(), 5);
+        r.next();
+        r.next();
+        r.end();
+    }
+
+    /**
+     * Review of 86b5c5a: every result sentence of the watch sync ({@code ble/WatchSync} and the session's endings in
+     * {@code core/withings/Session}) either fits a toast and is toasted as it is, or goes into a notice in full while the
+     * toast points there. None is cut (Texts.TOAST_MAX, #60, #89).
+     */
+    static void watchResults() throws Exception {
+        List<String> all = new ArrayList<>();
+        all.addAll(sentences(read("app/src/main/java/app/openring/ble/WatchSync.java"), false));
+        all.addAll(sentences(read("app/src/main/java/app/openring/core/withings/Session.java"), true));
+        check("found the watch results (" + all.size() + ")", all.size() >= 20);
+        for (String n : new String[] {"The watch sync failed.", "The ring is busy right now. The watch", "The watch did not connect.",
+                "This device did not show the Withings service.", "No watch added yet.", "The watch did not answer."}) {
+            boolean found = false;
+            for (String t : all) found |= t.startsWith(n);
+            check("results include: " + n, found);
+        }
+        int longOnes = 0;
+        for (String t : all) {
+            String toast = SyncRuns.watchToast(t, "note"), notice = SyncRuns.watchNotice(t);
+            if (app.openring.core.Texts.fitsToast(t)) {
+                eq("fits, toasted as it is: " + t, toast, t);
+                eq("no notice: " + t, notice, null);
+            } else {
+                longOnes++;
+                eq("too long, the notice has all of it: " + t, notice, t);
+            }
+        }
+        check("the long ones of the review are among them (FAILED, BUSY, NOT_CONNECTED, NO_SERVICE, NO_WATCH)", longOnes >= 5);
+        eq("a good sync has no notice", SyncRuns.watchNotice(null), null);
+        check("the pointer toast fits", app.openring.core.Texts.fitsToast(SyncRuns.WATCH_SEE_NOTICE));
+        check("the notice title fits", app.openring.core.Texts.fitsToast(SyncRuns.WATCH_NOTICE_TITLE));
+        for (String t : new String[] {SyncRuns.WATCH_SEE_NOTICE, SyncRuns.WATCH_NOTICE_TITLE}) {
+            check("no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("\u2013") && !t.contains("\u2014"));
+        }
+        String svc = read("app/src/main/java/app/openring/sync/SyncService.java");
+        check("the watch part asks for the notice", svc.contains("SyncRuns.watchNotice(r)") && svc.contains("showWatchNotice(notice)"));
+        check("the toast points to the notice when it was posted", svc.contains("shown ? SyncRuns.WATCH_SEE_NOTICE : text"));
+        check("the watch notice has its own id", svc.contains("nm.notify(WATCH_FAILED_ID,") && svc.contains("WATCH_FAILED_ID = 9;"));
+        check("every start is counted before startForeground", svc.indexOf("RUNS.started(startId);") > 0
+                && svc.indexOf("RUNS.started(startId);") < svc.indexOf("startForeground(ID, n"));
+    }
+
+    /** The texts of {@code public static final String X = "...";} constants; {@code dot}: only sentences (not the message names). */
+    static List<String> sentences(String src, boolean dot) {
+        List<String> out = new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("public static final String [A-Z_]+ = \"([^\"]*)\";").matcher(src);
+        while (m.find()) if (!dot || m.group(1).endsWith(".")) out.add(m.group(1));
+        return out;
     }
 
     /**

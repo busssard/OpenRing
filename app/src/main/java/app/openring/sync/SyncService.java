@@ -22,6 +22,8 @@ public final class SyncService extends Service implements RingManager.Listener {
     static final int ID = 7;
     /** The notice after a failed sync; stays after the sync notification is gone (issue #91). */
     static final int FAILED_ID = 8;
+    /** The notice with a watch result too long for a toast; its own, so the ring's result never removes it. */
+    static final int WATCH_FAILED_ID = 9;
     /** What waits and runs, shared by every start of this service and read by the screens (issues #535, #592, #609). */
     public static final SyncRuns RUNS = new SyncRuns();
     static final String EXTRA_WATCH = "watch", EXTRA_RING = "ring", EXTRA_NOTE = "note";
@@ -108,6 +110,8 @@ public final class SyncService extends Service implements RingManager.Listener {
         synchronized (this) {
             shownText = null; // the notice shows "Starting" now, so the next status is sent whatever it says
         }
+        // every delivered start counts for the end's stopSelf, also one whose startForeground fails below (review of 86b5c5a)
+        RUNS.started(startId);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -189,12 +193,46 @@ public final class SyncService extends Service implements RingManager.Listener {
             }
         }
         final String text = SyncRuns.watchToast(r, note);
+        final String notice = SyncRuns.watchNotice(r);
         main.post(new Runnable() {
             @Override
             public void run() {
-                android.widget.Toast.makeText(getApplicationContext(), text, android.widget.Toast.LENGTH_LONG).show();
+                // a sentence longer than a toast gets a notice with all of it, as the ring's failure (#91); the toast points
+                // there. Before, Settings showed it in a dialog (#60, #89); without the notice permission the toast is all
+                boolean shown = false;
+                try {
+                    shown = showWatchNotice(notice);
+                } catch (RuntimeException e) {
+                    RingManager.get(SyncService.this).log("watch result notice not shown: " + e);
+                }
+                android.widget.Toast.makeText(getApplicationContext(), shown ? SyncRuns.WATCH_SEE_NOTICE : text,
+                        android.widget.Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /**
+     * The watch part's notice: {@code text} in full under "Watch sync did not finish", true when it was posted; null removes
+     * an older one (a newer watch result replaces it). Its own id, so a ring sync that worked right after does not remove it.
+     */
+    boolean showWatchNotice(String text) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (text == null) {
+            nm.cancel(WATCH_FAILED_ID);
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(WATCH_FAILED_ID, new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_ring)
+                .setContentTitle(SyncRuns.WATCH_NOTICE_TITLE)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
+        return true;
     }
 
     private RingManager.SyncResult ringPart() {
