@@ -1,0 +1,3 @@
+* Factory reset from Settings no longer deletes the ring's key when the reset request never reached the ring (a weak link, Bluetooth refused the write), or when the app could not confirm that the ring got it. Nothing changes then, and the app says which of the two happened.
+* After a reset the old key is kept aside, unless a key kept for another ring is already there. Pair and create a new key first checks the ring with it: a ring that was reset gets a new key, a ring that was not reset after all keeps working with its old key.
+* When the ring refuses the saved key or was reset, the message now points to Settings, Ring, Use a different key or ring (it named the section Careful, where the only button deletes all data). Tap the message to go there.

@@ -1193,6 +1193,13 @@ public final class MainActivity extends Activity implements RingManager.Listener
         }
     };
 
+    private final View.OnClickListener openRing = new View.OnClickListener() {
+        @Override
+        public void onClick(View v) {
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class).putExtra("section", "ring"));
+        }
+    };
+
     void updateStatus() {
         RingManager m = RingManager.get(this);
         // the line about an unreadable key is a button (TalkBack announces it as one, review of #281), a watch sync's line too (below)
@@ -1222,7 +1229,13 @@ public final class MainActivity extends Activity implements RingManager.Listener
             statusBar.setVisibility(View.GONE);
         } else if (err != null) {
             statusStrip.setVisibility(View.VISIBLE);
-            statusText.setText(app.openring.core.SyncError.plain(err)); // raw text stays in the data check (issue #47)
+            // a refused key or a reset ring: the line opens Settings at the Ring block, where the button is (issue #605)
+            boolean ring = app.openring.core.SyncError.opensRing(err);
+            if (ring) {
+                statusStrip.setOnClickListener(openRing);
+                statusStrip.setClickable(true);
+            }
+            statusText.setText(app.openring.core.SyncError.plain(err) + (ring ? " " + app.openring.core.SyncError.TAP_RING : "")); // raw text stays in the data check (issue #47)
             statusText.setTextColor(Ui.WARN);
             statusBar.setVisibility(View.GONE);
         } else {

@@ -618,6 +618,9 @@ public final class RingManager {
             if (prefs.hasKey()) log("the saved ring key cannot be read on this phone: " + Prefs.keyError());
             return res;
         }
+        // a key kept without encryption because the Keystore failed when it was saved: encrypted now if it works (issue #550)
+        String sealed = prefs.sealPlainKey();
+        if (sealed != null) log(sealed);
         // counted from here, also while it waits for the ring, so busy() sees it (issue #43). busy()
         // stays true until the analysis has ended, also when the download fails with an Error, so
         // screens reload only once the new nights are there (issue #21)
@@ -1162,6 +1165,11 @@ public final class RingManager {
                             }
 
                             @Override
+                            public boolean keptFromReset() {
+                                return prefs.pendingKeyFromReset();
+                            }
+
+                            @Override
                             public boolean keep(byte[] key, String serial) {
                                 return prefs.keepPendingKey(key, serial);
                             }
@@ -1169,7 +1177,7 @@ public final class RingManager {
                             @Override
                             public void forgetKept() {
                                 prefs.forgetPendingKey();
-                                log("the ring holds a different key; the kept key was dropped");
+                                log("the ring does not hold the kept key; the kept key was dropped");
                             }
 
                             @Override
@@ -1269,10 +1277,27 @@ public final class RingManager {
                     }
                     s.client.authenticate(ringKey);
                     setStatus("Erasing the ring");
+                    // a request that never left the phone, or one whose write was not confirmed, throws here: the key,
+                    // the epoch and set up stay (issue #574, review of #622)
                     s.client.factoryReset();
+                    // a stop during the wait after an acknowledged write returns here with the interrupt flag set: the
+                    // writes below must not fail on it, and the worker is not left interrupted for the next task
+                    if (Thread.interrupted()) log("stopped while waiting after the reset request, handled as a reset");
                     ModeRestore.forget(modeStore()); // the erased ring has no modes of the person's left (issue #221)
-                    prefs.clearKey();
-                    prefs.setSetupDone(false);
+                    // the old key goes to the kept key, not away: if the ring did not reset after all, it still holds that
+                    // key, and Pair (create a new key) checks the ring with it first, so that ring is not locked out. Not
+                    // when a kept key of another ring is there (that one stays): then the key goes as before
+                    int kept = prefs.keepAfterReset(ringKey, serial);
+                    if (kept == Prefs.RESET_NOT_WRITTEN) {
+                        // the kept key could not be written (storage full): the saved key is its only copy, so it stays,
+                        // and the next sync says the ring was reset when it was (review of #622)
+                        log("the old key could not be kept, it stays saved");
+                    } else {
+                        if (kept == Prefs.RESET_KEY_KEPT) log("the old key is kept until the ring is paired again");
+                        else log("the old key was not kept, a key for another ring is kept");
+                        prefs.clearKey();
+                        prefs.setSetupDone(false);
+                    }
                     // the erased ring starts its counter again: a new epoch and cursor 0 in one write, epoch first (issue #448)
                     db.newEpoch();
                     log("the ring was reset"); // no serial in the log (issue #534)

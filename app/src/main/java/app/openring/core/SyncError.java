@@ -13,12 +13,17 @@ public final class SyncError {
     private SyncError() {}
 
     public enum Kind { BLUETOOTH_OFF, NO_BLUETOOTH, NOT_FOUND, NOT_REACHED, BROKE_OFF, CONNECTION_SETUP, PAIRING, NOT_A_RING,
-        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, SERIAL_MISMATCH, OTHER_RING, BOND_LOST, REANALYSING, STORAGE, COUNTER_AHEAD, UNKNOWN }
+        KEY_REFUSED, RING_RESET, NO_KEY, KEY_UNREADABLE, BUSY, STOPPED, DEMO, KEY_EXISTS, KEY_NOT_TAKEN, KEY_NOT_KEPT, KEY_NOT_SAVED, NOT_SAVED, RESET_NOT_SENT, RESET_UNCONFIRMED, SERIAL_MISMATCH, OTHER_RING, BOND_LOST, REANALYSING, STORAGE, COUNTER_AHEAD, UNKNOWN }
 
     /** What the ring was doing: a sync, pairing in Setup, an action in Settings, live heart rate or game motion. */
     public enum Task { SYNC, PAIR, ACTION, LIVE }
 
-    public static final String SETUP_AGAIN = "Set it up again in Settings, Careful, Use a different key or ring.";
+    /** Names the place of the button by the section and button titles themselves, so it follows them (issue #605). */
+    public static final String SETUP_AGAIN = "Set it up again in Settings, " + SettingsBlocks.RING_TITLE + ", " + SettingsBlocks.USE_OTHER_RING + ".";
+    /** Added on the main screen, whose line then opens the Ring block (issue #605). */
+    public static final String TAP_RING = "Tap here to go there.";
+    /** A reset request that went out without a confirmed write (review of #622): the key stays, a sync tells. */
+    public static final String RESET_UNCONFIRMED_TEXT = "The app could not confirm the reset. Your key is still saved. Sync once: if the ring was reset, the app says so.";
     public static final String DETAILS = "Details are in Settings, Help and diagnostics, Data check and log.";
 
     static final String SERIAL_PREFIX = "Refusing: the ring that answered is";
@@ -155,6 +160,15 @@ public final class SyncError {
         }
     }
 
+    /**
+     * Whether the sentence for {@code raw} sends the person to set the ring up again (key refused, ring reset), so the main
+     * screen's line opens Settings at the Ring block on a tap instead of leaving them to find the place (issue #605).
+     */
+    public static boolean opensRing(String raw) {
+        Kind k = kind(raw);
+        return k == Kind.KEY_REFUSED || k == Kind.RING_RESET;
+    }
+
     /** Sorts a raw error text (from GattLink, RingScanner, RingManager, RingClient, Auth, HistoryBatch) into a class. */
     public static Kind kind(String raw) {
         if (raw == null) return Kind.UNKNOWN;
@@ -173,6 +187,8 @@ public final class SyncError {
         if (s.startsWith(Pairing.KEY_NOT_KEPT.toLowerCase(Locale.ROOT))) return Kind.KEY_NOT_KEPT;
         if (s.startsWith(Pairing.KEY_NOT_SAVED.toLowerCase(Locale.ROOT))) return Kind.KEY_NOT_SAVED;
         if (s.equals("the ring did not accept the change")) return Kind.NOT_SAVED;
+        if (s.startsWith(RingClient.RESET_NOT_SENT)) return Kind.RESET_NOT_SENT;
+        if (s.startsWith(RingClient.RESET_UNCONFIRMED)) return Kind.RESET_UNCONFIRMED;
         if (s.startsWith("demo mode")) return Kind.DEMO;
         if (s.startsWith(REANALYSING.toLowerCase(Locale.ROOT))) return Kind.REANALYSING;
         if (s.startsWith("no ring key saved")) return Kind.NO_KEY;
@@ -194,7 +210,7 @@ public final class SyncError {
         // every event of a batch held back as too far ahead of the cursor (issue #106): before the broken link check,
         // whose old text "bytes left but the batch was empty" this one replaces in that case
         if (s.contains(RingClient.ALL_HELD_BACK)) return Kind.COUNTER_AHEAD;
-        if (s.equals("ring disconnected") || s.equals("the ring disconnected") || s.startsWith("write failed") || s.contains("never acknowledged") || s.contains("refused the write")
+        if (s.equals("ring disconnected") || s.equals(LinkWait.NOT_CONNECTED) || s.equals("the ring disconnected") || s.startsWith("write failed") || s.contains("never acknowledged") || s.contains("refused the write")
                 || s.contains("without a summary packet") || (s.startsWith("no ") && s.contains(" response")) || s.startsWith("storage failed")
                 || s.contains("bytes left but the batch was empty") || s.contains("history request failed")) return Kind.BROKE_OFF;
         return Kind.UNKNOWN;
@@ -251,6 +267,8 @@ public final class SyncError {
             case KEY_NOT_KEPT: return "This phone could not save the key, so nothing was written to the ring. Free some storage and try again.";
             case KEY_NOT_SAVED: return "The ring took the key, but this phone could not save it. Free some storage and try again.";
             case NOT_SAVED: return "The ring did not save the change. Keep it close to the phone and try again.";
+            case RESET_NOT_SENT: return "The ring was not reset, the request did not reach it. Your key is still saved. Keep the ring close to the phone and try again.";
+            case RESET_UNCONFIRMED: return RESET_UNCONFIRMED_TEXT;
             case COUNTER_AHEAD: return sync ? COUNTER_AHEAD_TEXT
                     : "Your ring's newest data could not be read, because the ring's internal clock is further along than this app can handle yet. " + DETAILS;
             case SERIAL_MISMATCH: return serialMismatch(raw);

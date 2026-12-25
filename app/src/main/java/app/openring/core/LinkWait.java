@@ -24,6 +24,13 @@ public final class LinkWait {
     public static final String SETUP_DROPPED = "connection failed (the link dropped during setup)";
     /** The error when the link dropped while a request waited for its answer; the same text a write to a gone link gives. */
     public static final String DROPPED = "ring disconnected";
+    /**
+     * The error of a write to a link that was already down before it started (review of #622): nothing went out, unlike
+     * {@link #DROPPED} during the wait for the write's acknowledgement. SyncError sorts it as "broke off" like that one.
+     */
+    public static final String NOT_CONNECTED = "ring disconnected before the write";
+    /** The error when the Bluetooth stack would not start a write: nothing went out. */
+    public static final String REFUSED_WRITE = "Bluetooth stack refused the write";
 
     private LinkWait() {
     }

@@ -40,6 +40,33 @@ public final class Pairing {
     /** Added to the sentence of a failed try that leaves a kept key. */
     public static final String KEPT_NOTE = "The key kept from a try that did not finish is shown at the top of this page.";
 
+    /** The same card for the key a factory reset kept (review of #622): the ring should have no key now. */
+    public static final String KEPT_RESET_TITLE = "Key from before the reset";
+    public static final String KEPT_RESET_TEXT = "The ring was reset, so it should have no key now. This old key is kept in case the reset did not happen. "
+            + "Pair and create a new key first checks the ring: if it was reset, the app makes a new key, if it still has this one, the app uses it again.";
+    public static final String KEPT_RESET_NOTE = "The key from before the reset is shown at the top of this page.";
+    /** Under the key a factory reset kept, in Settings, Key and backup. */
+    public static final String KEPT_RESET_SETTINGS = "Kept from before the factory reset, in case the ring did not erase itself. "
+            + "It goes once that ring is paired again.";
+    /** Added to the pairing message when the ring kept its old key after a reset (review of #622). */
+    public static final String NOT_RESET = ". The ring was not reset after all, it still had its old key, so the app uses that key again";
+
+    public static String keptTitle(boolean reset) {
+        return reset ? KEPT_RESET_TITLE : KEPT_TITLE;
+    }
+
+    public static String keptText(boolean reset) {
+        return reset ? KEPT_RESET_TEXT : KEPT_TEXT;
+    }
+
+    public static String keptNote(boolean reset) {
+        return reset ? KEPT_RESET_NOTE : KEPT_NOTE;
+    }
+
+    public static String keptSettings(boolean reset) {
+        return reset ? KEPT_RESET_SETTINGS : KEPT_SETTINGS;
+    }
+
     /** The message as a sentence for the key page: a full stop added unless it has one. */
     public static String sentence(String message) {
         String m = message == null ? "" : message.trim();
@@ -83,6 +110,9 @@ public final class Pairing {
         /** The serial of the ring the kept key was meant for, or null. */
         String keptSerial();
 
+        /** Whether the kept key is the one a factory reset kept (review of #622), not one from a pairing try. */
+        boolean keptFromReset();
+
         /**
          * Stores the key on disk, with the serial of the ring it goes to, before it goes to the ring; false when that
          * failed. Only called while no key is kept, so a kept key is never overwritten.
@@ -120,6 +150,14 @@ public final class Pairing {
         return String.format(Locale.US, "The ring refused the key (status 0x%02x)", status);
     }
 
+    /**
+     * Whether a factory reset may put the erased ring's key in place of the kept key (issue #574): only when no key is
+     * kept or the kept one was meant for this same ring (which just accepted the saved key, so the kept one is not its).
+     */
+    public static boolean keepOnReset(String keptSerial, String serial) {
+        return keptSerial == null || keptSerial.equalsIgnoreCase(serial);
+    }
+
     /** The key to use: the typed one; for a new key the kept one from an interrupted try, else {@code fresh}. */
     public static byte[] keyFor(byte[] typed, byte[] kept, byte[] fresh) {
         if (typed != null) return typed;
@@ -139,7 +177,24 @@ public final class Pairing {
         String serial = ring.serial();
         byte[] kept = store.kept();
         String keptSerial = kept == null ? null : store.keptSerial();
-        byte[] key = keyFor(typed, typed == null ? kept : null, typed == null ? Auth.newKey() : null);
+        boolean notReset = false;
+        if (typed == null && kept != null && store.keptFromReset() && serial.equalsIgnoreCase(keptSerial)) {
+            // the key a factory reset kept (review of #622): the ring tells whether it was erased. Only then does the old
+            // key go and a new one is made; a ring that still has it pairs with it, so it is never locked out
+            ring.status("Checking the key from before the reset");
+            try {
+                ring.authenticate(kept);
+                notReset = true;
+                install = false;
+            } catch (RingClient.AuthException e) {
+                if (e.state != Auth.IN_FACTORY_RESET && e.state != Auth.WRONG_KEY) throw e;
+                // erased (no key) or keyed again elsewhere (another key): either way the ring does not hold the old key
+                store.forgetKept();
+                kept = null;
+                keptSerial = null;
+            }
+        }
+        byte[] key = notReset ? kept : keyFor(typed, typed == null ? kept : null, typed == null ? Auth.newKey() : null);
         int status = -1;
         if (install) {
             // stored on the phone before the ring can take it, so the ring never holds a key the phone lost; a key
@@ -176,7 +231,7 @@ public final class Pairing {
             }
         }
         store.ringIs(serial);
-        String message = "Paired with " + serial;
+        String message = "Paired with " + serial + (notReset ? NOT_RESET : "");
         boolean dropKept = kept != null && serial.equals(keptSerial);
         if (!store.done(key, serial, message, dropKept)) throw new IOException(KEY_NOT_SAVED);
         // from here the pairing is done: what follows is best effort

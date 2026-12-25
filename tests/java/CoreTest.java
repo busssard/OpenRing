@@ -1685,6 +1685,9 @@ public class CoreTest {
         history();
         bundles();
         client();
+        resetKeySafety574();
+        resetKeptKey622();
+        ringPath605();
         drainGuards();
         analysis();
         dayHeart();
@@ -5457,9 +5460,9 @@ public class CoreTest {
             {"bonding was declined or failed", "The phone and the ring could not pair. Sync again and accept the pairing request when it appears."},
             {"ring characteristics missing", "The device that answered is not an Oura ring. Sync again with your ring close to the phone."},
             {"authentication failed: " + Auth.describe(Auth.WRONG_KEY),
-                "Your ring did not accept the key saved on this phone (it may have been paired again with another app). Set it up again in Settings, Careful, Use a different key or ring."},
+                "Your ring did not accept the key saved on this phone (it may have been paired again with another app). Set it up again in Settings, Ring, Use a different key or ring."},
             {"authentication failed: " + Auth.describe(Auth.IN_FACTORY_RESET),
-                "Your ring was factory reset and has no key yet. Set it up again in Settings, Careful, Use a different key or ring."},
+                "Your ring was factory reset and has no key yet. Set it up again in Settings, Ring, Use a different key or ring."},
             {"No ring key saved. Finish setup first.", "No ring key is saved on this phone. Finish the setup first."},
             {"The ring is busy with another task", "The ring is busy with live heart rate or a game. Sync again in a minute."},
             {"Sync stopped", "The sync was stopped. Sync again when you like."},
@@ -6805,6 +6808,271 @@ public class CoreTest {
         java.util.regex.Matcher setBeforeReturn = java.util.regex.Pattern.compile("opened = true;\\s*return l;").matcher(open);
         check("GattLink.open sets opened right before return l", setBeforeReturn.find() && (fin < 0 || setBeforeReturn.end() < fin), open);
         check("GattLink.open catches nothing it would not throw again", !open.contains("catch ("), open);
+    }
+
+    /** A link whose write fails as GattLink's does when nothing went out (issue #574). */
+    static final class RefusingLink implements RingClient.Link {
+        final String why;
+        int writes;
+
+        RefusingLink(String why) {
+            this.why = why;
+        }
+
+        public void write(byte[] data) throws IOException {
+            writes++;
+            throw new IOException(why);
+        }
+
+        public byte[] poll(long timeoutMs) {
+            return null;
+        }
+
+        public void clearInbox() {}
+    }
+
+    static void resetKeySafety574() throws Exception {
+        String reset = Hex.encode(Protocol.factoryReset());
+        // never written: a link down before the write or a write the stack refused; RingManager keeps key, epoch and set up
+        for (String why : new String[] {LinkWait.NOT_CONNECTED, LinkWait.REFUSED_WRITE, "the Bluetooth stack refused the write"}) {
+            String raw = null;
+            try {
+                new RingClient(new RefusingLink(why)).factoryReset();
+            } catch (RingClient.RingException e) {
+                raw = e.getMessage();
+            }
+            check("#574 a write that failed (" + why + ") is not a reset", raw != null && raw.startsWith(RingClient.RESET_NOT_SENT), raw);
+            check("#574 its sentence says the ring was not reset and the key stays", SyncError.kind(raw) == SyncError.Kind.RESET_NOT_SENT
+                    && SyncError.plain(raw, SyncError.Task.ACTION).startsWith("The ring was not reset")
+                    && SyncError.plain(raw, SyncError.Task.ACTION).contains("Your key is still saved"), SyncError.plain(raw, SyncError.Task.ACTION));
+        }
+        // written, then the write failed while its acknowledgement was awaited (review of #622): the ring may have erased
+        // itself, so it is not "not sent" but "not confirmed", and the key stays as well
+        for (String why : new String[] {LinkWait.DROPPED, "write was never acknowledged", "write failed (GATT status 133)", "interrupted"}) {
+            WaitFailingLink l = new WaitFailingLink(why);
+            String raw = null;
+            try {
+                new RingClient(l).factoryReset();
+            } catch (RingClient.RingException e) {
+                raw = e.getMessage();
+            }
+            check("#622 a write that failed after it went out (" + why + ") went out", l.sent.contains(reset));
+            check("#622 ... is not called not sent", raw != null && raw.startsWith(RingClient.RESET_UNCONFIRMED) && !RingClient.writeNotSent(why), raw);
+            check("#622 ... its sentence keeps the key and says to sync once", SyncError.kind(raw) == SyncError.Kind.RESET_UNCONFIRMED
+                    && SyncError.plain(raw, SyncError.Task.ACTION).equals(SyncError.RESET_UNCONFIRMED_TEXT), SyncError.plain(raw, SyncError.Task.ACTION));
+        }
+        check("#622 the unconfirmed text is plain", SyncError.RESET_UNCONFIRMED_TEXT.contains("Your key is still saved") && !SyncError.RESET_UNCONFIRMED_TEXT.contains(" - "));
+        check("#622 no write error text is not sent by accident", !RingClient.writeNotSent(null) && !RingClient.writeNotSent(""));
+        check("#622 a link down before the write is still a broken off sync", SyncError.kind(LinkWait.NOT_CONNECTED) == SyncError.Kind.BROKE_OFF
+                && SyncError.kind(LinkWait.REFUSED_WRITE) == SyncError.Kind.BROKE_OFF);
+        String gl = src("app/src/main/java/app/openring/ble/GattLink.java");
+        int w = gl.indexOf("public synchronized void write(byte[] data)");
+        String wb = w < 0 ? "" : gl.substring(w, gl.indexOf("\n    }\n", w));
+        check("#622 GattLink.write: down at entry has its own text", wb.contains("if (!connected) throw new IOException(LinkWait.NOT_CONNECTED);"), wb);
+        check("#622 GattLink.write: a refused start says so", wb.contains("throw new IOException(LinkWait.REFUSED_WRITE)"));
+        check("#622 GattLink.write: a drop while waiting keeps the dropped text", wb.contains("LinkWait.DROPPED") && !wb.contains("\"ring disconnected\""));
+        // stopped before the request: nothing written at all
+        RefusingLink never = new RefusingLink("x");
+        RingClient stopped = new RingClient(never);
+        stopped.cancel();
+        String raw = null;
+        try {
+            stopped.factoryReset();
+        } catch (RingClient.RingException e) {
+            raw = e.getMessage();
+        }
+        check("#574 a stopped reset writes nothing and is not a reset", never.writes == 0 && raw != null && raw.startsWith(RingClient.RESET_NOT_SENT), raw);
+        // written, then the link drops (the ring erases itself): the expected outcome, no exception
+        Mock m = new Mock();
+        boolean ok = true;
+        try {
+            new RingClient(new LosingLink(m, reset)).factoryReset();
+        } catch (IOException e) {
+            ok = false;
+        }
+        check("#574 written then dropped is a reset", ok && m.writes.contains(reset));
+        // written, an answer, then silence: also a reset
+        Mock quiet = new Mock();
+        quiet.on(reset, "2f0101");
+        ok = true;
+        try {
+            new RingClient(quiet).factoryReset();
+        } catch (IOException e) {
+            ok = false;
+        }
+        check("#574 written then quiet is a reset", ok && quiet.writes.size() == 1);
+        // written and acknowledged, then a stop while waiting (review of #622): handled as a reset, the stop stays visible
+        final List<String> sentI = new ArrayList<String>();
+        RingClient.Link stopWait = new RingClient.Link() {
+            public void write(byte[] data) {
+                sentI.add(Hex.encode(data));
+            }
+
+            public byte[] poll(long timeoutMs) throws InterruptedException {
+                throw new InterruptedException();
+            }
+
+            public void clearInbox() {}
+        };
+        ok = true;
+        boolean flag = false;
+        try {
+            new RingClient(stopWait).factoryReset();
+        } catch (Exception e) {
+            ok = false;
+        } finally {
+            flag = Thread.interrupted(); // also clears it for the tests after this one
+        }
+        check("#622 a stop after the acknowledged write is a reset, not a skipped one", ok && sentI.contains(reset));
+        check("#622 ... the interrupt flag is set again", flag);
+        String rmI = src("app/src/main/java/app/openring/ble/RingManager.java");
+        int fr = rmI.indexOf("s.client.factoryReset();"), ti = rmI.indexOf("if (Thread.interrupted())", fr);
+        check("#622 RingManager clears the flag before its writes after the reset", fr > 0 && ti > fr && ti < rmI.indexOf("prefs.keepAfterReset(ringKey, serial)", fr));
+        // the erased ring's key becomes the kept key unless another ring's key is kept
+        check("#574 no kept key: keep the erased ring's", Pairing.keepOnReset(null, "ABC123"));
+        check("#574 kept key of the same ring: replaced", Pairing.keepOnReset("abc123", "ABC123"));
+        check("#574 kept key of another ring: left as it is", !Pairing.keepOnReset("XYZ999", "ABC123"));
+        // the source: RingManager clears the key only after factoryReset returned and keeps it first
+        String rm = src("app/src/main/java/app/openring/ble/RingManager.java");
+        int a = rm.indexOf("s.client.factoryReset();"), k = rm.indexOf("prefs.keepAfterReset(ringKey, serial)"), c = rm.indexOf("prefs.clearKey();", a);
+        check("#574 RingManager keeps the key, then clears it, after the reset returned", a > 0 && k > a && c > k);
+        // review of #622: a kept key that could not be written keeps the saved key (its only copy) and set up
+        int nw = rm.indexOf("if (kept == Prefs.RESET_NOT_WRITTEN) {", k), el = rm.indexOf("} else {", nw);
+        check("#622 a failed write of the kept key skips clearKey and set up", nw > k && el > nw && c > el
+                && !rm.substring(nw, el).contains("clearKey") && !rm.substring(nw, el).contains("setSetupDone")
+                && rm.substring(nw, el).contains("the old key could not be kept, it stays saved") && rm.indexOf("prefs.setSetupDone(false);", el) > el);
+        String rc = src("app/src/main/java/app/openring/core/RingClient.java");
+        int f = rc.indexOf("public void factoryReset()");
+        check("#574 factoryReset no longer swallows a failed write", f > 0 && !rc.substring(f, rc.indexOf("\n    }\n", f)).contains("request(Protocol.factoryReset()"));
+    }
+
+    /** A link that takes the write and then fails it as GattLink does while the acknowledgement is awaited (review of #622). */
+    static final class WaitFailingLink implements RingClient.Link {
+        final String why;
+        final List<String> sent = new ArrayList<String>();
+
+        WaitFailingLink(String why) {
+            this.why = why;
+        }
+
+        public void write(byte[] data) throws IOException {
+            sent.add(Hex.encode(data));
+            throw new IOException(why);
+        }
+
+        public byte[] poll(long timeoutMs) {
+            return null;
+        }
+
+        public void clearInbox() {}
+    }
+
+    /**
+     * Review of #622: the key a factory reset kept. "Pair and create a new key" checks the ring with it first; an erased
+     * ring gets a new key (kept before it is written), a ring that was not reset pairs with the old key.
+     */
+    static void resetKeptKey622() throws Exception {
+        byte[] old = Hex.decode("00112233445566778899aabbccddeeff");
+        // erased ring: a new key, not the old one
+        FakeRing r = new FakeRing();
+        FakeStore st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        String m = pairRun(r, st, null, true);
+        eq("#622 erased ring: pairs", m, "Paired with 2X0001");
+        check("#622 erased ring: a new key, not the old one", r.key != null && !Arrays.equals(r.key, old) && Arrays.equals(r.key, st.saved));
+        check("#622 erased ring: the old key is gone once the ring showed it does not hold it", st.kept == null && !st.fromReset);
+        check("#622 erased ring: the new key was kept before it was written", st.keeps == 1);
+        eq("#622 erased ring: status lines", r.lines.toString(), "[Checking the key from before the reset, Installing the key, Verifying the key]");
+        keyInvariant("#622 erased ring", r, st, null);
+        // the ring was not reset after all: it still has the old key and pairs with it, nothing is written
+        r = new FakeRing();
+        r.key = old.clone();
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        m = pairRun(r, st, null, true);
+        eq("#622 not reset: pairs with the old key and says so", m, "Paired with 2X0001" + Pairing.NOT_RESET);
+        check("#622 not reset: no key written, the old one saved", r.writes == 0 && Arrays.equals(st.saved, old) && st.kept == null);
+        // keyed again elsewhere: the old key is not its key; as without a kept key, the ring keeps its own and says so
+        r = new FakeRing();
+        byte[] other = Hex.decode("ffeeddccbbaa99887766554433221100");
+        r.key = other.clone();
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        m = pairRun(r, st, null, true);
+        eq("#622 keyed elsewhere: the ring already has a key", m, "FAIL " + Pairing.KEY_EXISTS);
+        check("#622 keyed elsewhere: the ring's key is untouched", Arrays.equals(r.key, other));
+        keyInvariant("#622 keyed elsewhere", r, st, other);
+        // the link breaks while the old key is checked: nothing is forgotten
+        r = new FakeRing();
+        r.breakAt = "auth";
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        m = pairRun(r, st, null, true);
+        check("#622 broken during the check: fails, the old key stays kept", m.startsWith("FAIL") && Arrays.equals(st.kept, old) && st.fromReset && r.writes == 0);
+        // the new key's write is cut off: the phone holds the key the ring took
+        r = new FakeRing();
+        r.breakAt = "afterWrite";
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        m = pairRun(r, st, null, true);
+        check("#622 cut off after the new key's write: fails", m.startsWith("FAIL"));
+        keyInvariant("#622 cut off after the new key's write", r, st, null);
+        check("#622 ... the new key is the kept one now", Arrays.equals(st.kept, r.key) && !st.fromReset);
+        // a key kept from a pairing try (not a reset) is used again as before (issue #218)
+        r = new FakeRing();
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        m = pairRun(r, st, null, true);
+        check("#622 a kept key from a try is still used again", "Paired with 2X0001".equals(m) && Arrays.equals(r.key, old), m);
+        // a typed key is the person's choice, no check
+        r = new FakeRing();
+        st = new FakeStore();
+        st.kept = old.clone();
+        st.keptSerial = "2X0001";
+        st.fromReset = true;
+        m = pairRun(r, st, other, true);
+        check("#622 a typed key is installed without the check", "Paired with 2X0001".equals(m) && Arrays.equals(r.key, other) && !r.lines.toString().contains("Checking"), m);
+        // texts: the reset case has its own, the toast does not say the old key is gone
+        check("#622 reset toast fits and does not contradict the kept key", Texts.fitsToast(Texts.RING_RESET_DONE) && !Texts.RING_RESET_DONE.contains("no longer works"));
+        check("#622 the kept card has its own reset texts", !Pairing.keptTitle(true).equals(Pairing.keptTitle(false))
+                && Pairing.keptText(true).contains("Pair and create a new key") && !Pairing.keptText(true).contains("last try")
+                && !Pairing.keptSettings(true).equals(Pairing.keptSettings(false)) && !Pairing.keptNote(true).equals(Pairing.keptNote(false)));
+        for (String t : new String[] {Pairing.KEPT_RESET_TITLE, Pairing.KEPT_RESET_TEXT, Pairing.KEPT_RESET_NOTE, Pairing.KEPT_RESET_SETTINGS, Pairing.NOT_RESET, Texts.RING_RESET_DONE}) {
+            check("#622 no dashes: " + t, !t.contains(" - ") && !t.contains("\u2013") && !t.contains("\u2014"));
+        }
+        String setup = src("app/src/main/java/app/openring/ui/SetupActivity.java"), settings = src("app/src/main/java/app/openring/ui/SettingsActivity.java");
+        check("#622 Setup shows the reset words for a reset key", setup.contains("Pairing.keptTitle(reset)") && setup.contains("Pairing.keptText(reset)")
+                && setup.contains("Pairing.keptNote(Prefs.of(this).pendingKeyFromReset())") && !setup.contains("Pairing.KEPT_TITLE"));
+        check("#622 Settings too", settings.contains("Pairing.keptSettings(p.pendingKeyFromReset())"));
+        String rm = src("app/src/main/java/app/openring/ble/RingManager.java");
+        check("#622 a reset keeps the key marked as from the reset", src("app/src/main/java/app/openring/data/Prefs.java").contains("return keepResetKey(key16, serial) ? RESET_KEY_KEPT : RESET_NOT_WRITTEN;") && rm.contains("return prefs.pendingKeyFromReset();"));
+        String prefs = src("app/src/main/java/app/openring/data/Prefs.java");
+        check("#622 the mark goes with the kept key", prefs.split("\\.remove\\(\"pending_key_reset\"\\)", -1).length - 1 >= 3);
+    }
+
+    static void ringPath605() throws Exception {
+        check("#605 the key refused sentence names the Ring block", SyncError.SETUP_AGAIN.equals("Set it up again in Settings, Ring, Use a different key or ring."), SyncError.SETUP_AGAIN);
+        check("#605 not the Careful section, which only deletes data", !SyncError.SETUP_AGAIN.contains(SettingsBlocks.CAREFUL));
+        String settings = src("app/src/main/java/app/openring/ui/SettingsActivity.java");
+        check("#605 the button the sentence names is the one in Settings", settings.contains("small(ringDanger, app.openring.core.SettingsBlocks.USE_OTHER_RING"));
+        check("#605 key refused and ring reset open the Ring block", SyncError.opensRing("authentication failed: " + Auth.describe(Auth.WRONG_KEY))
+                && SyncError.opensRing("authentication failed: " + Auth.describe(Auth.IN_FACTORY_RESET)));
+        check("#605 other errors do not", !SyncError.opensRing("the ring disconnected") && !SyncError.opensRing(null)
+                && !SyncError.opensRing(SyncError.OTHER_RINGS));
+        String main = src("app/src/main/java/app/openring/ui/MainActivity.java");
+        check("#605 the main screen's line opens Settings at the ring", main.contains("SyncError.opensRing(err)") && main.contains("putExtra(\"section\", \"ring\")"));
+        check("#605 no dashes in the new texts", !SyncError.TAP_RING.contains(" - ") && !SyncError.plain(RingClient.RESET_NOT_SENT + ": x", SyncError.Task.ACTION).contains(" - "));
     }
 
     /** A link that is lost after {@code req}: once its frames are read, poll fails as {@code GattLink.poll} does. */
@@ -8812,7 +9080,7 @@ public class CoreTest {
         byte[] kept, saved;
         String serial, unseen, keptSerial;
         int keeps;
-        boolean setupDone, keepFails, doneFails;
+        boolean setupDone, keepFails, doneFails, fromReset;
         int resets;
         String oldSerial;
 
@@ -8824,18 +9092,24 @@ public class CoreTest {
             return keptSerial;
         }
 
+        public boolean keptFromReset() {
+            return fromReset;
+        }
+
         public boolean keep(byte[] k, String s) {
             if (keepFails) return false;
             check("pairing store: a kept key is never overwritten", kept == null);
             keeps++;
             kept = k.clone();
             keptSerial = s;
+            fromReset = false;
             return true;
         }
 
         public void forgetKept() {
             kept = null;
             keptSerial = null;
+            fromReset = false;
         }
 
         public void ringIs(String s) {
