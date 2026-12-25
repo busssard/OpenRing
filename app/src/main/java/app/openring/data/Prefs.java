@@ -650,7 +650,9 @@ public final class Prefs {
 
     /**
      * Every write of the saved or the kept key holds this lock (issue #550), so {@link #sealPlainKey} never puts an old key
-     * back over one a pairing or a restore wrote at the same moment. One for all instances: {@code Prefs.of} makes a new one
+     * back over one a pairing or a restore wrote at the same moment. Today these are saveKey, clearKey, seal,
+     * keepPendingKey, forgetPendingKey and pairDone; a new method that writes key_enc, key_iv or a pending_key value
+     * holds it too. One for all instances: {@code Prefs.of} makes a new one
      * each time, the settings behind it are the same.
      */
     private static final Object KEY_WRITE = new Object();
@@ -692,7 +694,11 @@ public final class Prefs {
             if (!written || !java.util.Arrays.equals(back, key)) {
                 boolean restored = sp.edit().putString(encName, plain).remove(ivName).commit();
                 String why = written ? "the stored key did not read back the same" : "the settings could not be written";
-                // the plain value is in memory either way; on disk the last good write stays (review of #634)
+                // The plain value is in memory either way (a failed commit keeps its values there), so the key reads in this
+                // run. On disk: when the pair was not written, the plain value stays. When the pair was written but read back
+                // differently and the write back failed too, the disk keeps that pair. A lockout after a restart is very
+                // unlikely: KeySeal.store decrypted this same pair moments before, and a pair that fails to read is kept
+                // and tried again later (issue #199). Review of #634.
                 return new String[]{null, restored ? why : why + ", and the plain key could not be written back"};
             }
             return new String[]{"sealed", null};
