@@ -125,6 +125,25 @@
   .tl .bar i { display: block; height: 100%; background: var(--acc); transform-origin: left; transform: scaleX(0); }
   @media (max-width: 400px) { .tl button { padding: 8px 9px; font-size: 12px; } }
 
+
+  /* try the app */
+  .try { display: grid; gap: 36px; align-items: center; justify-items: center; }
+  @media (min-width: 900px) { .try { grid-template-columns: auto 1fr; gap: 72px; justify-items: start; } }
+  .try .phone { width: min(78vw, 340px, 74svh * .45); --acc: var(--sleep); }
+  .try .screen img { opacity: 1; transform: none; transition: opacity .25s; }
+  .try .screen img.fade { opacity: .35; }
+  .hot { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+  .hot:focus-visible { outline: 2px solid var(--sleep); outline-offset: 2px; }
+  .hot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .hint .hot::after, .hot:hover::after { box-shadow: 0 0 0 2px rgba(142,155,255,.75), 0 0 18px rgba(142,155,255,.5); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .todo { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
+  .todo li { display: flex; gap: 12px; align-items: center; color: rgba(238,241,246,.8); }
+  .todo li i { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 800; background: rgba(255,255,255,.06); color: var(--muted); transition: background .3s, color .3s; }
+  .todo li.done i { background: var(--ready); color: #0A0E1F; }
+  .where { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .hint .hot::after, .hot:hover::after { animation: none; } }
+
   /* year */
   .year { display: grid; gap: 34px; align-items: center; }
   @media (min-width: 980px) { .year { grid-template-columns: 1fr 1.1fr; gap: 56px; } }
@@ -268,6 +287,29 @@
       <div class="chapter" id="chapter"><div></div></div>
     </div>
     <div class="tl" id="tl"></div>
+  </div>
+</section>
+
+
+<!-- 3b. Try the app: real demo mode screens, tappable -->
+<section id="try">
+  <div class="wrap try">
+    <div class="phone reveal"><div class="screen" id="tryScreen">
+      <img id="tryImg" src="shots/today.png" alt="Today tab of Open Ring in demo mode">
+      <div id="hots"></div>
+    </div></div>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--ready)">Try it</p>
+      <h2>Tap around the app.</h2>
+      <p class="lead">These are the real screens of Open Ring's demo mode. Tap the tabs at the bottom, open Settings or Find my ring, and use the back button.</p>
+      <ul class="todo" id="todo">
+        <li data-k="tabs"><i>1</i>Visit all six tabs</li>
+        <li data-k="settings"><i>2</i>Open Settings with the gear</li>
+        <li data-k="finder"><i>3</i>Open Find my ring on Today</li>
+        <li data-k="back"><i>4</i>Go back with the back button</li>
+      </ul>
+      <p class="where">The full demo, with every chart readable by touch, is in the app: tap <b>Just looking? Explore with demo data</b> when you start. <span class="demo-note">Screens show a made up person's data.</span></p>
+    </div>
   </div>
 </section>
 
@@ -610,6 +652,47 @@ const nightSlot = i => (N0 + i) % N;
     setChapter(k); bar.firstChild.style.transform = `scaleX(${p})`; }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
   addEventListener('resize', update); update();
+})();
+
+
+/* ---------- 3b. try the app: screenshots with tappable areas (positions in % of a 1080 x 2400 screen) ---------- */
+(() => {
+  const img = document.getElementById('tryImg'), hots = document.getElementById('hots'), screen = document.getElementById('tryScreen');
+  const todo = document.getElementById('todo');
+  const TABS = [['today', 'Today'], ['sleep', 'Sleep'], ['readiness', 'Ready'], ['activity', 'Activity'], ['body', 'Body'], ['screen', 'Screen']];
+  const ALT = { today: 'Today tab', sleep: 'Sleep tab', readiness: 'Readiness tab', activity: 'Activity tab', body: 'Body tab', screen: 'Screen tab', settings: 'Settings', finder: 'Find my ring' };
+  // written out in full so pages.yml finds and copies every screen
+  const SRC = { today: 'shots/today.png', sleep: 'shots/sleep.png', readiness: 'shots/readiness.png', activity: 'shots/activity.png', body: 'shots/body.png',
+    screen: 'shots/screen.png', settings: 'shots/settings.png', finder: 'shots/finder.png' };
+  const seenTabs = new Set(['today']), stack = [];
+  let cur = 'today';
+  const done = k => { const li = todo.querySelector(`[data-k="${k}"]`); if (li) li.classList.add('done'); };
+  const area = (l, t, w, h, label, go) => { const b = document.createElement('button'); b.className = 'hot'; b.setAttribute('aria-label', label);
+    Object.assign(b.style, { left: l + '%', top: t + '%', width: w + '%', height: h + '%' }); b.addEventListener('click', go); hots.appendChild(b); };
+  function show(name, push) {
+    if (name === cur) return; if (push) stack.push(cur); cur = name;
+    img.classList.add('fade');
+    const next = new Image(); next.src = SRC[name];
+    const swap = () => { img.src = next.src; img.alt = ALT[name] + ' of Open Ring in demo mode'; img.classList.remove('fade'); build(); };
+    next.decode ? next.decode().then(swap, swap) : (next.onload = swap);
+    if (TABS.some(([t]) => t === name)) { seenTabs.add(name); if (seenTabs.size === 6) done('tabs'); }
+    if (name === 'settings' || name === 'finder') done(name);
+  }
+  function back() { if (stack.length) { const p = stack.pop(); cur = '__'; show(p, false); done('back'); } }
+  function build() {
+    hots.innerHTML = '';
+    const isTab = TABS.some(([t]) => t === cur);
+    if (isTab) {
+      TABS.forEach(([t, l], i) => area(i * 100 / 6, 89.6, 100 / 6, 4.8, l + ' tab', () => { stack.length = 0; show(t, false); }));
+      area(87.5, 6.3, 10, 4.6, 'Settings', () => show('settings', true));
+      if (cur === 'today') area(8, 42, 23, 4, 'Find my ring', () => show('finder', true));
+    } else area(3, 6, 15, 5, 'Back', back);
+    area(14, 95.2, 14, 4.6, 'Back', back);
+  }
+  build();
+  onVisible(screen, v => { if (v && !screen.dataset.hinted) { screen.dataset.hinted = 1; screen.classList.add('hint'); setTimeout(() => screen.classList.remove('hint'), 4200); } }, { threshold: .5 });
+  // preload the other screens once the section is near
+  onVisible(screen, v => { if (v) Object.values(SRC).forEach(u => { const i = new Image(); i.src = u; }); }, { rootMargin: '400px' });
 })();
 
 /* ---------- 4. a year as a spiral ---------- */
