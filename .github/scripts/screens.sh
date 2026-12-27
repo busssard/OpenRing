@@ -490,6 +490,39 @@ shot body-life-effect-unclear 1
 launch --ei tab 4 --es day "$(date -d '1 day ago' +%F)" --es card HEART_RATE_TODAY; sleep 3
 if touch_desc "Heart rate of the day with your logged times" 82; then shot body-life-band 1
 else echo "::warning::issue #435 step: the day's heart rate chart with the sauna band was not on screen to touch it"; shot body-life-band 1; fi
+# Ring and watch worn together (#547, #568): the demo wears both, so the charts of yesterday get the chips Main device, Ring,
+# Watch and Both. Both picked with a tap on its chip (the demo's own choice; the next launch's layout reset puts every chart
+# back on Main device): Body's Heart rate today with two lines, touched at 40 % of its width (about 09:40, both values in the
+# readout); Sleep's Heart rate of the night; Sleep depth through the night with the ring's stages above the watch's, touched
+tap_below() {  # $1 the start of a caption, $2 the exact text of a view: taps the first such view below the caption
+  local dump cy b
+  dump=$(ui_dump)
+  cy=$(echo "$dump" | grep -o "text=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | sed -n 4p)
+  [ -n "$cy" ] || return 1
+  b=$(echo "$dump" | grep -o "text=\"$2\"[^>]*bounds=\"[^\"]*\"" | grep -o 'bounds="[^"]*"' | while read -r bb; do
+    set -- $(echo "$bb" | grep -o '[0-9]\+')
+    [ "$2" -ge "$cy" ] && { echo "$1 $2 $3 $4"; break; }
+  done)
+  set -- $b
+  [ $# -eq 4 ] || return 1
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+BOTH_DAY=$(date -d '1 day ago' +%F)
+launch --ei tab 4 --es day "$BOTH_DAY" --es card HEART_RATE_TODAY; sleep 3
+if tap_below "HEART RATE TODAY" "Both"; then
+  shot body-heart-both 2
+  if touch_desc "Heart rate of the day from the ring and the watch" 40; then shot body-heart-both-touch 1
+  else echo "::warning::issue #547 step: the Both heart rate chart was not on screen to touch it"; fi
+else echo "::warning::issue #547 step: the Both chip was not under Heart rate today on Body (yesterday)"; shot body-heart-both 1; fi
+launch --ei tab 1 --es day "$BOTH_DAY" --es card HEART_RATE; sleep 3
+if tap_below "HEART RATE" "Both"; then shot sleep-heart-both 2
+else echo "::warning::issue #547 step: the Both chip was not under the night's Heart rate on Sleep (yesterday)"; shot sleep-heart-both 1; fi
+launch --ei tab 1 --es day "$BOTH_DAY" --es card SLEEP_DEPTH; sleep 3
+if tap_below "SLEEP DEPTH" "Both"; then
+  shot sleep-depth-both 2
+  if touch_desc "Sleep stages of the ring and the watch" 45; then shot sleep-depth-both-touch 1
+  else echo "::warning::issue #568 step: the night chart with both devices was not on screen to touch it"; fi
+else echo "::warning::issue #568 step: the Both chip was not under Sleep depth through the night (yesterday)"; shot sleep-depth-both 1; fi
 launch --ei tab 4 --es card YOUR_CYCLES; sleep 3
 scroll_to "YOUR CYCLES" 3 || echo "::warning::issue #252 step: the Your cycles card was not found on Body, body-cycles shows where the swipes ended"
 shot body-cycles 1
