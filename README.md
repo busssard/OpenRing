@@ -36,7 +36,7 @@ other. Play Protect warnings and the new "unverified developer" check are explai
 | --- | --- |
 | Tested on a real device | Oura Ring 4, Withings Steel HR |
 | Should work, not tested yet | Oura Ring 3 and Ring 5, Withings Steel HR Sport |
-| Being worked on (in the nightly) | Withings ScanWatch family |
+| Being worked on | Withings ScanWatch family (in the nightly), Garmin watches (planned, a tester wanted) |
 | Wanted | Ultrahuman, Samsung Galaxy Ring, RingConn, Colmi and other budget rings |
 
 No device at all? **Just this phone** counts your steps and screen time and has the period tracker.

@@ -15,11 +15,13 @@ health device you own can be read this way, one by one. "In the nightly" means i
 | Withings Steel HR | **Tested** with the owner's watch ([#251](https://github.com/busssard/OpenRing/issues/251#issuecomment-6797945803)) | Steps, heart rate, sleep (awake, light, deep), workouts, battery; sets the time, alarm and hands |
 | Withings Steel HR Sport | Should work, not tested yet (same watch family as the Steel HR) | As Steel HR |
 | Withings ScanWatch, ScanWatch Horizon, ScanWatch Light, ScanWatch 2, Nova | Being worked on ([#469](https://github.com/busssard/OpenRing/issues/469)). In the nightly the app tries to sync them like the Steel HR, not tested on a real watch yet | Planned: as Steel HR first, later ECG, blood oxygen and (ScanWatch 2, Nova) temperature |
+| Garmin watches (Forerunner, Fenix, Instinct, Venu, vivoactive and others) | Being worked on ([#570](https://github.com/busssard/OpenRing/issues/570)): the plan is written, nothing is in the nightly yet. Pairing and reading need someone with a Garmin to test | Planned: steps and heart rate first, then sleep, HRV, blood oxygen, stress and breathing, read from the files the watch keeps |
 | This phone | Works on Android 8.0 or newer (steps need a phone with a step counter) | Steps from the phone's own step counter, screen time |
 
 A ring and a watch can be used together: the main device you choose in Settings gives the numbers,
 the other one fills the time it was not worn. In the nightly, on days you wore both, Sleep and Activity
-also show what each one measured, so you can compare them.
+also show what each one measured, and the heart rate charts and the night chart let you pick Main device,
+Ring, Watch or Both, so you can compare them. The numbers stay your main device's.
 
 ## Wanted
 
