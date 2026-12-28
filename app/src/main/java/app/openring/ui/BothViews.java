@@ -38,10 +38,21 @@ final class BothViews {
      */
     static LinearLayout chooser(final Context c, LinearLayout card, final int tab, final String key, final boolean both,
             final TS main, final TS ring, final TS watch, final int heightDp, final Draw draw) {
+        return chooser(c, card, tab, key, both, main, ring, watch, new int[] {heightDp, heightDp, heightDp, heightDp}, false, draw);
+    }
+
+    /**
+     * As above with a height for each choice ({@code heightsDp}, in the order of {@link ChartDevices#MAIN} to {@link
+     * ChartDevices#BOTH}: the night chart is taller with two stage rows, phase 1b2) and {@code rows}: the chart draws Both as two
+     * rows, one above the other, which the line under the chips says ({@link ChartDevices#note(int, boolean)}). The page moves
+     * only when the chart's own height changes; the line under the chips keeps the height of the longest.
+     */
+    static LinearLayout chooser(final Context c, LinearLayout card, final int tab, final String key, final boolean both,
+            final TS main, final TS ring, final TS watch, final int[] heightsDp, final boolean rows, final Draw draw) {
         final LinearLayout box = Ui.vbox(c);
         final LinearLayout holder = Ui.vbox(c);
         if (!both) {
-            holder.addView(draw.chart(BothDevices.lines(ChartDevices.MAIN, false, main, ring, watch)), Ui.sized(c, -1, heightDp));
+            holder.addView(draw.chart(BothDevices.lines(ChartDevices.MAIN, false, main, ring, watch)), Ui.sized(c, -1, heightsDp[ChartDevices.MAIN]));
             box.addView(holder, Ui.matchWrap());
             return box;
         }
@@ -55,7 +66,7 @@ final class BothViews {
         final android.widget.FrameLayout note = new android.widget.FrameLayout(c);
         final TextView[] notes = new TextView[ChartDevices.count()];
         for (int i = 0; i < notes.length; i++) {
-            notes[i] = Ui.text(c, ChartDevices.note(i), 11, Ui.TEXT_3, Ui.REGULAR);
+            notes[i] = Ui.text(c, ChartDevices.note(i, rows), 11, Ui.TEXT_3, Ui.REGULAR);
             note.addView(notes[i], new android.widget.FrameLayout.LayoutParams(-1, -2));
         }
         // the legend keeps its room under every choice, shown only for Both (the two lines' colours)
@@ -72,7 +83,7 @@ final class BothViews {
                 for (int j = 0; j < notes.length; j++) notes[j].setVisibility(j == k ? View.VISIBLE : View.INVISIBLE);
                 holder.removeAllViews();
                 BothDevices.Lines l = BothDevices.lines(k, true, main, ring, watch);
-                holder.addView(draw.chart(l), Ui.sized(c, -1, heightDp));
+                holder.addView(draw.chart(l), Ui.sized(c, -1, heightsDp[l.shown]));
                 legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE);
             }
         };

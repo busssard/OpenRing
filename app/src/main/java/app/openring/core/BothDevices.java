@@ -282,11 +282,12 @@ public final class BothDevices {
     }
 
     /**
-     * Sleep's night heart rate has data from both: the ring's night ({@code ringStart} to {@code ringEnd}) and the watch's own
-     * night pair by overlap ({@link #sameNight}) and the watch has a reading in its night.
+     * Sleep's night heart rate has data from both: the ring's night ({@code ringStart} to {@code ringEnd}) has a heart rate value
+     * ({@code ringHeart}), the watch's own night pairs with it by overlap ({@link #sameNight}) and has a reading in it. Both sides
+     * must have data (review of #547: a ring night without a heart rate got the chips, then Ring drew an empty chart).
      */
-    public static boolean bothNightHeart(double ringStart, double ringEnd, WatchDays.Night watch, WatchDays.NightHeart heart) {
-        return watch != null && heart != null && !heart.points.isEmpty() && sameNight(ringStart, ringEnd, watch.start, watch.end);
+    public static boolean bothNightHeart(double ringStart, double ringEnd, TS ringHeart, WatchDays.Night watch, WatchDays.NightHeart heart) {
+        return points(ringHeart) > 0 && watch != null && heart != null && !heart.points.isEmpty() && sameNight(ringStart, ringEnd, watch.start, watch.end);
     }
 
     /** The time axis of two nights drawn together: from the earlier start to the later end, each as measured; NaN parts left out. */
