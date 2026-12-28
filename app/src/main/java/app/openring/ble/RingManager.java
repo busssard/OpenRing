@@ -1301,7 +1301,8 @@ public final class RingManager {
                     // the erased ring starts its counter again: a new epoch and cursor 0 in one write, epoch first (issue #448)
                     db.newEpoch();
                     log("the ring was reset"); // no serial in the log (issue #534)
-                    return Texts.RING_RESET_DONE; // a toast, Settings closes right after
+                    // a toast, Settings closes right after; set up and the saved key stayed when the kept key was not written
+                    return kept == Prefs.RESET_NOT_WRITTEN ? Texts.RING_RESET_KEY_STAYS : Texts.RING_RESET_DONE;
                 } finally {
                     close(s);
                     db.releaseForRing();

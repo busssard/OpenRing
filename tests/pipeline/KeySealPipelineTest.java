@@ -422,6 +422,49 @@ public class KeySealPipelineTest {
         }
         check("after a reset, storage full: said as not written (not as another ring's key)", r0 == Prefs.RESET_NOT_WRITTEN, r0);
         check("after a reset, storage full: the saved key is still there", a.hasKey() && Arrays.equals(a.loadKey(), K1), null);
+        check("after a reset, storage full: no reset key left in memory (Settings shows no key from before the reset)",
+                a.pendingKey() == null && !a.pendingKeyFromReset() && a.pendingKeySerial() == null, null);
+        a.keepPendingKey(K2, "2X0001"); // a pairing try's key for this same ring
+        SharedPreferences.failCommits = 2; // the write back fails too: memory is right either way
+        try {
+            r0 = a.keepAfterReset(K1, "2X0001");
+        } finally {
+            SharedPreferences.failCommits = 0;
+        }
+        check("after a reset, storage full: the earlier kept key is back as it was", r0 == Prefs.RESET_NOT_WRITTEN && Arrays.equals(a.pendingKey(), K2)
+                && "2X0001".equals(a.pendingKeySerial()) && !a.pendingKeyFromReset(), r0);
+
+        // a kept key that cannot be read at that moment (#199, review of 9d82004): it may be the only copy of another
+        // ring's key, so it stays unless it is marked as this ring's
+        Context u = fresh("key574-unreadable");
+        Prefs b = Prefs.of(u);
+        b.saveKey(K1);
+        b.keepPendingKey(K2, "2X0002");
+        String ke = sp(u).getString("pending_key_enc", null), kv = sp(u).getString("pending_key_iv", null);
+        keystoreFails();
+        check("after a reset, unreadable kept key: it cannot be read now", b.pendingKey() == null, null);
+        int r1 = b.keepAfterReset(K1, "2X0001");
+        check("after a reset, unreadable kept key of another ring: it stays, nothing written", r1 == Prefs.RESET_OTHER_KEPT
+                && ke.equals(sp(u).getString("pending_key_enc", null)) && kv.equals(sp(u).getString("pending_key_iv", null))
+                && "2X0002".equals(b.pendingKeySerial()) && !b.pendingKeyFromReset(), r1);
+        keystoreWorks();
+        check("after a reset, unreadable kept key of another ring: it reads again once the Keystore works", Arrays.equals(b.pendingKey(), K2), null);
+        sp(u).edit().remove("pending_key_serial").commit();
+        keystoreFails();
+        int r2 = b.keepAfterReset(K1, "2X0001");
+        check("after a reset, unreadable kept key without a serial: it stays (it may be another ring's)", r2 == Prefs.RESET_OTHER_KEPT
+                && ke.equals(sp(u).getString("pending_key_enc", null)), r2);
+        sp(u).edit().putString("pending_key_serial", "2x0001").commit();
+        int r3 = b.keepAfterReset(K1, "2X0001");
+        check("after a reset, unreadable kept key of this ring: replaced by the reset key", r3 == Prefs.RESET_KEY_KEPT
+                && Arrays.equals(b.pendingKey(), K1) && b.pendingKeyFromReset(), r3);
+        keystoreWorks();
+        Context m = fresh("key574-malformed");
+        Prefs d = Prefs.of(m);
+        d.saveKey(K1);
+        sp(m).edit().putString("pending_key_enc", "plain:12").putString("pending_key_serial", "2X0002").commit();
+        check("after a reset, malformed plain kept key of another ring: it stays", d.keepAfterReset(K1, "2X0001") == Prefs.RESET_OTHER_KEPT
+                && "plain:12".equals(sp(m).getString("pending_key_enc", null)), null);
     }
 
     /** A sealed key whose Keystore lock stayed on another phone (#199): never touched, never replaced by sealing. */

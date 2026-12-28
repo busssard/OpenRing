@@ -158,6 +158,17 @@ public final class Pairing {
         return keptSerial == null || keptSerial.equalsIgnoreCase(serial);
     }
 
+    /**
+     * {@link #keepOnReset(String, String)} for a kept key that may be stored but not readable at this moment (#199, review
+     * of #622): nothing stored, or a readable key under the rule above; an unreadable one only when it is marked as this
+     * same ring's, since without a serial it may be the only copy of another ring's key.
+     */
+    public static boolean keepOnReset(boolean keptStored, boolean keptReadable, String keptSerial, String serial) {
+        if (!keptStored) return true;
+        if (keptReadable) return keepOnReset(keptSerial, serial);
+        return keptSerial != null && keptSerial.equalsIgnoreCase(serial);
+    }
+
     /** The key to use: the typed one; for a new key the kept one from an interrupted try, else {@code fresh}. */
     public static byte[] keyFor(byte[] typed, byte[] kept, byte[] fresh) {
         if (typed != null) return typed;

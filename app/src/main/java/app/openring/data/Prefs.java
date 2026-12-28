@@ -745,14 +745,33 @@ public final class Prefs {
 
     /**
      * Keeps the key of the ring a factory reset just erased as the kept key (issue #574). A kept key for another ring stays
-     * as it is (it may be the only copy of that ring's key); a kept key for this ring is replaced, the ring just took the
-     * saved key. Returns one of the RESET_ values: only after {@link #RESET_NOT_WRITTEN} the old key is nowhere else on
-     * disk, so the caller keeps the saved key then.
+     * as it is (it may be the only copy of that ring's key), so does a stored one that cannot be read now and is not marked
+     * as this ring's (#199); a kept key for this ring is replaced, the ring just took the saved key. Returns one of the
+     * RESET_ values: only after {@link #RESET_NOT_WRITTEN} the old key is nowhere else on disk, so the caller keeps the
+     * saved key then.
      */
     public int keepAfterReset(byte[] key16, String serial) {
         synchronized (KEY_WRITE) {
-            if (pendingKey() != null && !app.openring.core.Pairing.keepOnReset(pendingKeySerial(), serial)) return RESET_OTHER_KEPT;
-            return keepResetKey(key16, serial) ? RESET_KEY_KEPT : RESET_NOT_WRITTEN;
+            // stored, plain (#550) or sealed, also when it cannot be read now (#199): never written over unless it is this ring's
+            boolean stored = sp.contains("pending_key_enc");
+            if (!app.openring.core.Pairing.keepOnReset(stored, stored && pendingKey() != null, pendingKeySerial(), serial)) return RESET_OTHER_KEPT;
+            String enc = sp.getString("pending_key_enc", null), iv = sp.getString("pending_key_iv", null);
+            String was = pendingKeySerial();
+            boolean wasReset = pendingKeyFromReset();
+            if (keepResetKey(key16, serial)) return RESET_KEY_KEPT;
+            // a failed commit keeps its values in memory: put the kept key as it was back there too, so Settings does not
+            // show "Key from before the reset" until the next start for a key that is not on disk (review of 9d82004)
+            SharedPreferences.Editor e = sp.edit();
+            if (enc == null) e.remove("pending_key_enc");
+            else e.putString("pending_key_enc", enc);
+            if (iv == null) e.remove("pending_key_iv");
+            else e.putString("pending_key_iv", iv);
+            if (was == null) e.remove("pending_key_serial");
+            else e.putString("pending_key_serial", was);
+            if (wasReset) e.putBoolean("pending_key_reset", true);
+            else e.remove("pending_key_reset");
+            e.commit(); // on disk they never changed; this write may fail too, memory is right either way
+            return RESET_NOT_WRITTEN;
         }
     }
 
