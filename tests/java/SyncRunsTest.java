@@ -212,6 +212,21 @@ public class SyncRunsTest {
         String svc = read("app/src/main/java/app/openring/sync/SyncService.java");
         check("the watch part asks for the notice", svc.contains("SyncRuns.watchNotice(r)") && svc.contains("showWatchNotice(notice)"));
         check("the toast points to the notice when it was posted", svc.contains("shown ? SyncRuns.WATCH_SEE_NOTICE : text"));
+        // review of e723e54: a notice Android drops without a word (notifications off for the app, the channel blocked) does
+        // not count as shown, so the toast has the whole sentence; only a good watch sync removes an older notice
+        String show = svc.substring(svc.indexOf("boolean showWatchNotice(String text)"));
+        show = show.substring(0, show.indexOf("nm.notify(WATCH_FAILED_ID,"));
+        check("notifications off for the app: not shown", show.contains("if (!nm.areNotificationsEnabled()) return false;"));
+        check("the channel blocked or missing: not shown", show.contains("nm.getNotificationChannel(CHANNEL)")
+                && show.contains("ch == null || ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;"));
+        check("no permission: not shown", show.contains("POST_NOTIFICATIONS"));
+        check("showing a notice never removes one", !show.contains("cancel("));
+        check("only a good watch sync removes the old notice", svc.contains("final boolean good = r == null;")
+                && svc.contains("if (good) cancelWatchNotice();"));
+        int cancels = 0;
+        for (int i = svc.indexOf("cancel(WATCH_FAILED_ID)"); i >= 0; i = svc.indexOf("cancel(WATCH_FAILED_ID)", i + 1)) cancels++;
+        eq("one place removes the watch notice", cancels, 1);
+        eq("the notice title fits every result", SyncRuns.WATCH_NOTICE_TITLE, "Watch sync did not run");
         check("the watch notice has its own id", svc.contains("nm.notify(WATCH_FAILED_ID,") && svc.contains("WATCH_FAILED_ID = 9;"));
         check("every start is counted before startForeground", svc.indexOf("RUNS.started(startId);") > 0
                 && svc.indexOf("RUNS.started(startId);") < svc.indexOf("startForeground(ID, n"));

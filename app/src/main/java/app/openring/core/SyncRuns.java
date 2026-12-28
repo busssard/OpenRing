@@ -13,10 +13,13 @@ public final class SyncRuns {
     public static final String WATCH_TITLE = "Syncing your watch";
     /** The watch part could not start (the service was refused, Bluetooth access taken back). */
     public static final String WATCH_NOT_STARTED = "The watch sync did not start. See Help, Data check and log.";
-    /** The title of the notice with a watch result too long for a toast (as the ring's "Sync did not finish", #91). */
-    public static final String WATCH_NOTICE_TITLE = "Watch sync did not finish";
+    /**
+     * The title of the notice with a watch result too long for a toast (as the ring's "Sync did not finish", #91); "did not
+     * run" also fits the results where nothing started (no watch added yet).
+     */
+    public static final String WATCH_NOTICE_TITLE = "Watch sync did not run";
     /** The toast while that notice shows the whole sentence. */
-    public static final String WATCH_SEE_NOTICE = "The watch sync did not finish. See the notification.";
+    public static final String WATCH_SEE_NOTICE = "The watch sync did not run. See the notification.";
 
     private boolean running, watch, ring;
     private int current = NONE;

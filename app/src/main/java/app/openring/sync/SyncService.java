@@ -194,13 +194,17 @@ public final class SyncService extends Service implements RingManager.Listener {
         }
         final String text = SyncRuns.watchToast(r, note);
         final String notice = SyncRuns.watchNotice(r);
+        final boolean good = r == null;
         main.post(new Runnable() {
             @Override
             public void run() {
                 // a sentence longer than a toast gets a notice with all of it, as the ring's failure (#91); the toast points
                 // there. Before, Settings showed it in a dialog (#60, #89); without the notice permission the toast is all
+                // only a good watch sync removes an older notice, as the ring's (#91): a short result such as "A watch sync
+                // is already running." keeps the reason of the last try
                 boolean shown = false;
                 try {
+                    if (good) cancelWatchNotice();
                     shown = showWatchNotice(notice);
                 } catch (RuntimeException e) {
                     RingManager.get(SyncService.this).log("watch result notice not shown: " + e);
@@ -211,18 +215,25 @@ public final class SyncService extends Service implements RingManager.Listener {
         });
     }
 
+    /** A good watch sync removes the notice of an older try. */
+    void cancelWatchNotice() {
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(WATCH_FAILED_ID);
+    }
+
     /**
-     * The watch part's notice: {@code text} in full under "Watch sync did not finish", true when it was posted; null removes
-     * an older one (a newer watch result replaces it). Its own id, so a ring sync that worked right after does not remove it.
+     * The watch part's notice: {@code text} in full under "Watch sync did not run", true when it was posted (a newer one
+     * replaces it); null posts nothing. Its own id, so a ring sync that worked right after does not remove it. False when
+     * Android would drop it without a word (no permission, notifications turned off for the app, the channel blocked), so
+     * the toast shows the whole sentence instead of pointing to a notice that never shows.
      */
     boolean showWatchNotice(String text) {
+        if (text == null) return false;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (text == null) {
-            nm.cancel(WATCH_FAILED_ID);
-            return false;
-        }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        if (!nm.areNotificationsEnabled()) return false;
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+        if (ch == null || ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         nm.notify(WATCH_FAILED_ID, new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_ring)
