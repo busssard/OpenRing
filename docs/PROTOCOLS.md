@@ -30,10 +30,11 @@ Prices: CHF from galaxus.ch where I could see them (19 November 2026), otherwise
 ## Projects and libraries (28 December 2026)
 
 Every open project, library and export that can help Open Ring read a tracker, in one table ([#655](https://github.com/busssard/OpenRing/issues/655)).
-**Every run that finds a new source adds its line here, with the evidence** (link, license file, device list), and a
-device without its own issue gets one (Device request). Licenses marked "checked" were read in the project's own
-license file on the date above; "cited" comes from the notes on this page or an issue; "not checked" means nobody has
-looked yet, so it counts as facts only until someone does.
+**A new source gets its line here, with the evidence** (link, license file, device list): the build run edits this
+table in its pull requests, the other runs note a find in their own comment or bookkeeping and the build run adds it
+(rule in CLAUDE.md). Licenses marked "checked" were read in the project's own license file on the date above. "Cited"
+comes from the notes on this page or an issue: such code is copied only after someone has read the license file.
+"Not checked" means nobody has looked yet, so it counts as facts only until someone does.
 
 How Open Ring may use a source:
 * **Copy code** (after [#653](https://github.com/busssard/OpenRing/issues/653)): AGPL 3.0, GPL 3.0, LGPL, MIT, Apache 2.0,
@@ -46,7 +47,7 @@ How Open Ring may use a source:
 |---|---|---|---|---|---|
 | open_oura | [Th0rgal/open_oura](https://github.com/Th0rgal/open_oura) | MIT (checked) | Oura Ring 3, 4, 5 | Copy code (ported, in NOTICE) | Open Ring's ring support |
 | open_health | [Th0rgal/open_health](https://github.com/Th0rgal/open_health) | MIT (checked) | Oura (scores and analysis, no device code) | Copy code (ported, in NOTICE) | Open Ring's scores |
-| Gadgetbridge | [Codeberg](https://codeberg.org/Freeyourgadget/Gadgetbridge), [GitHub mirror](https://github.com/Freeyourgadget/Gadgetbridge) | AGPL 3.0 (checked) | QRing rings (Colmi, Yawell), Ultrahuman Ring Air, Amazfit Helio Ring (Zepp key), Lefun, Withings Steel HR and ScanWatch, about 100 Garmin watches, Moyoung watches and many more ([list](https://gadgetbridge.org/gadgets/)) | Copy code (after #653) | sections 1, 3, 6; [#418](https://github.com/busssard/OpenRing/issues/418), [#469](https://github.com/busssard/OpenRing/issues/469), [#570](https://github.com/busssard/OpenRing/issues/570) |
+| Gadgetbridge | [Codeberg](https://codeberg.org/Freeyourgadget/Gadgetbridge), [GitHub mirror](https://github.com/Freeyourgadget/Gadgetbridge) | AGPL 3.0 (checked) | QRing rings (Colmi, Yawell), Ultrahuman Ring Air, Amazfit Helio Ring (Zepp key), Withings Steel HR and ScanWatch, many Garmin watches and many more bands and watches (see its [device list](https://gadgetbridge.org/gadgets/)) | Copy code (after #653) | sections 1, 3, 6; [#418](https://github.com/busssard/OpenRing/issues/418), [#469](https://github.com/busssard/OpenRing/issues/469), [#570](https://github.com/busssard/OpenRing/issues/570) |
 | colmi_r02_client | [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client) | MIT (checked) | Colmi R02 and other QRing rings | Copy code | section 3.1 |
 | qring fork | [qlam-ai/qring](https://github.com/qlam-ai/qring) | MIT (checked, the colmi_r02_client license kept) | QRing rings | Copy code | section 3.1 |
 | colmi-r09 fork | [patmorli/colmi-r09-smart-ring](https://github.com/patmorli/colmi-r09-smart-ring) | MIT (checked, the colmi_r02_client license kept) | Colmi R09 (with temperature) | Copy code | section 5 |
@@ -62,10 +63,10 @@ How Open Ring may use a source:
 | WhoIsWhoop | [PedroMarMol/WhoIsWhoop](https://github.com/PedroMarMol/WhoIsWhoop) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
 | whoopsie-protocol | [zordhalo/whoopsie-protocol](https://github.com/zordhalo/whoopsie-protocol) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
 | openvitals | [tohmsc/openvitals-public](https://github.com/tohmsc/openvitals-public) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
-| OpenWhoop | [openwhoop.vatsa.online](https://openwhoop.vatsa.online/) | MIT (cited) | WHOOP (in the browser) | Copy code | section 6.2 |
-| garmin-proto-lab | no link yet | no license (cited, review of #571) | newer Garmin watches | Facts only | section 6.4, [#570](https://github.com/busssard/OpenRing/issues/570) |
-| OpenGarmin | no link yet | AGPL "as far as found" (cited on #570), not checked | Garmin watches (iOS port) | Facts only until checked | section 6.4, #570 |
-| garmin_sync_ios, garmin-bridge | no link yet | not checked | Garmin watches (iOS, Linux) | Facts only until checked | section 6.4 |
+| OpenWhoop | [openwhoop.vatsa.online](https://openwhoop.vatsa.online/) | MIT (cited) | WHOOP (in the browser) | Copy code once its license file is checked | section 6.2 |
+| garmin-proto-lab | link to find | no license (cited, review of #571) | newer Garmin watches | Facts only | section 6.4, [#570](https://github.com/busssard/OpenRing/issues/570) |
+| OpenGarmin | link to find | AGPL "as far as found" (cited on #570), not checked | Garmin watches (iOS port) | Facts only until checked | section 6.4, #570 |
+| garmin_sync_ios, garmin-bridge | link to find | not checked | Garmin watches (iOS, Linux) | Facts only until checked | section 6.4 |
 | ringverse protocol | [ringverse/protocol](https://github.com/ringverse/protocol/blob/main/oura/BLE.md) | no license file found (checked) | Oura Ring 4 | Facts only | credits in ARCHITECTURE.md |
 | BrightOura | [gi-os/BrightOura](https://github.com/gi-os/BrightOura) | MIT (checked) | Oura Ring 4 | Copy code | credits in ARCHITECTURE.md |
 | **Gadgetbridge export** | [Gadgetbridge](https://gadgetbridge.org/) | your own data file | every device Gadgetbridge reads (row above) | Import | [#654](https://github.com/busssard/OpenRing/issues/654) |
