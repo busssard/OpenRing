@@ -44,6 +44,7 @@ public class RingsTest {
         demo();
         forbidden();
         driver();
+        garmin();
         System.out.println("rings: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -192,7 +193,7 @@ public class RingsTest {
             if (f == RingFamily.WITHINGS) continue;
             String l = f.line();
             check("one line for " + f, l != null && seen.add(l));
-            if (f != RingFamily.OURA) check("the line names the issue: " + f, l.contains("issue 418 on GitHub"));
+            if (f != RingFamily.OURA) check("the line names the issue: " + f, l.contains("issue " + f.issue() + " on GitHub"));
             check("no dash in the line of " + f, noDash(l) && noDash(f.title));
             if (f.otherRing()) check("the line says what it looks like and that it is not read: " + f, l.startsWith("This looks like " + f.what + ". Open Ring cannot read it"));
         }
@@ -321,6 +322,7 @@ public class RingsTest {
                 Forbidden.allowed(RingFamily.QRING, qring(0x98)) && Forbidden.allowed(RingFamily.ULTRAHUMAN, new byte[] {(byte) 0xff}));
         for (RingFamily f : RingFamily.values()) {
             if (f == RingFamily.QRING || f == RingFamily.ULTRAHUMAN) continue;
+            // Garmin has an allow list (GarminTest): a QRing shaped packet is no GFDI message, so it is refused there too
             check("a family without written rules gets nothing through: " + f, !Forbidden.allowed(f, qring(0x03)));
         }
         check("nothing for no family, nothing empty", !Forbidden.allowed(null, qring(0x03)) && !Forbidden.allowed(RingFamily.QRING, new byte[0])
@@ -412,5 +414,73 @@ public class RingsTest {
         msg[2] = 99;
         check("driver: a raw row keeps the bytes as they came", stored.get(0).bytes[2] == 0 && stored.get(0).kind.equals("hr"));
         check("driver: no acknowledgement where the family needs none", Forbidden.ack(good, qring(0x03)) == null);
+    }
+
+    /** Garmin watches (issue #570, phase 1): the family by its service and each name word, the other families still winning. */
+    static void garmin() {
+        String svc = "6A4E2800-667B-11E3-949A-0800200C9A66";
+        eq("Garmin: its service (PROTOCOLS.md 6.4), any case", RingFamily.of(null, s(svc), null), RingFamily.GARMIN);
+        eq("Garmin: its service beats an unknown name", RingFamily.of("Watch", s("0000180a" + BASE, svc.toLowerCase(Locale.ROOT)), null), RingFamily.GARMIN);
+        eq("Garmin: byService", RingFamily.byService(svc), RingFamily.GARMIN);
+        // the name words are assumed from Garmin's model names: no real advertisement was seen yet
+        String[] names = {"Forerunner 265", "fenix 7", "f\u0113nix 8 Pro", "Instinct 2", "Venu 3", "Venu2", "vivoactive 5", "v\u00edvoactive 6", "vivosmart 5",
+            "vivomove Trend", "vivofit 4", "epix Pro", "Enduro 3", "Descent Mk3", "Approach S70", "Edge 1040", "quatix 7", "Lily 2", "MARQ Athlete",
+            "tactix 8", "Garmin watch", "FENIX 7X", "Forerunner\u00ae 965", "fenix7x"};
+        for (String n : names) {
+            eq("Garmin by name (assumed): " + n, RingFamily.of(n, null, null), RingFamily.GARMIN);
+            check("Garmin's name rule: " + n, RingFamily.garminName(n));
+        }
+        eq("Garmin: the maker read from Device Information", RingFamily.of("Watch", null, "Garmin International"), RingFamily.GARMIN);
+        // words that only start like one, and other devices, are not a Garmin
+        for (String n : new String[] {"Edgewood speaker", "Venue 2", "Lilypad", "Approaching", "Headphones", "", null, "Instinctive", "Venus"}) {
+            check("not a Garmin (assumed): " + n, !RingFamily.garminName(n) && RingFamily.of(n, null, null) != RingFamily.GARMIN);
+        }
+        // the other families still win where they did
+        eq("Garmin: a Withings word wins over a Garmin word", RingFamily.of("Steel Edge", null, null), RingFamily.WITHINGS);
+        eq("Garmin: a ScanWatch named like a Venu stays Withings", RingFamily.of("ScanWatch Venu", null, null), RingFamily.WITHINGS);
+        eq("Garmin: Oura's name wins", RingFamily.of("Oura Edge", null, null), RingFamily.OURA);
+        eq("Garmin: a QRing name wins", RingFamily.of("R02_EDGE", null, null), RingFamily.QRING);
+        eq("Garmin: RingConn's maker wins over a Garmin word", RingFamily.of("Venu", null, "JZ_Tech"), RingFamily.RINGCONN);
+        eq("Garmin: the maker Garmin does not beat a Withings word", RingFamily.of("Steel HR", null, "Garmin"), RingFamily.WITHINGS);
+        eq("Garmin: another family's service beats a Garmin name", RingFamily.of("Forerunner 265", s(RingFamily.QRING_SERVICE), null), RingFamily.QRING);
+        eq("Garmin: the Withings service beats Garmin's", RingFamily.of(null, s(svc, WatchCheck.WITHINGS_SERVICE), null), RingFamily.WITHINGS);
+        eq("Garmin: Oura's service beats a Garmin name", RingFamily.of("Venu 3", s(RingFamily.OURA_SERVICE), null), RingFamily.OURA);
+        eq("Garmin: Galaxy Ring's name wins", RingFamily.of("Galaxy Ring Edge", null, null), RingFamily.SAMSUNG);
+        eq("Garmin: Ultrahuman's name wins", RingFamily.of("UH_Venu", null, null), RingFamily.ULTRAHUMAN);
+
+        // the Device check: its line, its report, never listened to
+        eq("Garmin: the line points to issue 570", RingFamily.GARMIN.line(),
+                "This looks like a Garmin watch. Open Ring cannot read it yet. Copy the report and add it to issue 570 on GitHub.");
+        eq("Garmin: the row line", RingFamily.GARMIN.rowLine(), "Looks like a Garmin watch");
+        check("Garmin: checked like the other rings, not as a Withings watch", RingFamily.GARMIN.otherRing() && RingFamily.GARMIN.issue() == 570
+                && RingFamily.QRING.issue() == 418);
+        check("Garmin: no dash in its texts", noDash(RingFamily.GARMIN.line()) && noDash(RingFamily.GARMIN.title));
+        WatchCheck.Found g = new WatchCheck.Found("g", "Forerunner 265", -55);
+        check("Garmin: listed in the check, not a Withings watch", WatchCheck.family(g) == RingFamily.GARMIN && WatchCheck.shown(Arrays.asList(g)).size() == 1
+                && !WatchCheck.likelyWatch(g) && !WatchCheck.setupName(g.name));
+        WatchCheck.Report layout = new WatchCheck.Report();
+        layout.add(svc.toLowerCase(Locale.ROOT));
+        check("Garmin: never listened to (its report holds no health value)", !WatchCheck.listens(RingFamily.GARMIN, layout)
+                && !WatchCheck.listens(RingFamily.WITHINGS, layout) && !WatchCheck.listens(RingFamily.GARMIN, new WatchCheck.Report()));
+        WatchCheck.Report r = new WatchCheck.Report();
+        r.name = "Forerunner 265";
+        r.connected = true;
+        r.listen = false;
+        r.connectMs = 900;
+        r.model = "Forerunner 265";
+        WatchCheck.Service gs = r.add(svc.toLowerCase(Locale.ROOT));
+        WatchCheck.Characteristic n = gs.add("6a4e2810-667b-11e3-949a-0800200c9a66", 0x10);
+        n.message(new byte[] {0x00, 0x01, 0x42, 0x13});
+        gs.add("6a4e2820-667b-11e3-949a-0800200c9a66", 0x0c);
+        WatchCheck.settle(g, r);
+        eq("Garmin: the report's family", r.family, RingFamily.GARMIN);
+        String t = WatchCheck.text(r, false);
+        check("Garmin: the report names it", t.startsWith("Open Ring device check\nName: Forerunner 265\nLooks like: Garmin\n"));
+        check("Garmin: no message bytes, nothing that could be a unit id or serial", !t.contains("4213") && !t.contains("first bytes")
+                && !t.toLowerCase(Locale.ROOT).contains("serial") && !t.toLowerCase(Locale.ROOT).contains("unit id") && WatchCheck.text(r, true).equals(t));
+        eq("Garmin: the line under the report", WatchCheck.sendBack(r), RingFamily.GARMIN.line());
+        eq("Garmin: the note says no health values", WatchCheck.reportNote(r), WatchCheck.DEVICE_NOTE);
+        eq("Garmin: the outcome names a device", WatchCheck.outcome(r), "Done. The device was let go again.");
+        check("Garmin: Forbidden lets no plain packet through", !Forbidden.allowed(RingFamily.GARMIN, qring(0x03)));
     }
 }
