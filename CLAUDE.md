@@ -162,6 +162,11 @@ Check every plan and PR against these before showing it:
 ## Rules
 * Never commit a keystore or a ring key (`.gitignore` excludes `*.keystore` and `*.jks`).
 * Never commit real health data (raw events, databases, screenshots of a real night).
+* **License: AGPL 3.0 or later** (#653; published releases before it stay MIT). Code from AGPL 3.0, GPL 3.0 or
+  compatible projects (LGPL, MIT, Apache 2.0, BSD) may be copied: keep the file's own copyright header and add the
+  project to `NOTICE` (project, link, license, copyright line, files). Code with no license or a noncommercial license
+  (PolyForm Noncommercial) still gives facts only (UUIDs, message numbers, byte layouts, in our own words). "No third
+  party libraries" still holds for bundled dependencies; copied source files are not a dependency.
 * The app must never get the INTERNET permission or networking, analytics or tracking code
   (`tests/check_privacy.sh` enforces it).
 * `core/` must stay free of Android imports so it runs in the JVM tests.

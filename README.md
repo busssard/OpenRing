@@ -112,4 +112,4 @@ Built on the reverse engineering work of [open_oura](https://github.com/Th0rgal/
 [OpenStrap](https://github.com/OpenStrap/protocol), [BrightOura](https://github.com/gi-os/BrightOura)
 and Gadgetbridge (protocol facts only, no code copied). The Screen tab's clock and day rows follow the
 idea of [ScreenTime](https://github.com/markusfisch/ScreenTime) by Markus Fisch (no code copied).
-MIT license, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+AGPL 3.0 or later, see [LICENSE](LICENSE) and [NOTICE](NOTICE) (releases before it were MIT).

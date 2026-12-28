@@ -40,7 +40,7 @@ Everything you need to build, test, change and release Open Ring. Read
 | `CHANGELOG.md` | User facing changes up to 1.28 |
 | `tools/version.sh` | Prints the version, counted from `changes/` |
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md` | For users, contributors, and security and privacy |
-| `LICENSE`, `NOTICE` | MIT license; credits for the ported open_oura and open_health code |
+| `LICENSE`, `NOTICE` | AGPL 3.0 or later (releases before #653 were MIT); credits for the ported open_oura and open_health code, and the list of code copied from other projects |
 | `CLAUDE.md` | Rules and context for Claude sessions working on the repository |
 | `tests/java/WatchIndexTest.java` | The Watch page's per day lookups, `core/withings/WatchDays.Index` (the night, the steps per hour, the battery drop), against a copy of the code before they were worked out once: every day of three made up years with trips and clock change days gives the same answers, and a tap only looks its day up; run at the end of `tests/run_tests.sh` |
 | `tests/java/LiveTimersTest.java` | The timers of a Live session, `core/LiveTimers` (issue #233): each timer pinned by its numbers and at its edge, a copy of the inline code `startLive` had before giving the same steps on 1000 made up sessions with passes of 0.5 to 3 s, and the "No pulse" hint exactly once at the first pass after 45 s, where the old window missed it or posted it twice; run at the end of `tests/run_tests.sh` |
