@@ -72,7 +72,7 @@ public final class Fit {
 
         /** How many values the field holds (an array has more than one). */
         public int count() {
-            return type == STRING || raw.length % width() != 0 ? 1 : raw.length / width();
+            return base() == STRING || raw.length % width() != 0 ? 1 : raw.length / width();
         }
 
         /** The value at {@code i} as a whole number (unsigned types as their unsigned value, uint64 above 2^63 negative). */
@@ -91,10 +91,15 @@ public final class Fit {
             return v;
         }
 
+        /** The base type number, the low 5 bits: the same type whether or not a file set the 0x80 bit. */
+        int base() {
+            return type & 0x1f;
+        }
+
         /** The value at {@code i} as a real number: float types as stored, others as {@link #get}. */
         public double real(int i) {
-            if (type == FLOAT32 && raw.length % 4 == 0) return Float.intBitsToFloat((int) get(i));
-            if (type == FLOAT64 && raw.length % 8 == 0) return Double.longBitsToDouble(get(i));
+            if (base() == (FLOAT32 & 0x1f) && raw.length % 4 == 0) return Float.intBitsToFloat((int) get(i));
+            if (base() == (FLOAT64 & 0x1f) && raw.length % 8 == 0) return Double.longBitsToDouble(get(i));
             return get(i);
         }
 
@@ -107,21 +112,22 @@ public final class Fit {
 
         /** False when the value at {@code i} is the base type's invalid value (the watch did not measure it). */
         public boolean valid(int i) {
-            if (type == STRING) return raw.length > 0 && raw[0] != 0;
-            if (type == BYTE) {
+            int base = base();
+            if (base == STRING) return raw.length > 0 && raw[0] != 0;
+            if (base == BYTE) {
                 for (byte b : raw) if ((b & 0xff) != 0xff) return true;
                 return false;
             }
             int w = width();
             if (raw.length % w != 0) return true;
             long v = get(i);
-            switch (type) {
-                case UINT8Z: case UINT16Z: case UINT32Z: case UINT64Z:
+            switch (base) {
+                case UINT8Z: case UINT16Z & 0x1f: case UINT32Z & 0x1f: case UINT64Z & 0x1f:
                     return v != 0;
                 case SINT8: return v != 0x7f;
-                case SINT16: return v != 0x7fff;
-                case SINT32: return v != 0x7fffffffL;
-                case SINT64: return v != Long.MAX_VALUE;
+                case SINT16 & 0x1f: return v != 0x7fff;
+                case SINT32 & 0x1f: return v != 0x7fffffffL;
+                case SINT64 & 0x1f: return v != Long.MAX_VALUE;
                 default: // enum, uint8 to uint64 and the floats: all bits set
                     return w == 8 ? v != -1L : v != (1L << (8 * w)) - 1;
             }
@@ -189,9 +195,10 @@ public final class Fit {
         }
     }
 
+    /** True for the signed base types, by the base type number (the low 5 bits). */
     static boolean signed(int type) {
-        switch (type) {
-            case SINT8: case SINT16: case SINT32: case SINT64: return true;
+        switch (type & 0x1f) {
+            case SINT8: case SINT16 & 0x1f: case SINT32 & 0x1f: case SINT64 & 0x1f: return true;
             default: return false;
         }
     }

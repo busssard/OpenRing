@@ -40,6 +40,7 @@ public class GarminTest {
     public static void main(String[] args) throws Exception {
         crc();
         time();
+        byHand();
         fitBasics();
         fitByteOrders();
         fitCompressed();
@@ -263,6 +264,31 @@ public class GarminTest {
                 .define(1, MON, big, new int[][] {f(Fit.TIMESTAMP, 4, Fit.UINT32), f(3, 4, Fit.UINT32), f(27, 1, Fit.UINT8), f(5, 2, Fit.SINT16)})
                 .data(1, t, 1234, 61, -5)
                 .data(1, t + 60, 1300, 64, 300);
+    }
+
+    /**
+     * An outside anchor, not made by the writer above: a 14 byte header and one file id message typed out byte by byte,
+     * with the header's and the file's check sums worked out beforehand by the nibble table form of the FIT description
+     * (0x62F8 and 0x2F54).
+     */
+    static final int[] BY_HAND = {
+        0x0e, 0x20, 0x54, 0x08, 0x0b, 0x00, 0x00, 0x00, '.', 'F', 'I', 'T', 0xf8, 0x62, // header: 14 bytes, protocol 2.0, profile 21.32, 11 bytes of records
+        0x40, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, // definition: local 0, little endian, message 0 (file id), one field: 0, 1 byte, enum
+        0x00, 0x04, // data: local 0, file type 4
+        0x54, 0x2f}; // the file's check sum
+
+    static void byHand() {
+        byte[] b = new byte[BY_HAND.length];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) BY_HAND[i];
+        eq("by hand: the header's check sum", Crc16.update(0, b, 0, 12), 0x62f8);
+        eq("by hand: the file's check sum", Crc16.update(0, b, 0, b.length - 2), 0x2f54);
+        Fit.File f = decode(b);
+        check("by hand: read", f != null && f.messages.size() == 1 && f.messages.get(0).global == 0 && f.messages.get(0).value(0) == 4L
+                && f.protocol == 0x20 && f.profile == 2132);
+        // the same with the field's base type written without its 0x80 bit: uint16 as 0x04 instead of 0x84
+        Fit.File t = decode(new Writer().define(0, 1, false, new int[][] {f(1, 2, 0x04), f(2, 2, 0x03), f(3, 2, 0x0b)}).raw(0, 0xff, 0xff, 0xfe, 0xff, 0, 0).file(12));
+        check("base type without its 0x80 bit: still a uint16, a sint16 and a uint16z", t != null && !t.messages.get(0).field(1).valid(0)
+                && t.messages.get(0).field(2).get(0) == -2 && !t.messages.get(0).field(3).valid(0));
     }
 
     static void fitBasics() {

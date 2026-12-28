@@ -1664,7 +1664,7 @@ nothing is stored, no permission is added, and no ring is written to.
   | Zepp (Amazfit Helio) | none known here | "helio" in the name |
   | Lefun | `18d0` (16 bit) | |
   | Viatom (Wellue O2Ring) | `14839ac4-7d7e-415c-9a42-167340cf2339` | "o2ring" in the name |
-| Garmin watches (issue #570, see Garmin watches below; last of all names) | `6a4e2800-667b-11e3-949a-0800200c9a66` | a model word (forerunner, fenix, venu and more), or maker "Garmin" |
+  | Garmin watches (issue #570, see Garmin watches below; last of all names) | `6a4e2800-667b-11e3-949a-0800200c9a66` | a distinctive model word (forerunner, fenix and more), maker "Garmin", or company id `0x0087` with a model word such as venu or edge |
 
 * **Never send** (`core/rings/Forbidden`): QRing packets are 16 bytes with the command in byte 0, and `0xff` is its
   factory reset; Ultrahuman's opcode is byte 0, and `0x98` resets the ring and wipes its data. Both are refused. A family
@@ -1695,9 +1695,11 @@ watch yet. Nothing is stored, paired or written to a watch, and no permission is
 * **Recognised** (`RingFamily.GARMIN`, "a Garmin watch"): the service `6a4e2800-667b-11e3-949a-0800200c9a66` of the newer
   watches (Multi Link, docs/PROTOCOLS.md 6.4) counts with the other services; the older generation's own UUIDs are not in
   our sources, so both generations are also found by name, checked after every other family's name rule so those still win:
-  a word of the name is garmin, forerunner, fenix, instinct, venu, vivoactive, vivosmart, vivomove, vivofit, epix, enduro,
-  descent, approach, edge, quatix, lily, marq or tactix, alone or with digits after it ("Venu2"), any case, accents ignored
-  (assumed from the model names), or "Garmin" as the maker read from Device Information. The Device check treats it like
+  a word of the name is garmin, forerunner, fenix, vivoactive, vivosmart, vivomove, vivofit, quatix or tactix, alone or with
+  digits after it ("fenix7"), any case, accents ignored (assumed from the model names), or "Garmin" is the maker read from
+  Device Information. The model names that are ordinary words or names (edge, lily, approach, descent, instinct, venu,
+  epix, enduro, marq) count only with Garmin's company id `0x0087` (assumed) in the scan's maker data, so "Galaxy S7 edge"
+  or "Lily's iPhone" is never called a Garmin and its name never ends up in issue 570 (review of #659). The Device check treats it like
   the other rings: looked at, never listened to (`WatchCheck.listens` stays false), so its report holds names and layout
   only, never a health value, unit id or serial. Its line: "This looks like a Garmin watch. Open Ring cannot read it yet.
   Copy the report and add it to issue 570 on GitHub."
@@ -1707,7 +1709,8 @@ watch yet. Nothing is stored, paired or written to a watch, and no permission is
   Set file flags (5008) is always refused, so ERASE (0x20) can never be sent and files on the watch stay untouched; so is
   every other type (delete, upload and firmware, settings, system events, protobuf). On Multi Link handle 0
   (`Forbidden.garminLink`) only registering REGISTRATION (4, assumed) or GFDI (1) and closing pass, never Garmin's
-  authentication (14).
+  authentication (14). Phase 2 must put every GFDI message through `Forbidden.check` before COBS and the final framed
+  Multi Link write through `garminLink`, so nothing reaches the watch around the lists.
 * **FIT** (`core/garmin/Fit`, written from the public format description, no SDK code): the whole download is read before
   anything is returned; several files one after the other are read in turn, each with its own definitions. Unknown
   message numbers are kept with their fields. `FitTime`: FIT times are UTC seconds since 1989-12-31 (631065600 s after

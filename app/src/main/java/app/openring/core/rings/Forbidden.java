@@ -123,7 +123,8 @@ public final class Forbidden {
     /**
      * Null when the Multi Link message {@code b} on handle 0 may be sent to a Garmin watch: registering REGISTRATION or
      * GFDI, closing a handle or all of them (the end of a session). Every other kind or service is refused (above all
-     * Garmin's authentication, service 14).
+     * Garmin's authentication, service 14). Phase 2 must pass the final framed write through it (and every GFDI message
+     * through {@link #check} before COBS), so nothing reaches the watch around these lists.
      */
     public static String garminLink(byte[] b) {
         if (b == null || b.length < 2) return "nothing to send";

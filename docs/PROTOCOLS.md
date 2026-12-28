@@ -246,8 +246,9 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 * **Effort:** large (multiplexer, framing, file transfer, FIT decoder), in phases; needs a real Garmin watch to test.
   Plan: [#570](https://github.com/busssard/OpenRing/issues/570).
 * **Status (28 December 2026):** phase 1 is built: the Device check names a Garmin (the service above, or a model word in
-  the name for both generations; the older generation's own UUIDs are not in our sources yet) and points to #570; a FIT
-  decoder and Garmin's allow list of messages exist and are tested on made up files only. Nothing is read from a watch yet.
+  the name for both generations, names that are ordinary words such as Edge or Venu only with Garmin's company id 0x0087,
+  assumed; the older generation's own UUIDs are not in our sources yet) and points to #570; a FIT decoder
+  and Garmin's allow list of messages exist and are tested on made up files only. Nothing is read from a watch yet.
   The GFDI numbers used besides 5000, 5007 and 5008 (5002 download, 5004 file data, 5024 device information, 5037
   synchronization, 5050 configuration, 5052 time request, REGISTRATION as Multi Link service 4) are assumed until a real
   watch shows them. Garmin's FIT license terms are still to be read before phase 3.
