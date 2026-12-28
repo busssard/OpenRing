@@ -996,6 +996,7 @@ public class PipelineTest {
         restoreScreenSame629();
         restoreScreenAnalysed629();
         restoreAhead629();
+        restoreWatchAhead629();
         soundResets380();
         soundSweep380();
         soundRetain380();
@@ -17916,6 +17917,8 @@ public class PipelineTest {
         db.getWritableDatabase().execSQL("DELETE FROM zones");
         db.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Europe/London')",
                 new Object[] {now - 40 * day, now - 40 * day, now - 20 * day});
+        long until = (long) (now - day);
+        db.put("analyzed_until", until);
         byte[] full = backup252(c);
         Context e = freshDb("openring629-across-new");
         MADE_254.add(e);
@@ -17933,6 +17936,8 @@ public class PipelineTest {
         check("#629 the backup's spans keep their zones (London stays London)", "Europe/London".equals(de.zoneAt(now - 30 * day))
                 && "Europe/Zurich".equals(de.zoneAt(now - 50 * day)), de.zoneAt(now - 30 * day));
         check("#629 and the rows do not overlap", !zonesOverlap606(de.zones()), de.zones().size());
+        check("#629 the phone's Zurich row opens at the backup's stop: the nights from there are analysed again (review of e0e69d4)",
+                de.kvLong("analyzed_until", 0) == (long) (now - 20 * day), de.kvLong("analyzed_until", 0));
         // safe to run twice
         List<Object[]> once = de.zones();
         r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
@@ -17952,6 +17957,8 @@ public class PipelineTest {
         check("#629 the same zone across the backup's stop extends the backup's newest row", r.ok && z.size() == 3 && (Double) z.get(1)[0] == now - 40 * day
                 && (Double) z.get(1)[1] == now - 10 * day && "Europe/London".equals(df.zoneAt(now - 15 * day)) && "Asia/Tokyo".equals(df.zoneAt(now - 3 * day))
                 && !zonesOverlap606(z), r.message + " " + z.size());
+        check("#629 the London row only goes on, Tokyo opens 9 days ago: analysed again from there", df.kvLong("analyzed_until", 0) == (long) (now - 9 * day),
+                df.kvLong("analyzed_until", 0));
         // a phone row that starts exactly at the backup's stop (a clock set back) comes along
         Context g = freshDb("openring629-across-at");
         MADE_254.add(g);
@@ -17962,6 +17969,37 @@ public class PipelineTest {
         dg = Db.get(g);
         check("#629 a phone row starting exactly at the backup's stop comes along", r.ok && "Asia/Tokyo".equals(dg.zoneAt(now - 10 * day))
                 && "Europe/London".equals(dg.zoneAt(now - 25 * day)) && !zonesOverlap606(dg.zones()), r.message + " " + dg.zones().size());
+        check("#629 and analysed again from the backup's stop", dg.kvLong("analyzed_until", 0) == (long) (now - 20 * day), dg.kvLong("analyzed_until", 0));
+        // only the backup's newest zone after its stop: that row goes on, nothing is dated in another zone, the mark stays
+        Context h = freshDb("openring629-across-only");
+        MADE_254.add(h);
+        Db dh = Db.get(h);
+        dh.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/London')", new Object[] {now});
+        r = app.openring.data.Backup.read(h, new java.io.ByteArrayInputStream(full));
+        dh = Db.get(h);
+        check("#629 the phone only in the backup's newest zone: that row goes on, the analysis mark stays", r.ok && dh.kvLong("analyzed_until", 0) == until
+                && "Europe/London".equals(dh.zoneAt(now - 5 * day)) && dh.zones().size() == 2 && !zonesOverlap606(dh.zones()), r.message + " " + dh.kvLong("analyzed_until", 0));
+        // the backup's newest row stops where it starts (a zone noted once, as noteZone opens a row): the phone's row in
+        // another zone across it opens one second after that start, so the two rows never share a start
+        Context k = phone254("openring629-across-point");
+        Db dk = Db.get(k);
+        dk.getWritableDatabase().execSQL("DELETE FROM zones");
+        dk.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich'), (?, ?, 'Europe/London')",
+                new Object[] {now - 40 * day, now - 20 * day, now - 20 * day});
+        dk.put("analyzed_until", until);
+        byte[] point = backup252(k);
+        Context m = freshDb("openring629-across-point-new");
+        MADE_254.add(m);
+        Db dm = Db.get(m);
+        dm.getWritableDatabase().execSQL("INSERT INTO zones(start, stop, id) VALUES (0, ?, 'Europe/Zurich')", new Object[] {now});
+        r = app.openring.data.Backup.read(m, new java.io.ByteArrayInputStream(point));
+        dm = Db.get(m);
+        List<Object[]> zp = dm.zones();
+        check("#629 a backup's newest row with its stop at its start: the phone's other zone opens one second after it", r.ok && zp.size() == 3
+                && (Double) zp.get(1)[0] == now - 20 * day && (Double) zp.get(1)[1] == now - 20 * day && "Europe/London".equals(zp.get(1)[2])
+                && (Double) zp.get(2)[0] == now - 20 * day + 1 && (Double) zp.get(2)[1] == now && "Europe/Zurich".equals(zp.get(2)[2])
+                && !zonesOverlap606(zp) && "Europe/Zurich".equals(dm.zoneAt(now - 10 * day)), r.message + " " + rows629(zp));
+        check("#629 and analysed again from there", dm.kvLong("analyzed_until", 0) == (long) (now - 20 * day + 1), dm.kvLong("analyzed_until", 0));
         clean254();
     }
 
@@ -18022,7 +18060,8 @@ public class PipelineTest {
     /**
      * #629 stacked on #623: the notes of screen sessions and app ranges a clock that was ahead dated after now (kv
      * screen_ahead and apps_ahead) belong to rows; the restore keeps the phone's rows, so it keeps their notes too: the
-     * backup's and the phone's lists together, only starts that still have a row. The watch notes follow the backup.
+     * backup's and the phone's lists together, only starts that still have a row. The watch notes come with the watch messages
+     * ({@link #restoreWatchAhead629}).
      */
     static void restoreAhead629() throws Exception {
         double now = Math.floor(System.currentTimeMillis() / 1000.0), b1 = now - 2 * 86400, bX = now + 30 * 86400;
@@ -18058,8 +18097,10 @@ public class PipelineTest {
         check("#629 and the apps note too (a start without a row is dropped)", aa.equals(new java.util.TreeSet<Double>(Arrays.asList(aY, aX))), aa);
         check("#629 so the next screen and apps reads go on from the newest real start, not from the clock ahead's",
                 de.screenGoOnFrom(now) == now - 3600 && de.appsGoOnFrom(now) == now - 3600, de.screenGoOnFrom(now) + " " + de.appsGoOnFrom(now));
-        check("#629 the watch notes follow the backup, as its watch rows do", "1;2;3".equals(de.kv("watch_ahead_42_backup", null))
-                && de.kv("watch_ahead_42_phone", null) == null, de.kv("watch_ahead_42_phone", null));
+        String rescanned = "0;" + Long.MIN_VALUE + ";";
+        check("#629 the watch notes come with the watch messages, the backup's and the phone's, each looked at again (review of e0e69d4)",
+                (rescanned + "3").equals(de.kv("watch_ahead_42_backup", null)) && (rescanned + "6").equals(de.kv("watch_ahead_42_phone", null)),
+                de.kv("watch_ahead_42_backup", null) + " " + de.kv("watch_ahead_42_phone", null));
         String once = de.kv("screen_ahead", null) + " " + de.kv("apps_ahead", null);
         r = app.openring.data.Backup.read(e, new java.io.ByteArrayInputStream(full));
         de = Db.get(e);
@@ -18074,6 +18115,46 @@ public class PipelineTest {
         df = Db.get(f);
         check("#629 no note on the phone nor in the backup: none after the restore", r.ok && df.kv("screen_ahead", null) == null && df.kv("apps_ahead", null) == null,
                 df.kv("screen_ahead", null));
+        clean254();
+    }
+
+    /**
+     * Review of e0e69d4 (#629): the restore carries the phone's watch messages, so it must carry the notes of the sessions a
+     * clock that was ahead set aside with them (kv watch_ahead_<type>_<address>). The phone's clock was 30 days ahead after the
+     * backup was made, and the restore comes after that wrong date: with the backup's notes only, the next request went on
+     * from the carried future record and the days in between were never asked for (the #607 gap again, through a restore).
+     */
+    static void restoreWatchAhead629() throws Exception {
+        int ACT = app.openring.core.withings.Proto.ACTIVITY;
+        String key = "watch_ahead_" + app.openring.core.withings.Frame.hexType(ACT) + "_" + DEV251;
+        Context c = phone254("openring629-watch-ahead");
+        Db db = Db.get(c);
+        long now = T251 + 3 * 86400L, ahead = now + 30 * 86400L, future = ahead + 3 * 900;
+        session251(db, T251 * 1000 + 11 * 3600000L, answer251(ACT, T251, 41, 900, true, false), T251 + 11 * 3600);
+        long real = T251 + 40 * 900;
+        byte[] full = backup252(c);
+        // after the backup: one sync with the clock 30 days ahead, set aside by the next request
+        long aheadSession = (ahead + 3600) * 1000;
+        session251(db, aheadSession, answer251(ACT, ahead, 4, 900, true, false), ahead + 3600);
+        check("#629 watch: before the restore the ahead sync is set aside", app.openring.data.WatchStore.since(db, DEV251, ACT, now + 86400) == real - 7200
+                && db.kv(key, null) != null, db.kv(key, null));
+        String raw = watchRows251(db);
+        // the restore of the older backup comes after the wrong date has passed
+        app.openring.data.Backup.Result r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        check("#629 watch: the restore keeps the phone's watch messages, the ahead sync too", r.ok && raw.equals(watchRows251(db)), r.message);
+        String noted = db.kv(key, null);
+        check("#629 watch: the phone's note of the sessions set aside comes along, looked at again from the first session",
+                noted != null && app.openring.core.ClockAhead.Aside.parse(noted).sessions.contains(aheadSession)
+                        && app.openring.core.ClockAhead.Aside.parse(noted).scanned == Long.MIN_VALUE, noted);
+        check("#629 watch: after the wrong date the next request still starts at the newest real record (no days skipped)",
+                app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == real - 7200, app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400));
+        String once = db.kv(key, null);
+        r = app.openring.data.Backup.read(c, new java.io.ByteArrayInputStream(full));
+        db = Db.get(c);
+        check("#629 watch: restoring the same backup again keeps the sessions set aside and the start", r.ok
+                && app.openring.core.ClockAhead.Aside.parse(db.kv(key, null)).sessions.equals(app.openring.core.ClockAhead.Aside.parse(once).sessions)
+                && app.openring.data.WatchStore.since(db, DEV251, ACT, future + 86400) == real - 7200, db.kv(key, null));
         clean254();
     }
 

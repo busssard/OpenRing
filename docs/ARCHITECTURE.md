@@ -1295,7 +1295,8 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   after the wrong date comes. The screen read does the same with kv `screen_ahead` (session starts after now, `Db.screenGoOnFrom`) and the read of
   the apps in front with kv `apps_ahead` (app range starts after now, `Db.appsGoOnFrom`). A restore keeps the phone's screen
   and app rows (issue #606), so it keeps these two notes too: the backup's and the phone's starts together, only those that
-  still have a row (`PhoneOnly.merge`); the `watch_ahead_*` notes follow the backup, like the rest of kv.
+  still have a row (`PhoneOnly.merge`). It carries the phone's watch messages too, so the `watch_ahead_*` notes come with them
+  (`WatchStore.merge`): per key the sessions aside of both, every session looked at again (`Aside.rescan`).
   The records stay stored at their wrong dates. Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
   them, a restore carries the phone's raw messages and devices into the restored file like the period log (same step of
   `Db.replaceWith`, the phone's row wins, any failure puts the old file back) and works the rows out again. A damaged phone

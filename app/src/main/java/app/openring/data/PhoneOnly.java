@@ -54,6 +54,11 @@ final class PhoneOnly {
         double leftOut = Double.NaN;
         /** The earliest start of a carried screen session the backup did not have as it is. */
         double screen = Double.NaN;
+        /**
+         * The earliest start of a carried zone row in another zone than the backup's newest one (review of e0e69d4): time the
+         * backup analysed in that zone now has another, as when {@link Analyzer#noteZone} opens a row.
+         */
+        double zone = Double.NaN;
     }
 
     /**
@@ -79,8 +84,12 @@ final class PhoneOnly {
         TableRows carry = new TableRows();
         for (int t = 0; t < TABLES.length; t++) {
             List<Object[]> rows = phone.rows.tables.get(t);
-            if (TABLES[t].equals("zones")) rows = zonesAfter(d, rows);
-            else if (TABLES[t].equals("screen")) {
+            if (TABLES[t].equals("zones")) {
+                String newest = newestZone(d);
+                rows = zonesAfter(d, rows);
+                // a backup without any zone row was analysed in the phone's zone, as noteZone's first row changes nothing
+                if (newest != null) for (Object[] r : rows) if (!newest.equals(r[2])) out.zone = Double.isNaN(out.zone) ? (Double) r[0] : Math.min(out.zone, (Double) r[0]);
+            } else if (TABLES[t].equals("screen")) {
                 rows = screenBeside(d, rows);
                 out.screen = firstNew(d, rows);
             }
@@ -105,6 +114,16 @@ final class PhoneOnly {
             d.endTransaction();
         }
         return out;
+    }
+
+    /** The zone id of the newest zone row of {@code d}, null for none. */
+    private static String newestZone(SQLiteDatabase d) {
+        android.database.Cursor c = d.rawQuery("SELECT id FROM zones ORDER BY start DESC LIMIT 1", null);
+        try {
+            return c.moveToFirst() ? c.getString(0) : null;
+        } finally {
+            c.close();
+        }
     }
 
     /** kv value {@code k} of {@code d}, or null. */

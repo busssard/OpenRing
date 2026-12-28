@@ -2088,6 +2088,9 @@ public final class Db extends SQLiteOpenHelper {
                 // phone use the backup lacked, in time it already analysed with phone use as awake (as ScreenUse does after a
                 // read; review of e2c1b7c): those nights are analysed again with it
                 if (!Double.isNaN(m.screen) && instance.kvLong("screen_awake", 1) == 1) instance.reanalyseFrom(m.screen);
+                // a carried zone row in another zone than the backup's newest (review of e0e69d4): the time from its start on is
+                // dated in another zone now, so it is analysed again, as Analyzer.noteZone does when it opens a row
+                if (!Double.isNaN(m.zone)) instance.reanalyseFrom(m.zone);
             }
             mergeStep(MERGE_PHONE);
             // a failed shrink noted in the backup's file (issue #299) is not true here: the restored file is compact
