@@ -3,7 +3,6 @@ package app.openring.core;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
 
+import app.openring.core.analysis.Baselines;
 import app.openring.core.analysis.DayHeart;
 import app.openring.core.analysis.Night;
 import app.openring.core.analysis.Stats;
@@ -37,8 +37,11 @@ public final class DeviceHistory {
      * last {@link #MONTH} of them.
      */
     public static final int BEFORE = 30;
-    /** Nights before the first day the history holds: sleep debt on any day reads 14 days and 90 nights before each (the ring's rule). */
-    public static final int DEBT_BACK = 13 + 90;
+    /**
+     * Nights before the first day the history holds: sleep debt on any day reads 14 days and 90 nights before each (the ring's rule,
+     * {@link Wellness#BALANCE_BACK} days counting the day itself), so it follows that rule when it changes.
+     */
+    public static final int DEBT_BACK = Wellness.BALANCE_BACK - 1;
 
     /** The zone of each day: the one its dial uses ({@code db.zoneAt} at the day's noon), so a day's point is its dial after a trip too. */
     public interface DayZones {
@@ -212,14 +215,18 @@ public final class DeviceHistory {
         return out;
     }
 
-    /** The usual resting heart rate before {@code day}: the average of the 14 nights before it, NaN with fewer than 3 (as the ring's). */
+    /**
+     * The usual resting heart rate before {@code day}: the average of the {@link Baselines#RHR_NIGHTS} (14) nights before it, NaN with
+     * fewer than {@link Baselines#MIN_NIGHTS} (3), the ring's rule.
+     */
     public double usualRhr(LocalDate day) {
-        double[] prior = new double[14];
-        for (int k = 0; k < 14; k++) {
-            NightRow r = night(day.minusDays(14 - k));
+        int n = Baselines.RHR_NIGHTS;
+        double[] prior = new double[n];
+        for (int k = 0; k < n; k++) {
+            NightRow r = night(day.minusDays(n - k));
             prior[k] = r == null || r.lowest <= 0 ? Double.NaN : r.lowest;
         }
-        return Stats.countFinite(prior) >= 3 ? Stats.mean(prior) : Double.NaN;
+        return Stats.countFinite(prior) >= Baselines.MIN_NIGHTS ? Stats.mean(prior) : Double.NaN;
     }
 
     /**
@@ -241,13 +248,6 @@ public final class DeviceHistory {
     public double vo2max(LocalDate day, double age) {
         NightRow r = night(day);
         return r == null || r.lowest <= 0 ? Double.NaN : Wellness.vo2maxUth(age, r.lowest);
-    }
-
-    /** Clock minutes after midnight of a moment (NaN stays NaN). */
-    public static double clockMin(double unix, ZoneId zone) {
-        if (Double.isNaN(unix)) return Double.NaN;
-        ZonedDateTime z = Instant.ofEpochSecond((long) Math.floor(unix)).atZone(zone);
-        return z.getHour() * 60 + z.getMinute() + z.getSecond() / 60.0;
     }
 
     /**
@@ -670,10 +670,10 @@ public final class DeviceHistory {
 
     // ------------------------------------------------------------------------------------------------ texts
 
-    /** Under the charts with only the watch. */
-    public static final String FROM_WATCH = "From your watch";
-    /** Under the charts with only the phone. */
-    public static final String FROM_PHONE = "From this phone's steps";
+    /** Under the charts with only the watch: the same words as under its dials. */
+    public static final String FROM_WATCH = DeviceScores.FROM_WATCH;
+    /** Under the charts with only the phone: the same words as under its dial. */
+    public static final String FROM_PHONE = DeviceScores.FROM_PHONE;
 
     /** The tip of a day in a 7 or 30 day chart: "Tue 4.11.  8,412 steps". */
     public static String tip(LocalDate day, String value, Locale l) {
