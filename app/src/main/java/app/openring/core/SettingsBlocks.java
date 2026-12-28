@@ -138,7 +138,7 @@ public final class SettingsBlocks {
     }
 
     /** About: the license and where the source is (issue #653; plain text, the app has no internet access). */
-    public static final String LICENSE_LINE = "Licensed under the AGPL 3.0. Source code: https://github.com/busssard/OpenRing";
+    public static final String LICENSE_LINE = "Free and open source (AGPL 3.0 or later). Source code: https://github.com/busssard/OpenRing";
 
     /** Profile: "34 years, female, 62 kg, 168 cm" ({@code sex} 0 male, 1 female, else left out). */
     public static String profileStatus(int age, int sex, int weightKg, int heightCm) {
