@@ -9,7 +9,12 @@ completely, then read the two guides it points to before changing anything:
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): ring protocol, storage, analysis, threading, ring facts
 * [ROADMAP.md](ROADMAP.md): where the app is going (goal, now, next, not doing); check plans against it
 * [docs/PROTOCOLS.md](docs/PROTOCOLS.md): what is known about every tracker's protocol (sources, licenses, effort);
-  read it before any device work and add new findings to it (the goal: one ring to track them all)
+  read it before any device work and add new findings to it (the goal: one ring to track them all, the best hub
+  for local fitness trackers). **Every source in one list (#655):** whenever a run finds a project, library or export
+  that reads a device Open Ring does not read yet, it adds a line to "Projects and libraries" there (link, license,
+  devices, as evidence), and a device without its own issue gets one (Device request). Zero finds is a valid night.
+  Order of work: cheapest first by devices gained (an import covers many at once); our own drivers first for the
+  devices used most and where an import loses raw data.
 
 ## Who it is for
 * The owner is GitHub `busssard`. The main tester wears a **Ring 4 (ORE_07, fw 2.6.7)** on an

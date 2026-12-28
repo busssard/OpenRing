@@ -16,7 +16,7 @@ today; this page is for whoever builds the next driver.
 * The Device check (Settings, Watch, *Check a ring or watch*, nightly only) makes a report that helps fill the gaps for
   unknown devices.
 
-**Contents:** rings (from the driver hunt of 19 November 2026, [#418](https://github.com/busssard/OpenRing/issues/418)),
+**Contents:** every project, library and export in one table (Projects and libraries, 28 December 2026), then rings (from the driver hunt of 19 November 2026, [#418](https://github.com/busssard/OpenRing/issues/418)),
 then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitbit.
 
 Research for issue #418, 19 November 2026. Research only, no app code. Every protocol claim has a source link.
@@ -25,6 +25,55 @@ Research for issue #418, 19 November 2026. Research only, no app code. Every pro
 How to read the licenses: Gadgetbridge is AGPL 3.0 ([LICENSE in the mirror](https://github.com/Freeyourgadget/Gadgetbridge)). Since #653 Open Ring is AGPL 3.0 or later too, so code from Gadgetbridge, from GPL 3.0 projects and from MIT, Apache 2.0 or BSD projects may be copied, with the file's own copyright header kept and the project listed in [NOTICE](../NOTICE). Code with a noncommercial license (PolyForm Noncommercial) and repositories without a license still give facts only (UUIDs, opcodes, byte layouts), written in our own words. The notes on this page were written before #653, so where they say "facts only" next to AGPL or GPL, that is what was done then, not a limit now.
 
 Prices: CHF from galaxus.ch where I could see them (19 November 2026), otherwise the launch price in the source. Popularity is a rough judgement from shop listings and press, not sales figures (none are public).
+
+## Projects and libraries (28 December 2026)
+
+Every open project, library and export that can help Open Ring read a tracker, in one table ([#655](https://github.com/busssard/OpenRing/issues/655)).
+**Every run that finds a new source adds its line here, with the evidence** (link, license file, device list), and a
+device without its own issue gets one (Device request). Licenses marked "checked" were read in the project's own
+license file on the date above; "cited" comes from the notes on this page or an issue; "not checked" means nobody has
+looked yet, so it counts as facts only until someone does.
+
+How Open Ring may use a source:
+* **Copy code** (after [#653](https://github.com/busssard/OpenRing/issues/653)): AGPL 3.0, GPL 3.0, LGPL, MIT, Apache 2.0,
+  BSD. The project goes into [NOTICE](../NOTICE) and the copied file keeps its own copyright header.
+* **Facts only:** no license, a noncommercial license (PolyForm Noncommercial), or unclear. UUIDs, message numbers and
+  byte layouts, written in our own words.
+* **Import:** another app's export, read locally on the phone.
+
+| Project | Link | License | Devices covered | How Open Ring may use it | Evidence and issue |
+|---|---|---|---|---|---|
+| open_oura | [Th0rgal/open_oura](https://github.com/Th0rgal/open_oura) | MIT (checked) | Oura Ring 3, 4, 5 | Copy code (ported, in NOTICE) | Open Ring's ring support |
+| open_health | [Th0rgal/open_health](https://github.com/Th0rgal/open_health) | MIT (checked) | Oura (scores and analysis, no device code) | Copy code (ported, in NOTICE) | Open Ring's scores |
+| Gadgetbridge | [Codeberg](https://codeberg.org/Freeyourgadget/Gadgetbridge), [GitHub mirror](https://github.com/Freeyourgadget/Gadgetbridge) | AGPL 3.0 (checked) | QRing rings (Colmi, Yawell), Ultrahuman Ring Air, Amazfit Helio Ring (Zepp key), Lefun, Withings Steel HR and ScanWatch, about 100 Garmin watches, Moyoung watches and many more ([list](https://gadgetbridge.org/gadgets/)) | Copy code (after #653) | sections 1, 3, 6; [#418](https://github.com/busssard/OpenRing/issues/418), [#469](https://github.com/busssard/OpenRing/issues/469), [#570](https://github.com/busssard/OpenRing/issues/570) |
+| colmi_r02_client | [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client) | MIT (checked) | Colmi R02 and other QRing rings | Copy code | section 3.1 |
+| qring fork | [qlam-ai/qring](https://github.com/qlam-ai/qring) | MIT (checked, the colmi_r02_client license kept) | QRing rings | Copy code | section 3.1 |
+| colmi-r09 fork | [patmorli/colmi-r09-smart-ring](https://github.com/patmorli/colmi-r09-smart-ring) | MIT (checked, the colmi_r02_client license kept) | Colmi R09 (with temperature) | Copy code | section 5 |
+| OpenCircuit | [perezjuanj/OpenCircuit](https://github.com/perezjuanj/OpenCircuit/wiki) | PolyForm Noncommercial (checked) | RingConn Gen 2, Gen 2 Air, Gen 3 | Facts only | section 3.2 |
+| samsung-galaxy-ring-client | [jtmuller5/samsung-galaxy-ring-client](https://github.com/jtmuller5/samsung-galaxy-ring-client) | MIT (checked) | Samsung Galaxy Ring | Copy code | section 3.4 |
+| SamsungOpenRing | [westmjeong-gif/SamsungOpenRing](https://github.com/westmjeong-gif/SamsungOpenRing) | MIT (checked) | Samsung Galaxy Ring (gestures) | Copy code | section 3.4 |
+| smartring | [jphein/smartring](https://github.com/jphein/smartring) | AGPL 3.0 (checked) | Lefun rings | Copy code (after #653) | section 3.6 |
+| viatom-ble | [ecostech/viatom-ble](https://github.com/ecostech/viatom-ble) | MIT (checked) | Wellue O2Ring, Viatom oximeters (live values) | Copy code | section 3.7 |
+| o2r | [MackeyStingray/o2r](https://github.com/MackeyStingray/o2r) | GPL 3.0 (checked) | Wellue O2Ring (stored nights) | Copy code (after #653) | section 3.7 |
+| YCBT SDK | [Gitee](https://gitee.com/mohan-slack/android-sdk) | MulanPSL 2.0 (cited) | rings built on the Yucheng SDK | Facts only (a binary library, no source to copy; as a dependency it needs the owner) | section 1 |
+| withouthings | [DavidVentura/withouthings](https://github.com/DavidVentura/withouthings) | MIT (checked; section 6.1 said no license, a license file is there now) | Withings ScanWatch 2 | Copy code | section 6.1, [#469](https://github.com/busssard/OpenRing/issues/469) |
+| OpenStrap protocol | [OpenStrap/protocol](https://github.com/OpenStrap/protocol) | AGPL 3.0 (checked) | WHOOP 4.0, 5.0, MG, generic heart rate straps; notes on the Oura Ring 4 | Copy code (after #653) | section 6.2 |
+| WhoIsWhoop | [PedroMarMol/WhoIsWhoop](https://github.com/PedroMarMol/WhoIsWhoop) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
+| whoopsie-protocol | [zordhalo/whoopsie-protocol](https://github.com/zordhalo/whoopsie-protocol) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
+| openvitals | [tohmsc/openvitals-public](https://github.com/tohmsc/openvitals-public) | no license file found (checked) | WHOOP | Facts only | section 6.2 |
+| OpenWhoop | [openwhoop.vatsa.online](https://openwhoop.vatsa.online/) | MIT (cited) | WHOOP (in the browser) | Copy code | section 6.2 |
+| garmin-proto-lab | no link yet | no license (cited, review of #571) | newer Garmin watches | Facts only | section 6.4, [#570](https://github.com/busssard/OpenRing/issues/570) |
+| OpenGarmin | no link yet | AGPL "as far as found" (cited on #570), not checked | Garmin watches (iOS port) | Facts only until checked | section 6.4, #570 |
+| garmin_sync_ios, garmin-bridge | no link yet | not checked | Garmin watches (iOS, Linux) | Facts only until checked | section 6.4 |
+| ringverse protocol | [ringverse/protocol](https://github.com/ringverse/protocol/blob/main/oura/BLE.md) | no license file found (checked) | Oura Ring 4 | Facts only | credits in ARCHITECTURE.md |
+| BrightOura | [gi-os/BrightOura](https://github.com/gi-os/BrightOura) | MIT (checked) | Oura Ring 4 | Copy code | credits in ARCHITECTURE.md |
+| **Gadgetbridge export** | [Gadgetbridge](https://gadgetbridge.org/) | your own data file | every device Gadgetbridge reads (row above) | Import | [#654](https://github.com/busssard/OpenRing/issues/654) |
+| **FIT files** | [Garmin FIT SDK](https://github.com/garmin/fit-javascript-sdk) | Garmin's own "FIT Protocol License Agreement" (seen in the SDK), terms not read yet | Garmin watches and many other watches and bike computers that save FIT files | Import, facts only until the agreement is read | [#570](https://github.com/busssard/OpenRing/issues/570) |
+| **Health Connect** | [Android](https://developer.android.com/health-and-fitness/guides/health-connect) | Android 14 and newer: part of Android (`android.health.connect`, no library); Android 13: the `androidx.health.connect` library, Apache 2.0 (checked in the AndroidX source) | whatever other apps on the phone save there (steps, heart rate, sleep) | Import (Android 13 needs the library: owner question on #655) | [#329](https://github.com/busssard/OpenRing/issues/329) |
+| **Oura export** | the Oura app's data export | your own data file | Oura Ring (the official app's numbers) | Import | [#294](https://github.com/busssard/OpenRing/issues/294) |
+| **drip** | [drip](https://gitlab.com/bloodyhealth/drip) | GPL, its rules library AGPL (cited in `core/DripCsv`), version not checked | period log (no device) | Import (done: its CSV export) | [#252](https://github.com/busssard/OpenRing/issues/252) |
+
+Blogs and write ups (smittytone, mrvar0x, jw-tech, David Ventura's blog and others in section 5) are facts only.
 
 ## 1. Summary table
 
@@ -179,7 +228,7 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 * **Same protocol family as the Steel HR** that Open Ring already reads: the same frame (01, type, length, TLV), the same
   hello (`0x0101`) and challenge (`0x0128`), and the same mutual sign in: the app answers `SHA1(challenge + MAC + secret)`.
   Sources: David Ventura's ScanWatch 2 write up ([blog](https://blog.davidv.dev/posts/withings-re/)) and app
-  [withouthings](https://github.com/DavidVentura/withouthings) (no license: facts only), a Gadgetbridge developer in
+  [withouthings](https://github.com/DavidVentura/withouthings) (no license when first read; an MIT license file is there now, 28 December 2026), a Gadgetbridge developer in
   [issue #3595](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/3595) ("a similar protocol to the Steel HR").
 * **Gadgetbridge** merged ScanWatch support on 14 November 2026 ([PR #7266](https://codeberg.org/Freeyourgadget/Gadgetbridge/pulls/7266),
   AGPL: facts only): pairing without the Withings app, steps, distance, calories, heart rate, sleep (light, deep, awake),
@@ -249,6 +298,10 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
   Plan: [#570](https://github.com/busssard/OpenRing/issues/570).
 
 ## 7. Order of work (8 December 2026)
+
+The rule since 28 December 2026 ([#655](https://github.com/busssard/OpenRing/issues/655)): cheapest first by devices
+gained, so an import that covers many devices at once (the Gadgetbridge export, #654) comes early; our own drivers go
+first to the devices people use most and to those where an import loses the raw data.
 
 1. Withings ScanWatch 2 (the owner buys one; #469).
 2. QRing rings (Colmi and rebrands): cheapest test ring, open protocol, one driver for many brands.
