@@ -170,7 +170,8 @@ Check every plan and PR against these before showing it:
 * **License: AGPL 3.0 or later** (#653; published releases before it stay MIT). Code from AGPL 3.0, GPL 3.0 or
   compatible projects (LGPL, MIT, Apache 2.0, BSD) may be copied: keep the file's own copyright header and add the
   project to `NOTICE` (project, link, license, copyright line, files). Code with no license or a noncommercial license
-  (PolyForm Noncommercial) still gives facts only (UUIDs, message numbers, byte layouts, in our own words). "No third
+  (PolyForm Noncommercial) still gives facts only (UUIDs, message numbers, byte layouts, in our own words). GPL 2.0
+  or later is fine, GPL 2.0 only is facts only (it cannot be combined with AGPL 3.0). "No third
   party libraries" still holds for bundled dependencies; copied source files are not a dependency.
 * The app must never get the INTERNET permission or networking, analytics or tracking code
   (`tests/check_privacy.sh` enforces it).
