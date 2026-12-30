@@ -163,8 +163,10 @@ Check every plan and PR against these before showing it:
 * Never commit a keystore or a ring key (`.gitignore` excludes `*.keystore` and `*.jks`).
 * Never commit real health data (raw events, databases, screenshots of a real night).
 * **License: AGPL 3.0 or later** (#653; published releases before it stay MIT). Code from AGPL 3.0, GPL 3.0 or
-  compatible projects (LGPL, MIT, Apache 2.0, BSD) may be copied: keep the file's own copyright header and add the
-  project to `NOTICE` (project, link, license, copyright line, files). Code with no license or a noncommercial license
+  compatible projects (LGPL, MIT, Apache 2.0, BSD 2 or 3 clause) may be copied: keep the file's own copyright header
+  (a file under "GPL 3.0 only" or "AGPL 3.0 only" keeps that header; "or later" covers the rest of the app) and add the
+  project to `NOTICE` (project, link, license, copyright line, files). The old 4 clause BSD license (advertising clause)
+  cannot be combined with AGPL code: facts only. Code with no license or a noncommercial license
   (PolyForm Noncommercial) still gives facts only (UUIDs, message numbers, byte layouts, in our own words). GPL 2.0
   or later is fine, GPL 2.0 only is facts only (it cannot be combined with AGPL 3.0). "No third
   party libraries" still holds for bundled dependencies; copied source files are not a dependency.
