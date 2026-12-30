@@ -18,7 +18,7 @@ today; this page is for whoever builds the next driver.
   unknown devices.
 
 **Contents:** every project, library and export in one table (Projects and libraries, 28 December 2026), then rings (from the driver hunt of 19 November 2026, [#418](https://github.com/busssard/OpenRing/issues/418)),
-then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitbit.
+then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitbit, Garmin (21 December 2026).
 
 Research for issue #418, 19 November 2026. Research only, no app code. Every protocol claim has a source link.
 "Unknown" means I found nothing public, not that it is impossible.
@@ -37,9 +37,11 @@ comes from the notes on this page or an issue: such code is copied only after so
 "Not checked" means nobody has looked yet, so it counts as facts only until someone does.
 
 How Open Ring may use a source:
-* **Copy code** (after [#653](https://github.com/busssard/OpenRing/issues/653)): AGPL 3.0, GPL 3.0, LGPL, MIT, Apache 2.0,
-  BSD. The project goes into [NOTICE](../NOTICE) and the copied file keeps its own copyright header.
-* **Facts only:** no license, a noncommercial license (PolyForm Noncommercial), or unclear. UUIDs, message numbers and
+* **Copy code** (after [#653](https://github.com/busssard/OpenRing/issues/653)): AGPL 3.0, GPL 3.0, GPL 2.0 or later,
+  LGPL, MIT, Apache 2.0, BSD (2 or 3 clause). The project goes into [NOTICE](../NOTICE) and the copied file keeps its
+  own copyright header.
+* **Facts only:** no license, a noncommercial license (PolyForm Noncommercial), GPL 2.0 only, the old 4 clause BSD
+  (neither can be combined with AGPL 3.0), or unclear. UUIDs, message numbers and
   byte layouts, written in our own words.
 * **Import:** another app's export, read locally on the phone.
 
@@ -299,7 +301,7 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 * **Effort:** large (multiplexer, framing, file transfer, FIT decoder), in phases; needs a real Garmin watch to test.
   Plan: [#570](https://github.com/busssard/OpenRing/issues/570).
 
-## 7. Order of work (8 December 2026)
+## 7. Order of work (8 December 2026, Garmin added 21 December)
 
 The rule since 28 December 2026 ([#655](https://github.com/busssard/OpenRing/issues/655)): cheapest first by devices
 gained, so an import that covers many devices at once (the Gadgetbridge export, #654) comes early; our own drivers go
@@ -309,9 +311,9 @@ first to the devices people use most and to those where an import loses the raw 
 2. QRing rings (Colmi and rebrands): cheapest test ring, open protocol, one driver for many brands.
 3. RingConn Gen 2 and later: the most sold ring after Oura on Galaxus; per connection SM3 challenge.
 4. WHOOP 4.0 and 5.0: open, used bands are cheap.
-4b. Garmin watches (#570): open and widely owned, but the largest driver; as soon as a Garmin is there to test with.
-5. Ultrahuman Ring Air.
-6. Samsung Galaxy Ring, once its health records are decoded publicly.
+5. Garmin watches (#570): open and widely owned, but the largest driver; as soon as a Garmin is there to test with.
+6. Ultrahuman Ring Air.
+7. Samsung Galaxy Ring, once its health records are decoded publicly.
 
 Blocked: Amazfit Helio (Zepp server key), Fitbit (account keys). Unknown: everything in 3.8; the Device check report (Settings, Watch, *Check a ring or watch*)
 of an owner is the way in.

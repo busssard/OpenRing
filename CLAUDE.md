@@ -14,7 +14,7 @@ completely, then read the two guides it points to before changing anything:
   Open Ring does not read yet goes into "Projects and libraries" there, with link, license and devices as evidence.
   The build run edits that table in its PRs; the other runs note a find with its evidence in their own comment or
   bookkeeping, and the build run adds it. A found device without its own issue gets a Device request from the build
-  run (counts toward its 5 new issues a night). Zero finds is a valid night. Order of work: cheapest first by devices
+  run (at most 5 Device requests a night, counted apart from its `[EXP]` issues). Zero finds is a valid night. Order of work: cheapest first by devices
   gained (an import covers many at once); our own drivers first for the devices used most and where an import loses
   raw data.
 
