@@ -1009,8 +1009,9 @@ public final class Explain {
             + "the other one fills that time, and the screen says so under the number. Switching changes only what is shown, nothing stored.";
 
     /** Settings, Main device with Best for each (issue #505, phase 2a). */
-    public static final String MAIN_BEST = "Each value comes from the device that measures it best (the rows below). When that device was not worn, "
-            + "another one fills the time, and the screen says so. Switching changes only what is shown, nothing stored.";
+    public static final String MAIN_BEST = "Sleep and the heart rate of the day come from the device that measures them best (the rows below); steps keep "
+            + "their device of before for now. When a device was not worn, another one fills the time, and the screen says so. Switching changes only "
+            + "what is shown, nothing stored.";
 
     public static final String MAIN_FILLED = "Not worn means no movement and no heart rate from the main device in a quarter hour. "
             + "Readiness, the sleep score, burn and movement minutes stay the ring's. Settings, Watch, Open the watch page shows everything the watch sent.";
@@ -1019,7 +1020,7 @@ public final class Explain {
             + "The sleep score needs the ring's night, so there is none here.";
 
     /** Under "Ring 7h 12m, watch 7h 31m" on Sleep and "Ring 8,410, watch 9,120" on Activity (issue #505, phase 1a). */
-    public static final String BOTH_LINE = "Both were worn. The big number follows your main device (Settings, Main device), or the other device for times your main one has no data; "
+    public static final String BOTH_LINE = "Both were worn. The big number follows the device chosen for it (Settings, Main device), or the other device for times that one has no data; "
             + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.";
 
     // ---- scores without a ring (issue #379, core/DeviceScores) ----

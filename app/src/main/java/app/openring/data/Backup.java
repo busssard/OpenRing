@@ -161,10 +161,10 @@ public final class Backup {
         // which device counts for each value (issue #505, phase 2a): Best for each and the rows, key by key. Best for each also when
         // no main device was ever picked (its default): main_device above always holds a device, which a restore takes as picked
         JSONObject values = new JSONObject();
-        if (app.openring.core.DeviceValues.top(p.deviceValues(), p.mainDeviceStored()) == app.openring.core.DeviceValues.BEST) {
+        if (app.openring.core.DeviceValues.top(p.deviceValuesReal(), p.mainDeviceStored()) == app.openring.core.DeviceValues.BEST) {
             Json.put(values, app.openring.core.DeviceValues.MAIN_KEY, app.openring.core.DeviceValues.BEST_WORD);
         }
-        for (java.util.Map.Entry<String, String> e : app.openring.core.DeviceValues.parse(p.deviceValues()).entrySet()) Json.put(values, e.getKey(), e.getValue());
+        for (java.util.Map.Entry<String, String> e : app.openring.core.DeviceValues.parse(p.deviceValuesReal()).entrySet()) Json.put(values, e.getKey(), e.getValue());
         Json.put(o, "device_values", values);
         // the path picked on Getting started (issue #373); only when one was picked
         if (p.startChoice() != app.openring.core.Start.NONE) Json.put(o, "start_choice", p.startChoice());
@@ -612,9 +612,9 @@ public final class Backup {
                 String v = values.optString(k, null);
                 if (app.openring.core.DeviceValues.known(k, v)) m.put(k, v.trim());
             }
-            p.setDeviceValues(app.openring.core.DeviceValues.join(m));
+            p.setDeviceValuesReal(app.openring.core.DeviceValues.join(m));
         } else if (app.openring.core.MainDevice.known(main)) {
-            p.setDeviceValues(app.openring.core.DeviceValues.withBest(p.deviceValues(), false));
+            p.setDeviceValuesReal(app.openring.core.DeviceValues.withBest(p.deviceValuesReal(), false));
         }
         // the path picked on Getting started (issue #373): an older backup has none and keeps the phone's
         int start = app.openring.core.Start.valid(o.optInt("start_choice", 0));

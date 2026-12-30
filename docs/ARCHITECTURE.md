@@ -1350,8 +1350,10 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   the day, each with Ring and Watch chips when both are there, Steps (follows the main device in this phase) and Workouts (only the
   watch). Best for each is the default for everyone who never picked a main device (`DeviceValues.top`: `main=best` or no
   `main_device`); it is `MainDevice.defaultMain` for every value, so it equals the default of before. A picked device is that device
-  for every value, as before. A row is saved only when it differs from what the top choice gives (`DeviceValues.set`) and counts only
-  while its device is there (`DeviceValues.from`), so with one device every value is the main device. Prefs `device_values` ("main=best|sleep=watch"),
+  for every value, as before. A row is saved only when it differs from what the top choice gives (`DeviceValues.set`; a tap on a top chip drops
+  the rows that equal the new top's default, `DeviceValues.pick`, review of #664) and counts only while its device is there
+  (`DeviceValues.from`), so with one device every value is the main device. Under Best for each the Steps row names its device ("For
+  now from your ring"). Prefs `device_values` ("main=best|sleep=watch"; demo mode its own `device_values_demo`, the backup the person's),
   in the backup key by key (`"device_values": {"main": "best", "sleep": "watch"}`, "main": "best" also when no main device was ever
   picked, since `main_device` is always written with a device); `main_device` keeps its meaning and is still written; an older backup without `device_values` restores `main_device`, drops Best for each and keeps the phone's rows. A day load
   works out `DeviceValues.Choice` (`DayData.choice`): `MainDevice.of` takes the night from `choice.night` (`Day.nightMain`) and the heart

@@ -317,10 +317,16 @@ public final class Prefs {
     public int mainDeviceStored() { return sp.contains("main_device") ? app.openring.core.MainDevice.valid(sp.getInt("main_device", 0)) : -1; }
     /**
      * Which device counts for each value (issue #505, phase 2a, {@code core/DeviceValues}): "main=best" for Best for each and the
-     * rows that differ from the main device ("sleep=watch"), null for none. Only what is shown follows it. In the backup.
+     * rows that differ from the main device ("sleep=watch"), null for none. Only what is shown follows it. Demo mode keeps its own
+     * ({@code device_values_demo}, as the charts' choices), so a demo tap never changes the person's; the backup holds the
+     * person's own ({@link #deviceValuesReal}).
      */
-    public String deviceValues() { return sp.getString("device_values", null); }
-    public void setDeviceValues(String v) { SharedPreferences.Editor e = sp.edit(); putText(e, "device_values", v); e.apply(); }
+    public String deviceValues() { return sp.getString(valuesKey(demo()), null); }
+    public void setDeviceValues(String v) { SharedPreferences.Editor e = sp.edit(); putText(e, valuesKey(demo()), v); e.apply(); }
+    /** The person's own choices, also in demo mode (the backup writes and restores these). */
+    public String deviceValuesReal() { return sp.getString(valuesKey(false), null); }
+    public void setDeviceValuesReal(String v) { SharedPreferences.Editor e = sp.edit(); putText(e, valuesKey(false), v); e.apply(); }
+    private static String valuesKey(boolean demo) { return demo ? "device_values_demo" : "device_values"; }
 
     // ---- the phone's own steps (issue #329, phase 1b); not in the backup: they belong to this phone ----
     /** The person chose "Use without a ring" in Setup ({@code core/KeyState.NO_RING} while no key is stored). */

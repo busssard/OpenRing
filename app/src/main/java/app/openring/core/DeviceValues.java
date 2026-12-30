@@ -117,6 +117,22 @@ public final class DeviceValues {
         return join(m);
     }
 
+    /**
+     * {@code saved} after a tap on a top chip: Best for each ({@code best}) or a device, with {@code main} the main device shown
+     * after it ({@link MainDevice#shown}). The rows stay, but a row that now equals what the new top choice gives is dropped, so
+     * the saved text never holds a row the screen shows as the default (review of #664: a row shown without "Your choice" came
+     * back after the next switch). Null when nothing is left.
+     */
+    public static String pick(String saved, boolean best, int main, boolean ring, boolean watch) {
+        Map<String, String> m = parse(withBest(saved, best));
+        for (int v = SLEEP; v <= HEART; v++) {
+            String k = key(v);
+            int r = device(m.get(k));
+            if (r >= 0 && r == rowDefault(v, main, ring, watch)) m.remove(k);
+        }
+        return join(m);
+    }
+
     /** The row of {@code value} as saved, -1 for none. */
     public static int row(String saved, int value) {
         String k = key(value);
@@ -222,6 +238,15 @@ public final class DeviceValues {
 
     /** The line under a row: why its device counts, and how to go back after a change ({@code changed}). */
     public static String rowLine(int value, int device, int byDefault, boolean changed) {
+        return rowLine(value, device, byDefault, changed, false);
+    }
+
+    /**
+     * As above; {@code best}: the top choice is Best for each, so no main device chip is lit and the Steps row names its device
+     * (steps keep the device of before in this phase).
+     */
+    public static String rowLine(int value, int device, int byDefault, boolean changed, boolean best) {
+        if (value == STEPS && best) return "For now from " + MainDevice.name(device) + "; the others fill the time it was not worn.";
         String why;
         switch (value) {
             case SLEEP:
@@ -245,6 +270,6 @@ public final class DeviceValues {
 
     /** Every fixed text, for the tests (no dashes as punctuation). */
     public static String[] texts() {
-        return new String[] {TITLE, BEST_CHIP, NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Best for each value"};
+        return new String[] {TITLE, BEST_CHIP, NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Best for each value", rowLine(STEPS, MainDevice.RING, MainDevice.RING, false, true)};
     }
 }

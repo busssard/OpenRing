@@ -29,7 +29,7 @@ public final class ChartDevices {
     /** The label above the chips. */
     public static final String SHOW = "Show";
     /** The line under the chips for each choice. */
-    private static final String KEPT = " The numbers on this card stay your main device's.";
+    private static final String KEPT = " The numbers on this card stay as counted for this value (Settings, Main device).";
     private static final String[] NOTES = {
         "The chart your numbers come from (Settings, Main device).",
         "Your ring alone, its gaps left empty." + KEPT,

@@ -1342,7 +1342,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         mainChip(r, 0, app.openring.core.DeviceValues.BEST_CHIP, top == app.openring.core.DeviceValues.BEST, new Runnable() {
             @Override
             public void run() {
-                p.setDeviceValues(app.openring.core.DeviceValues.withBest(saved, true));
+                // a row that now equals what Best for each gives is dropped (review of #664)
+                p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, true, app.openring.core.MainDevice.shown(-1, ring, watch, phone), ring, watch));
             }
         });
         for (int k = 0; k < values.length; k++) {
@@ -1351,7 +1352,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 @Override
                 public void run() {
                     p.setMainDevice(value);
-                    p.setDeviceValues(app.openring.core.DeviceValues.withBest(saved, false));
+                    p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, false, app.openring.core.MainDevice.shown(value, ring, watch, phone), ring, watch));
                 }
             });
         }
@@ -1384,7 +1385,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         }
         // steps follow the main device in this phase; workouts come only from the watch
         valueRow(body, app.openring.core.DeviceValues.STEPS, main);
-        body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(app.openring.core.DeviceValues.STEPS, main, main, false), 12, Ui.TEXT_3, Ui.REGULAR));
+        body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(app.openring.core.DeviceValues.STEPS, main, main, false,
+                top == app.openring.core.DeviceValues.BEST), 12, Ui.TEXT_3, Ui.REGULAR));
         if (watch) {
             valueRow(body, app.openring.core.DeviceValues.WORKOUTS, app.openring.core.MainDevice.WATCH);
             body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(app.openring.core.DeviceValues.WORKOUTS, app.openring.core.MainDevice.WATCH,
@@ -1403,6 +1405,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
     /** One chip of Main device ({@code k}: its place in the row); a tap on another one saves {@code pick} and fills the cards again. */
     private void mainChip(LinearLayout r, int k, String label, final boolean on, final Runnable pick) {
         TextView chip = Ui.smallButton(this, label, on ? Ui.OXY : Ui.TEXT_3);
+        // less side room than a button, so four names fit in one row on a small phone
+        int ph = Ui.dp(this, 6), pv = Ui.dp(this, 8);
+        chip.setPadding(ph, pv, ph, pv);
         if (on) chip.setBackground(Ui.rounded(Ui.alpha(Ui.OXY, 0.18f), Ui.dp(this, 24)));
         chip.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1413,7 +1418,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
                 fillPhoneCard();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        // "Best for each" is the longest name: a wider chip, so every name fits on a small phone (as BothViews' "Main device")
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                app.openring.core.DeviceValues.BEST_CHIP.equals(label) ? 1.6f : 1f);
         lp.setMargins(k == 0 ? 0 : Ui.dp(this, 4), Ui.dp(this, 4), k == 0 ? Ui.dp(this, 4) : 0, 0);
         r.addView(chip, lp);
     }

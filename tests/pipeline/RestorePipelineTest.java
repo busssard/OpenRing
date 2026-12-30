@@ -672,12 +672,6 @@ public class RestorePipelineTest {
     }
 
     /**
-     * Which device each chart shows (issue #505, phase 1b): the person's choices travel with a backup key by key, never the demo's;
-     * an older backup without them keeps the phone's choices (Main device on a new phone); a tab the backup does not name is Main
-     * device; a broken value keeps only real keys and words; Reset layout puts them back; demo mode keeps its own. Display only:
-     * the history is not touched.
-     */
-    /**
      * Issue #505, phase 2a: which device counts for each value ({@code device_values}) through a backup: a round trip, an older
      * backup without it (its main device counts, the phone's rows stay), unknown keys and words left out.
      */
@@ -701,6 +695,18 @@ public class RestorePipelineTest {
         p.setDeviceValues(app.openring.core.DeviceValues.set(p.deviceValues(), app.openring.core.DeviceValues.HEART, app.openring.core.MainDevice.WATCH,
                 app.openring.core.MainDevice.RING, true, true));
         check("#505 values: Best for each and a row are saved", "main=best|heart=watch".equals(p.deviceValues()), p.deviceValues());
+        // demo mode keeps its own choices (review of #664): a demo tap never changes the person's, and the backup holds the person's
+        p.setDemo(true);
+        check("#505 values: demo mode starts without choices", p.deviceValues() == null && "main=best|heart=watch".equals(p.deviceValuesReal()), p.deviceValues());
+        p.setDeviceValues(app.openring.core.DeviceValues.set(p.deviceValues(), app.openring.core.DeviceValues.SLEEP, app.openring.core.MainDevice.WATCH,
+                app.openring.core.MainDevice.RING, true, true));
+        java.io.ByteArrayOutputStream inDemo = new java.io.ByteArrayOutputStream();
+        Backup.write(c, inDemo, false);
+        org.json.JSONObject dv = new org.json.JSONObject(new String(PipelineTest.zipEntry(inDemo.toByteArray(), "openring-backup.json"), "UTF-8")).getJSONObject("device_values");
+        check("#505 values: a backup in demo mode holds the person's choices, not the demo's", "sleep=watch".equals(p.deviceValues())
+                && "best".equals(dv.optString("main")) && "watch".equals(dv.optString("heart")) && !dv.has("sleep"), dv);
+        p.setDemo(false);
+        check("#505 values: the person's choices are back after the demo", "main=best|heart=watch".equals(p.deviceValues()), p.deviceValues());
         java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
         Backup.write(c, ko, false);
         String json = new String(PipelineTest.zipEntry(ko.toByteArray(), "openring-backup.json"), "UTF-8");
@@ -748,6 +754,12 @@ public class RestorePipelineTest {
         check("#505 values: no event written", app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events") == events, null);
     }
 
+    /**
+     * Which device each chart shows (issue #505, phase 1b): the person's choices travel with a backup key by key, never the demo's;
+     * an older backup without them keeps the phone's choices (Main device on a new phone); a tab the backup does not name is Main
+     * device; a broken value keeps only real keys and words; Reset layout puts them back; demo mode keeps its own. Display only:
+     * the history is not touched.
+     */
     static void charts505() throws Exception {
         Context c = PipelineTest.freshDb("openring505-charts");
         app.openring.data.Prefs p = app.openring.data.Prefs.of(c);

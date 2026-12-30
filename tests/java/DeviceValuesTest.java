@@ -74,6 +74,19 @@ public class DeviceValuesTest {
         check("keys", "sleep".equals(DeviceValues.key(DeviceValues.SLEEP)) && "heart".equals(DeviceValues.key(DeviceValues.HEART))
                 && DeviceValues.key(DeviceValues.STEPS) == null && DeviceValues.key(DeviceValues.WORKOUTS) == null);
         check("Choice.all and single", DeviceValues.Choice.all(W).single() && DeviceValues.Choice.all(W).night == W && !new DeviceValues.Choice(R, W, R).single());
+        // a tap on a top chip drops a row that now equals the new default (review of #664): on Best for each, Sleep on the watch;
+        // then Watch (the row now shows as the default, without "Your choice"); then Ring: no row comes back
+        String seq = DeviceValues.set(DeviceValues.withBest(null, true), DeviceValues.SLEEP, W, MainDevice.defaultMain(true, true, false), true, true);
+        eq("pick: Best for each with Sleep on the watch", seq, "main=best|sleep=watch");
+        seq = DeviceValues.pick(seq, false, W, true, true);
+        eq("pick: then Watch: the row equals the watch's default and is dropped", seq, null);
+        eq("pick: the status then", DeviceValues.status(DeviceValues.top(seq, W), W, seq, true, true), "Watch");
+        seq = DeviceValues.pick(seq, false, R, true, true);
+        eq("pick: then Ring: no sleep from the watch comes back", DeviceValues.status(DeviceValues.top(seq, R), R, seq, true, true), "Ring");
+        check("pick: then Ring: nothing saved, sleep from the ring", seq == null && DeviceValues.choice(seq, R, true, true).night == R);
+        eq("pick: a row that differs from the new default stays", DeviceValues.pick("heart=watch", true, R, true, true), "main=best|heart=watch");
+        eq("pick: a device picked over Best for each drops the row it now gives", DeviceValues.pick("main=best|heart=watch|sleep=watch", false, W, true, true), null);
+        eq("pick: the phone as main device keeps a watch row (sleep's default is then the ring)", DeviceValues.pick("sleep=watch", false, P, true, true), "sleep=watch");
         check("rowDefault: workouts from the watch only, steps the main device", DeviceValues.rowDefault(DeviceValues.WORKOUTS, R, true, true) == W
                 && DeviceValues.rowDefault(DeviceValues.WORKOUTS, R, true, false) == -1 && DeviceValues.rowDefault(DeviceValues.STEPS, P, true, true) == P
                 && DeviceValues.rowDefault(DeviceValues.SLEEP, P, false, false) == -1);
@@ -157,9 +170,6 @@ public class DeviceValuesTest {
                     same = false;
                     why.append("default ").append(c[0]).append('/').append(m).append(' ');
                 }
-                // a row equal to the main device: the same
-                MainDevice.Day eq = MainDevice.of(new DeviceValues.Choice(m, m, m), d, from, to, z, r, w, null);
-                same &= WatchTest.srcPrint(old).equals(WatchTest.srcPrint(eq));
             }
             // heart rate from the ring, steps from the watch: the watch's steps and night, the ring's line, exactly
             MainDevice.Day hs = MainDevice.of(new DeviceValues.Choice(W, R, W), d, from, to, z, r, w, null);
@@ -240,6 +250,11 @@ public class DeviceValuesTest {
         eq("row line: heart rate on the watch, changed", DeviceValues.rowLine(DeviceValues.HEART, W, R, true),
                 "Your watch measures about every 10 to 30 minutes; your ring fills the time the watch was not worn. Your choice. Tap Ring to go back.");
         eq("row line: steps", DeviceValues.rowLine(DeviceValues.STEPS, R, R, false), "Follows the main device above; the others fill the time it was not worn.");
+        eq("row line: steps with Best for each (no main device chip lit)", DeviceValues.rowLine(DeviceValues.STEPS, R, R, false, true),
+                "For now from your ring; the others fill the time it was not worn.");
+        eq("row line: steps with Best for each and only a watch and the phone", DeviceValues.rowLine(DeviceValues.STEPS, W, W, false, true),
+                "For now from your watch; the others fill the time it was not worn.");
+        eq("row line: sleep with Best for each is its own line", DeviceValues.rowLine(DeviceValues.SLEEP, R, R, false, true), DeviceValues.rowLine(DeviceValues.SLEEP, R, R, false));
         eq("row line: workouts", DeviceValues.rowLine(DeviceValues.WORKOUTS, W, W, false), "Only your watch records workouts.");
         eq("names", DeviceValues.name(DeviceValues.SLEEP) + "|" + DeviceValues.name(DeviceValues.HEART) + "|" + DeviceValues.name(DeviceValues.STEPS) + "|"
                 + DeviceValues.name(DeviceValues.WORKOUTS) + "|" + DeviceValues.name(9), "Sleep and its stages|Heart rate of the day|Steps|Workouts|Sleep and its stages");
@@ -248,12 +263,15 @@ public class DeviceValuesTest {
         for (int v = 0; v < 4; v++) for (int dv : new int[] {R, W}) {
             all.add(DeviceValues.rowLine(v, dv, R, true));
             all.add(DeviceValues.rowLine(v, dv, W, false));
+            all.add(DeviceValues.rowLine(v, dv, W, false, true));
         }
         all.add(MainDevice.RING_FOR_SLEEP);
         all.add(app.openring.ui.Explain.MAIN_BEST);
         for (String t : all) plain &= !t.contains(" - ") && !t.contains("\u2013") && !t.contains("\u2014") && !t.contains("--");
         check("texts are plain (no dashes)", plain);
-        eq("explain text for Best for each", app.openring.ui.Explain.MAIN_BEST, "Each value comes from the device that measures it best (the rows below). When that device was not worn, "
-                + "another one fills the time, and the screen says so. Switching changes only what is shown, nothing stored.");
+        eq("explain text for Best for each: sleep and heart rate, steps keep their device for now", app.openring.ui.Explain.MAIN_BEST,
+                "Sleep and the heart rate of the day come from the device that measures them best (the rows below); steps keep "
+                + "their device of before for now. When a device was not worn, another one fills the time, and the screen says so. Switching changes only "
+                + "what is shown, nothing stored.");
     }
 }
