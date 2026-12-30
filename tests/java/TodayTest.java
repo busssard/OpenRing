@@ -99,6 +99,11 @@ public class TodayTest {
         eq("updates", SettingsBlocks.updatesStatus("2.0.19"), "Open Ring 2.0.19 installed");
         eq("updates without a version", SettingsBlocks.updatesStatus(""), "Open Ring");
         eq("about", SettingsBlocks.aboutStatus("2.0.19"), "Open Ring 2.0.19, not a medical device");
+        // #653: About names the license and the source, in plain text without dashes as punctuation
+        String lic = SettingsBlocks.LICENSE_LINE;
+        check("about: names the AGPL 3.0 or later", lic.contains("AGPL 3.0 or later"));
+        check("about: links the source", lic.contains("https://github.com/busssard/OpenRing"));
+        check("about: no dashes as punctuation", !lic.contains(" - ") && !lic.contains("\u2013") && !lic.contains("\u2014"));
         eq("profile, female", SettingsBlocks.profileStatus(34, 1, 62, 168), "34 years, female, 62 kg, 168 cm");
         eq("profile, male", SettingsBlocks.profileStatus(51, 0, 80, 180), "51 years, male, 80 kg, 180 cm");
         eq("profile, not said", SettingsBlocks.profileStatus(30, 2, 70, 175), "30 years, 70 kg, 175 cm");

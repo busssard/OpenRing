@@ -333,8 +333,22 @@ public final class Charts {
          * measures only now and then, and a line across a long gap would show values nobody measured.
          */
         public Hypnogram heart(java.util.List<long[]> points) {
+            heartDense = false;
             heart = points == null || points.isEmpty() ? null : points;
             setContentDescription(heart == null ? null : "Sleep stages and heart rate through the night, touch to read them");
+            return this;
+        }
+
+        /** The heart rate band holds a dense line (the ring's, every few minutes): dots only for readings that stand alone. */
+        private boolean heartDense;
+
+        /**
+         * As {@link #heart} for a dense line such as the ring's heart rate of its night (issue #505, phase 1b2, review of #568):
+         * joined as there, but a dot only where a reading stands alone, so the line does not become a row of dots.
+         */
+        public Hypnogram heartLine(java.util.List<long[]> points) {
+            heart(points);
+            heartDense = true;
             return this;
         }
 
@@ -447,8 +461,199 @@ public final class Charts {
             }
         }
 
+        // ---- Both (issue #505, phase 1b2): the ring's stage rows above the watch's, on one time axis over both nights ----
+        private app.openring.core.BothStages.Row rowA, rowB;
+        private double axFrom = Double.NaN, axTo = Double.NaN;
+        /** Times left out of the first row's device (the ring's, issue #254): its readout says "left out" there. */
+        private app.openring.core.analysis.LeftOut leftA;
+        /** Both on the watch's page: the heart rate of each device in the band under the rows (ring first), else null. */
+        private app.openring.core.analysis.TS heartTsA, heartTsB;
+        private java.util.List<long[]> heartA, heartB;
+
+        /**
+         * Draws two stage rows, {@code a} above {@code b}, each night as stored at its own times on the axis {@code from} to
+         * {@code to} (nothing stitched or smoothed); touch reads the stage of each at that minute ({@code core/BothStages.tip}).
+         * The chart's own stages and times (the constructor's) are not drawn in this mode.
+         */
+        public Hypnogram both(app.openring.core.BothStages.Row a, app.openring.core.BothStages.Row b, double from, double to) {
+            rowA = a;
+            rowB = b;
+            axFrom = from;
+            axTo = to;
+            setContentDescription("Sleep stages of the ring and the watch through the night, touch to read both");
+            return this;
+        }
+
+        /** Times left out because someone else wore the ring (issue #254), each {start, stop}: the ring's row reads "left out" there. */
+        public Hypnogram leftOut(java.util.List<double[]> rows) {
+            leftA = rows == null || rows.isEmpty() ? null : app.openring.core.analysis.LeftOut.of(rows);
+            return this;
+        }
+
+        /** With {@link #both} on the watch's page: the ring's heart rate ({@code a}, violet) and the watch's ({@code b}, blue) in a band under the rows. */
+        public Hypnogram hearts(app.openring.core.analysis.TS a, app.openring.core.analysis.TS b) {
+            heartTsA = a == null ? new app.openring.core.analysis.TS() : a;
+            heartTsB = b == null ? new app.openring.core.analysis.TS() : b;
+            heartA = app.openring.core.BothStages.points(heartTsA);
+            heartB = app.openring.core.BothStages.points(heartTsB);
+            setContentDescription("Sleep stages and heart rate of the ring and the watch through the night, touch to read both");
+            return this;
+        }
+
+        private static int lvOf(int s, boolean lightRem) {
+            if (!lightRem) return level(s);
+            return s == 4 ? 0 : s == 3 || s == 2 ? 1 : s == 1 ? 2 : -1;
+        }
+
+        private float axX(double t, float labelW, float w) {
+            return labelW + (float) ((t - axFrom) / (axTo - axFrom)) * (w - labelW);
+        }
+
+        /** One device's stage rows from {@code top}, {@code rowH} each, its name above them in its colour. */
+        private void drawRows(Canvas cv, app.openring.core.BothStages.Row row, float top, float rowH, float labelW, float w) {
+            Paint head = new Paint(txt);
+            head.setColor(BothViews.color(row.device));
+            head.setTypeface(Ui.MEDIUM);
+            cv.drawText(app.openring.core.MainDevice.label(row.device), 0, top - Ui.dp(getContext(), 3), head);
+            int rows = row.lightRem ? 3 : 4;
+            String[] names = row.lightRem ? new String[] {"Awake", "Light", "Deep"} : new String[] {"Awake", "REM", "Light", "Deep"};
+            cv.drawLine(labelW, top, w, top, grid);
+            for (int i = 0; i < rows; i++) {
+                if (row.lightRem && i == 1) {
+                    cv.drawText("Light and", 0, top + rowH * i + rowH * 0.45f, txt);
+                    cv.drawText("REM", 0, top + rowH * i + rowH * 0.45f + txt.getTextSize() * 1.1f, txt);
+                } else {
+                    cv.drawText(names[i], 0, top + rowH * i + rowH * 0.62f, txt);
+                }
+                cv.drawLine(labelW, top + rowH * (i + 1), w, top + rowH * (i + 1), grid);
+            }
+            int n = row.stages.length;
+            if (n == 0 || !(row.end > row.start)) return;
+            double ep = (row.end - row.start) / n;
+            float rad = Math.min(rowH * 0.25f, Ui.dp(getContext(), 3));
+            Paint link = new Paint(Paint.ANTI_ALIAS_FLAG);
+            link.setStrokeWidth(Ui.dp(getContext(), 1.2f));
+            link.setColor(Ui.alpha(Ui.TEXT_2, 0.45f));
+            int prevLevel = -1;
+            for (int k = 0; k < n; k++) {
+                int lv = lvOf(row.stages[k], row.lightRem);
+                if (lv >= 0 && prevLevel >= 0 && lv != prevLevel) {
+                    float x = axX(row.start + k * ep, labelW, w);
+                    cv.drawLine(x, top + rowH * prevLevel + rowH * 0.5f, x, top + rowH * lv + rowH * 0.5f, link);
+                }
+                if (lv >= 0) prevLevel = lv;
+            }
+            int i = 0;
+            while (i < n) {
+                int s = row.stages[i];
+                int j = i;
+                while (j < n && row.stages[j] == s) j++;
+                int lv = lvOf(s, row.lightRem);
+                if (lv >= 0) {
+                    p.setColor(row.lightRem && s == 3 ? Ui.STAGE_LIGHT : color(s));
+                    r.set(axX(row.start + i * ep, labelW, w), top + rowH * lv + rowH * 0.18f, axX(row.start + j * ep, labelW, w), top + rowH * lv + rowH * 0.82f);
+                    cv.drawRoundRect(r, rad, rad, p);
+                }
+                i = j;
+            }
+        }
+
+        /** Both with two rows: the ring's above the watch's, the heart rate band under them on the watch's page, one time axis. */
+        private void drawBoth(Canvas cv) {
+            Context c = getContext();
+            float w = getWidth(), h = getHeight();
+            float labelW = Ui.dp(c, 44);
+            float axisBottom = h - Ui.dp(c, 18);
+            boolean withHr = heartA != null && heartB != null;
+            float stagesBottom = withHr ? axisBottom * 0.72f : axisBottom;
+            float head = Ui.dp(c, 14), between = Ui.dp(c, 8);
+            int rowsA = rowA.lightRem ? 3 : 4, rowsB = rowB.lightRem ? 3 : 4;
+            float rowH = Math.max(1, (stagesBottom - 2 * head - between) / (rowsA + rowsB));
+            float topA = head, topB = head + rowsA * rowH + between + head;
+            boolean axis = axTo > axFrom;
+            if (axis && !life.isEmpty()) {
+                final float lw = labelW, ww = w;
+                drawLife(cv, c, life, 0, axisBottom, labelW, w, lifeFill, lifeLabel, new X() {
+                    @Override
+                    public float at(double t) {
+                        return axX(t, lw, ww);
+                    }
+                });
+            }
+            if (axis) {
+                drawRows(cv, rowA, topA, rowH, labelW, w);
+                drawRows(cv, rowB, topB, rowH, labelW, w);
+                if (!Double.isNaN(markAt) && markAt > axFrom && markAt < axTo) {
+                    float x = axX(markAt, labelW, w);
+                    cv.drawLine(x, 0, x, axisBottom, mark);
+                }
+                if (withHr) drawHearts(cv, labelW, w, stagesBottom + Ui.dp(c, 12), axisBottom - Ui.dp(c, 4));
+                if (!Float.isNaN(scrubX)) {
+                    double t = axFrom + Math.max(0, Math.min(1, (scrubX - labelW) / (w - labelW))) * (axTo - axFrom);
+                    // the time rounded to the minute once, in core, and the clock and both stages read that minute (review of #568)
+                    String label = app.openring.core.BothStages.tip(zone, rowA, leftA, rowB, t);
+                    if (withHr) label += "\n" + app.openring.core.BothStages.heartTip(heartTsA, leftA, heartTsB, t);
+                    if (!life.isEmpty()) label += lifeAt(life, t, (axTo - axFrom) / Math.max(1, w - labelW) * Ui.dp(c, 6), zone);
+                    drawTip(cv, Math.max(labelW, Math.min(w, scrubX)), Ui.dp(c, 20), axisBottom, label);
+                }
+            }
+            txt.setTextAlign(Paint.Align.LEFT);
+            cv.drawText(clock(axFrom), labelW, h - Ui.dp(c, 3), txt);
+            txt.setTextAlign(Paint.Align.RIGHT);
+            cv.drawText(clock(axTo), w, h - Ui.dp(c, 3), txt);
+            txt.setTextAlign(Paint.Align.CENTER);
+            cv.drawText(clock((axFrom + axTo) / 2), labelW + (w - labelW) / 2, h - Ui.dp(c, 3), txt);
+            txt.setTextAlign(Paint.Align.LEFT);
+        }
+
+        /** The band of {@link #hearts} from {@code top} to {@code bot}: each device in its colour, lines only across short gaps. */
+        private void drawHearts(Canvas cv, float labelW, float w, float top, float bot) {
+            long lo = Long.MAX_VALUE, hi = Long.MIN_VALUE;
+            for (java.util.List<long[]> pts : java.util.Arrays.asList(heartA, heartB)) {
+                for (long[] q : pts) {
+                    lo = Math.min(lo, q[1]);
+                    hi = Math.max(hi, q[1]);
+                }
+            }
+            if (lo > hi) return;
+            long span = Math.max(10, hi - lo);
+            double mid = (hi + lo) / 2.0;
+            double vlo = mid - span / 2.0, vhi = mid + span / 2.0;
+            cv.drawText(hi + " bpm", 0, top + Ui.dp(getContext(), 8), txt);
+            cv.drawText(String.valueOf(lo), 0, bot, txt);
+            cv.drawLine(labelW, bot, w, bot, grid);
+            float rad = Ui.dp(getContext(), 2);
+            int[] devices = {app.openring.core.MainDevice.RING, app.openring.core.MainDevice.WATCH};
+            java.util.List<java.util.List<long[]>> all = java.util.Arrays.asList(heartA, heartB);
+            for (int d = 0; d < 2; d++) {
+                java.util.List<long[]> pts = all.get(d);
+                Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG), dt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                ln.setColor(BothViews.color(devices[d]));
+                ln.setStrokeWidth(Ui.dp(getContext(), 1.5f));
+                dt.setColor(BothViews.color(devices[d]));
+                for (int i = 0; i < pts.size(); i++) {
+                    long[] q = pts.get(i);
+                    if (q[0] < axFrom || q[0] > axTo) continue;
+                    float x = axX(q[0], labelW, w);
+                    float y = bot - (float) ((q[1] - vlo) / (vhi - vlo)) * (bot - top);
+                    boolean joinPrev = i > 0 && q[0] - pts.get(i - 1)[0] <= HEART_JOIN_S && pts.get(i - 1)[0] >= axFrom;
+                    if (joinPrev) {
+                        long[] pq = pts.get(i - 1);
+                        cv.drawLine(axX(pq[0], labelW, w), bot - (float) ((pq[1] - vlo) / (vhi - vlo)) * (bot - top), x, y, ln);
+                    }
+                    boolean joinNext = i + 1 < pts.size() && pts.get(i + 1)[0] - q[0] <= HEART_JOIN_S;
+                    // the watch's readings as dots (as on its own chart), the ring's line only where a reading stands alone
+                    if (devices[d] == app.openring.core.MainDevice.WATCH || !joinPrev && !joinNext) cv.drawCircle(x, y, rad, dt);
+                }
+            }
+        }
+
         @Override
         protected void onDraw(Canvas cv) {
+            if (rowA != null && rowB != null) {
+                drawBoth(cv);
+                return;
+            }
             float w = getWidth(), h = getHeight();
             float labelW = Ui.dp(getContext(), 44);
             float bottom = h - Ui.dp(getContext(), 18);
@@ -554,11 +759,15 @@ public final class Charts {
             float rad = Ui.dp(getContext(), 2);
             float px = Float.NaN, py = Float.NaN;
             long pt = 0;
-            for (long[] p : heart) {
+            for (int i = 0; i < heart.size(); i++) {
+                long[] p = heart.get(i);
                 float x = labelW + (float) ((p[0] - start) / (end - start)) * (w - labelW);
                 float y = bot - (float) ((p[1] - vlo) / (vhi - vlo)) * (bot - top);
-                if (!Float.isNaN(px) && p[0] - pt <= HEART_JOIN_S) cv.drawLine(px, py, x, y, hrLine);
-                cv.drawCircle(x, y, rad, hrDot);
+                boolean joinPrev = !Float.isNaN(px) && p[0] - pt <= HEART_JOIN_S;
+                if (joinPrev) cv.drawLine(px, py, x, y, hrLine);
+                boolean joinNext = i + 1 < heart.size() && heart.get(i + 1)[0] - p[0] <= HEART_JOIN_S;
+                // every reading of the watch gets its dot (today's chart); a dense line only where a reading stands alone
+                if (!heartDense || !joinPrev && !joinNext) cv.drawCircle(x, y, rad, hrDot);
                 px = x;
                 py = y;
                 pt = p[0];

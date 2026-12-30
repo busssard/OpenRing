@@ -7,8 +7,11 @@ found, under which license, and how much work a driver would be. [DEVICES.md](DE
 today; this page is for whoever builds the next driver.
 
 **Rules for using this page**
-* Facts only, in our own words. Gadgetbridge and OpenStrap are AGPL, some notes are GPL, PolyForm Noncommercial or
-  have no license: their code is never copied. UUIDs, message numbers and byte layouts are facts and may be used.
+* Copying code: Open Ring is AGPL 3.0 or later from #653 on, so code under AGPL 3.0, GPL 3.0, GPL 2.0 or later, LGPL,
+  MIT, Apache 2.0 or BSD (2 or 3 clause) may be copied (for example from Gadgetbridge and OpenStrap, both AGPL 3.0): keep the file's
+  own copyright header and add the project to [NOTICE](../NOTICE) (project, link, license, copyright line, files).
+  Code with no license, a noncommercial license (PolyForm Noncommercial) or GPL 2.0 only or the old 4 clause BSD (neither can be
+  combined with AGPL 3.0) still gives facts only: UUIDs, message numbers and byte layouts, in our own words.
 * A device is only "tested" once someone wore it with Open Ring ([DEVICES.md](DEVICES.md) links the proof).
 * New findings go here (with the source and the date), so the next session does not search again.
 * The Device check (Settings, Watch, *Check a ring or watch*, nightly only) makes a report that helps fill the gaps for
@@ -20,7 +23,7 @@ then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitb
 Research for issue #418, 19 November 2026. Research only, no app code. Every protocol claim has a source link.
 "Unknown" means I found nothing public, not that it is impossible.
 
-How to read the licenses: Gadgetbridge is AGPL 3.0 ([LICENSE in the mirror](https://github.com/Freeyourgadget/Gadgetbridge)), so its code is never copied; we only use the facts (UUIDs, opcodes, byte layouts) written in our own words. The same applies to GPL code, to PolyForm Noncommercial code and to repositories without a license. MIT code could legally be reused, but Open Ring writes its own code anyway.
+How to read the licenses: Gadgetbridge is AGPL 3.0 ([LICENSE in the mirror](https://github.com/Freeyourgadget/Gadgetbridge)). Since #653 Open Ring is AGPL 3.0 or later too, so code from Gadgetbridge, from GPL 3.0 or GPL 2.0 or later projects and from MIT, Apache 2.0 or BSD (2 or 3 clause) projects may be copied, with the file's own copyright header kept and the project listed in [NOTICE](../NOTICE). Code with a noncommercial license (PolyForm Noncommercial), GPL 2.0 only and 4 clause BSD code (neither can be combined with AGPL 3.0) and repositories without a license still give facts only (UUIDs, opcodes, byte layouts), written in our own words. The notes on this page were written before #653, so where they say "facts only" next to AGPL or GPL, that is what was done then, not a limit now.
 
 Prices: CHF from galaxus.ch where I could see them (19 November 2026), otherwise the launch price in the source. Popularity is a rough judgement from shop listings and press, not sales figures (none are public).
 
@@ -216,12 +219,43 @@ Next after those: Samsung Galaxy Ring (open gate, MIT notes, but most records un
 * Only the old ANT based Fitbit Ultra (2011) was ever read openly.
 * **Verdict:** blocked, like the Amazfit Helio Ring above.
 
+### 6.4 Garmin watches (Forerunner, Fenix, Instinct, Venu, vivoactive, vivosmart, Epix, Enduro) (21 December 2026)
+
+* **Open, documented, large.** Gadgetbridge reads about 100 Garmin models (experimental) without Garmin Connect and
+  documents the protocol ([protocol page](https://gadgetbridge.org/internals/specifics/garmin-protocol/),
+  [devices](https://gadgetbridge.org/basics/topics/garmin/); AGPL: facts only). Further implementations built on the same
+  facts: garmin-proto-lab (a clean room Python reference), OpenGarmin and garmin_sync_ios (iOS ports), garmin-bridge (Linux).
+* **Transport:** newer watches have one service `6A4E2800-667B-11E3-949A-0800200C9A66` with write and notify pairs
+  2820/2810, 2821/2811, 2822/2812 (Venu 3 and newer add 2823/2813, 2824/2814). On it runs a multiplexer ("Multi-Link",
+  newer watches a reliable variant "MLR" with acknowledgements about 10 to 20 ms after receiving and a resend timeout of
+  1 s doubling up to 20 s). Handle 0 manages services: register REGISTRATION to learn the watch's services, then GFDI
+  (service 1) and optionally KEEP_ALIVE. Packets are at most 20 bytes on the plain variant. Older watches use separate
+  characteristics per kind of data (a first protocol generation, less documented).
+* **GFDI messages:** COBS encoded (Garmin's variant, chunks up to 254 bytes, a leading and trailing 0x00), then a two
+  byte length (including length and CRC), a two byte message type, the data, a CRC-16. Answers are type 5000 with a status
+  byte: 0x00 ack, 0x01 nak, 0x02 unknown or not supported; answers are not acknowledged. Message types are numbered from
+  5000 (for example 5007 directory filter, 5008 set file flags with ARCHIVE 0x10, ERASE 0x20, WRITE 0x40, READ 0x80).
+  Newer watches carry protobuf messages ("Smart" messages) inside GFDI for settings and some data.
+* **Device information:** REGISTRATION answers the supported services, the multi link version, and product number,
+  firmware and a unit id (which identifies the device to Garmin's servers; never sent anywhere by Open Ring).
+* **Health data:** downloaded as FIT files (a public, documented format): daily monitoring files (steps, heart rate,
+  intensity), and on newer models sleep, HRV, SpO2, stress and respiration. Open Ring would decode only the record types
+  it needs, in its own code.
+* **Pairing:** many models pair without the official app; some must be put into "Pair phone" mode first (Forerunner 165),
+  and some are reported to need Garmin Connect once before (Instinct 2S, Fenix 5 Plus, Fenix 5X Plus, Gadgetbridge issue
+  #3963). Garmin's own authentication (a register status "pending auth", an auth service id 14) is not described publicly.
+* **What Garmin computes itself:** Body Battery, Training Readiness, stress score; Open Ring shows its own scores from the
+  raw values instead.
+* **Effort:** large (multiplexer, framing, file transfer, FIT decoder), in phases; needs a real Garmin watch to test.
+  Plan: [#570](https://github.com/busssard/OpenRing/issues/570).
+
 ## 7. Order of work (8 December 2026)
 
 1. Withings ScanWatch 2 (the owner buys one; #469).
 2. QRing rings (Colmi and rebrands): cheapest test ring, open protocol, one driver for many brands.
 3. RingConn Gen 2 and later: the most sold ring after Oura on Galaxus; per connection SM3 challenge.
 4. WHOOP 4.0 and 5.0: open, used bands are cheap.
+4b. Garmin watches (#570): open and widely owned, but the largest driver; as soon as a Garmin is there to test with.
 5. Ultrahuman Ring Air.
 6. Samsung Galaxy Ring, once its health records are decoded publicly.
 

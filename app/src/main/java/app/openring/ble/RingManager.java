@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.locks.ReentrantLock;
 
 import app.openring.core.ConnectPlan;
+import app.openring.core.EventCodec;
 import app.openring.core.Hex;
 import app.openring.core.LiveTimers;
 import app.openring.core.ModeRestore;
@@ -942,7 +943,7 @@ public final class RingManager {
         long now = System.currentTimeMillis() / 1000;
         int tzHalf = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1800000;
         long ringNow = c.syncTime(now, tzHalf);
-        if (db.count("SELECT COUNT(*) FROM events WHERE tag = 66") == 0) {
+        if (db.count("SELECT COUNT(*) FROM events WHERE tag = " + EventCodec.TIME_SYNC) == 0) {
             // no time anchor yet: the forced form, which a measuring ring may not skip (OpenStrap)
             try {
                 c.requestTag(Protocol.syncTimeForced(now, tzHalf), 0x13);
