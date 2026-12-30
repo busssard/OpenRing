@@ -299,6 +299,12 @@ public class LayoutTest {
 
     /** Which device each chart shows (issue #505, phase 1b, core/ChartDevices): per chart key, Main device saves nothing. */
     static void charts() {
+        // #661: the legend only under Both of a two line chart, never under the night chart's named rows
+        eq("charts legend: Both of two lines shows it", ChartDevices.legend(ChartDevices.BOTH, false), ChartDevices.LEGEND_SHOWN);
+        for (int k : new int[] {ChartDevices.MAIN, ChartDevices.RING, ChartDevices.WATCH, 9})
+            eq("charts legend: choice " + k + " of two lines keeps its room", ChartDevices.legend(k, false), ChartDevices.LEGEND_ROOM);
+        for (int k = 0; k < ChartDevices.count(); k++)
+            eq("charts legend: the night chart's rows never have it, choice " + k, ChartDevices.legend(k, true), ChartDevices.LEGEND_GONE);
         eq("charts: nothing saved, nothing parsed", ChartDevices.parse(null).size() + ChartDevices.parse("").size(), 0);
         eq("charts: a key without a choice is Main device", ChartDevices.get(null, "heart rate"), ChartDevices.MAIN);
         String s = ChartDevices.set(null, "heart rate today", ChartDevices.BOTH);

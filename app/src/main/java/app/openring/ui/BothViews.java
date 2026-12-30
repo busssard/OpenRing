@@ -69,7 +69,8 @@ final class BothViews {
             notes[i] = Ui.text(c, ChartDevices.note(i, rows), 11, Ui.TEXT_3, Ui.REGULAR);
             note.addView(notes[i], new android.widget.FrameLayout.LayoutParams(-1, -2));
         }
-        // the legend keeps its room under every choice, shown only for Both (the two lines' colours)
+        // the legend keeps its room under every choice, shown only for Both (the two lines' colours); a chart of two named rows
+        // (the night chart) has none, its rows carry the names (#661)
         final View legend = legend(c, MainDevice.RING, MainDevice.WATCH);
         final Runnable[] show = new Runnable[1];
         show[0] = new Runnable() {
@@ -84,7 +85,8 @@ final class BothViews {
                 holder.removeAllViews();
                 BothDevices.Lines l = BothDevices.lines(k, true, main, ring, watch);
                 holder.addView(draw.chart(l), Ui.sized(c, -1, heightsDp[l.shown]));
-                legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE);
+                int lg = ChartDevices.legend(l.both() ? ChartDevices.BOTH : ChartDevices.MAIN, rows);
+                legend.setVisibility(lg == ChartDevices.LEGEND_SHOWN ? View.VISIBLE : lg == ChartDevices.LEGEND_ROOM ? View.INVISIBLE : View.GONE);
             }
         };
         for (int i = 0; i < chips.length; i++) {

@@ -145,6 +145,19 @@ public final class ChartDevices {
         return both ? valid(choice) : MAIN;
     }
 
+    /** The legend under a chart: not there at all ({@link #LEGEND_GONE}), its room kept but empty, or shown. */
+    public static final int LEGEND_GONE = 0, LEGEND_ROOM = 1, LEGEND_SHOWN = 2;
+
+    /**
+     * The "Ring, Watch" legend under a chart for the choice drawn ({@code shown}): shown only for Both on a chart of two lines in
+     * the devices' colours, its room kept under the other choices so the page does not move. A chart that draws Both as two
+     * named rows ({@code rows}, the night chart) never has the legend: the rows carry the names (#661).
+     */
+    public static int legend(int shown, boolean rows) {
+        if (rows) return LEGEND_GONE;
+        return valid(shown) == BOTH ? LEGEND_SHOWN : LEGEND_ROOM;
+    }
+
     /** Every text of the chips, for the tests. */
     public static String[] texts() {
         String[] out = new String[CHIPS.length + MENU.length + NOTES.length + 2];

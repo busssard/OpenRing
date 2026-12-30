@@ -48,16 +48,18 @@ public final class BothStages {
         /**
          * The stage the readout names for the minute shown as {@code tm} (a time rounded to the minute, {@code WakeUps.roundMin}):
          * the stage at {@code tm}, but awake when any step of the night that overlaps that minute ({@code tm} 30 s either side)
-         * is awake, so a wake shorter than a minute (the ring steps every 30 s) is never hidden by rounding to the minute. -1
-         * when that minute is outside the night.
+         * is awake, so a wake shorter than a minute (the ring steps every 30 s) is never hidden by rounding to the minute. A row
+         * whose steps are a minute or longer (the watch) has no such short wake: it gives the stage at {@code tm}, as drawn, so a
+         * one minute wake reads as awake at one minute, not two (#660). -1 when that minute is outside the night.
          */
         public int minute(double tm) {
             int s = at(tm);
             int n = stages.length;
             if (s == 4 || n == 0 || Double.isNaN(tm) || !(end > start)) return s;
+            double ep = (end - start) / n;
+            if (ep >= 2 * HALF_MINUTE) return s;
             double a = tm - HALF_MINUTE, b = tm + HALF_MINUTE;
             if (b <= start || a >= end) return s;
-            double ep = (end - start) / n;
             int k0 = Math.max(0, (int) Math.floor((a - start) / ep)), k1 = Math.min(n - 1, (int) Math.ceil((b - start) / ep) - 1);
             for (int k = k0; k <= k1; k++) if (stages[k] == 4) return 4;
             return s;

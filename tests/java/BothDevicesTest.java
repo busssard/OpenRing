@@ -75,6 +75,8 @@ public class BothDevicesTest {
         wakes1b2();
         numbersStay1b2();
         sourcePins1b2();
+        watchMinute660();
+        legendPin661();
         System.out.println("both devices: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -943,6 +945,47 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
     }
 
     /** The pages' numbers read the shown night, never the rows a choice draws; the chips use the core rule. Pinned in the source. */
+    /**
+     * #660 (review of #568): the watch steps every minute, so a one minute wake reads as awake at exactly one rounded minute,
+     * light at the minutes before and after, as drawn. The ring's 30 s steps keep the rule that a wake shorter than a minute is
+     * never hidden by rounding.
+     */
+    static void watchMinute660() {
+        double s = 1_767_000_000; // a whole minute
+        int[] st = fill(30, 2);
+        st[10] = 4;
+        app.openring.core.BothStages.Row w = new app.openring.core.BothStages.Row(W, st, s, s + 30 * 60, false);
+        check("#660 watch: the awake minute reads awake", w.minute(s + 10 * 60) == 4);
+        check("#660 watch: the minute before reads light", w.minute(s + 9 * 60) == 2);
+        check("#660 watch: the minute after reads light (was awake)", w.minute(s + 11 * 60) == 2);
+        int awake = 0;
+        for (int m = 0; m < 30; m++) if (w.minute(s + m * 60) == 4) awake++;
+        eq("#660 watch: one awake minute in the readout for one awake step", awake, 1);
+        check("#660 watch: a two minute step is read as drawn too",
+                new app.openring.core.BothStages.Row(W, new int[] {2, 4, 2}, s, s + 360, false).minute(s + 240) == 2);
+        // the ring: 30 s steps, a 30 s wake in the second half of a minute still reads awake at the minute it rounds to
+        int[] rs = fill(60, 2);
+        rs[21] = 4; // s + 630 to s + 660
+        app.openring.core.BothStages.Row r = new app.openring.core.BothStages.Row(R, rs, s, s + 60 * 30, false);
+        check("#660 ring: a 30 s wake is never hidden by the minute it rounds to", r.minute(s + 11 * 60) == 4);
+        check("#660 ring: the minutes around it stay light", r.minute(s + 10 * 60) == 2 && r.minute(s + 12 * 60) == 2);
+        // word for word: the readout at the minute after the watch's wake
+        int[] ringSt = fill(60, 2);
+        app.openring.core.BothStages.Row ring = new app.openring.core.BothStages.Row(R, ringSt, s, s + 60 * 30, false);
+        String tip = app.openring.core.BothStages.tip(Z, ring, null, w, s + 11 * 60);
+        check("#660 touch: the minute after the wake says watch light: " + tip, tip.endsWith("ring light, watch light"));
+        tip = app.openring.core.BothStages.tip(Z, ring, null, w, s + 10 * 60 + 20);
+        check("#660 touch: at the wake it says watch awake: " + tip, tip.endsWith("ring light, watch awake"));
+    }
+
+    /** #661: the chips' box takes the legend's visibility from {@code ChartDevices.legend}, with the chart's {@code rows}. */
+    static void legendPin661() throws Exception {
+        String v = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/BothViews.java")), "UTF-8");
+        check("#661 the legend follows the core rule with rows", v.contains("int lg = ChartDevices.legend(l.both() ? ChartDevices.BOTH : ChartDevices.MAIN, rows);")
+                && v.contains("lg == ChartDevices.LEGEND_SHOWN ? View.VISIBLE : lg == ChartDevices.LEGEND_ROOM ? View.INVISIBLE : View.GONE")
+                && !v.contains("legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE)"));
+    }
+
     static void sourcePins1b2() throws Exception {
         String sleep = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/SleepPage.java")), "UTF-8");
         check("#505 1b2 Sleep: the chips use the core rule and the chart's key", sleep.contains("app.openring.core.BothStages.both(ring, watch)")
