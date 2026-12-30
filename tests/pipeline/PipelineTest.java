@@ -962,6 +962,8 @@ public class PipelineTest {
         phoneWriteLockReview();
         badges265();
         tilesLayout();
+        // which device counts for each value (issue #505, phase 2a): the night's own device in every route
+        values505();
         phase1a2_252();
         methods383();
         rise252();
@@ -16039,6 +16041,75 @@ public class PipelineTest {
      * nights only, and reading both devices' days and nights (the Sleep and Activity lines) leaves the events, the nights, the day
      * summaries and every watch table exactly as stored.
      */
+    /** Every route of a span of days as one text, for {@link #values505}: the shown nights, Trends' days and the badges' days. */
+    static String routes505(Db db, LocalDate first, LocalDate today, double now, app.openring.data.ShownNights.Devices dev, java.time.ZoneId z) {
+        StringBuilder b = new StringBuilder();
+        for (JSONObject o : app.openring.data.ShownNights.main(db, first, today, dev, app.openring.data.WatchHistory.dayZones(db, z))) {
+            b.append(o.optString("day")).append('/').append(Json.d(o, "start")).append('/').append(Json.d(o, "asleep_min")).append(';');
+        }
+        b.append('|');
+        for (app.openring.core.analysis.Trends.Day x : app.openring.data.TrendDays.read(db, today, now, new java.util.HashSet<String>(), dev, z)) {
+            if (x.date.isBefore(first)) continue;
+            b.append(x.date).append(java.util.Arrays.toString(x.v)).append(java.util.Arrays.toString(x.src)).append(';');
+        }
+        b.append('|');
+        for (app.openring.core.analysis.Badges.Day d : app.openring.data.BadgeDays.read(db, first, today, 0, new java.util.HashSet<String>(), today, now, z, dev)) {
+            b.append(d.sleepScore).append('/').append(d.readiness).append('/').append(d.steps).append('/').append(d.eveningMin).append(';');
+        }
+        return b.toString();
+    }
+
+    /**
+     * Issue #505, phase 2a: the night's own device (Settings, Main device, the Sleep row) in every route besides the Sleep tab (the
+     * Screen tab and badges through ShownNights, Trends). With the default choices the routes are exactly as before; with only
+     * one device a row for the other changes nothing; the Sleep row on the watch gives the nights of the watch as main device.
+     */
+    static void values505() throws Exception {
+        Context c = phone254("openring-values505");
+        java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
+        if (clock.getHour() >= 22) clock = clock.withHour(22).withMinute(0).withSecond(0).withNano(0);
+        else if (clock.getHour() < 7) clock = clock.minusDays(1).withHour(22).withMinute(0).withSecond(0).withNano(0);
+        LocalDate today = clock.toLocalDate();
+        double now = clock.toEpochSecond();
+        app.openring.data.Demo.enter(c, null, today, clock.toEpochSecond());
+        Db demo = Db.get(c);
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        LocalDate first = today.minusDays(20);
+        String before = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        int R = app.openring.core.MainDevice.RING, W = app.openring.core.MainDevice.WATCH;
+        // ring and watch: the default (the night follows the main device) is the route of before, byte for byte
+        String ringOld = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40), z);
+        String ringNew = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40, R), z);
+        check("#505 2a: ring and watch, the default choices: the nights, Trends and badges as before", ringOld.equals(ringNew), null);
+        String watchMain = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(W, true, true, -1, 0, 40), z);
+        String sleepWatch = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40, W), z);
+        // the Sleep row on the watch: the nights of the watch as main device; steps stay the ring's own there in both, as before
+        check("#505 2a: ring and watch, sleep from the watch: the same nights as the watch as main device, and not the ring's",
+                sleepWatch.equals(watchMain) && !sleepWatch.equals(ringOld), null);
+        // one device: a row for a device that is not there changes nothing (ring only, then watch only)
+        String ringOnly = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(R, true, false, -1, 0, 40), z);
+        String ringOnlyRow = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(R, true, false, -1, 0, 40, W), z);
+        check("#505 2a: only the ring: a Sleep row on the watch changes nothing", ringOnly.equals(ringOnlyRow), null);
+        String watchOnly = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(W, false, true, W, 0, 40), z);
+        String watchOnlyRow = routes505(demo, first, today, now, new app.openring.data.ShownNights.Devices(W, false, true, W, 0, 40, R), z);
+        check("#505 2a: only the watch: a Sleep row on the ring changes nothing", watchOnly.equals(watchOnlyRow), null);
+        // the choices through the Prefs a day load reads: no row, or a row for the main device itself, is the main device
+        app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
+        p.setDeviceValues(null);
+        app.openring.core.DeviceValues.Choice none = app.openring.core.DeviceValues.choice(p.deviceValues(), R, true, true);
+        p.setDeviceValues(app.openring.core.DeviceValues.set(p.deviceValues(), app.openring.core.DeviceValues.SLEEP, W, R, true, true));
+        app.openring.core.DeviceValues.Choice row = app.openring.core.DeviceValues.choice(p.deviceValues(), R, true, true);
+        check("#505 2a: the Sleep row is saved and read back", none.single() && none.night == R && row.night == W && row.heart == R && row.steps == R
+                && "sleep=watch".equals(p.deviceValues()), p.deviceValues());
+        // Trends works out again after a switch of the Sleep row (its stamp)
+        check("#505 2a: Trends' stamp changes with the Sleep row", !new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40).key()
+                .equals(new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40, W).key())
+                && new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40).key().equals(new app.openring.data.ShownNights.Devices(R, true, true, -1, 0, 40, R).key()), null);
+        p.setDeviceValues(null);
+        String after = demo.count(EVENTS_SUM) + "|" + demo.count(NIGHTS_SUM) + "|" + demo.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(demo);
+        check("#505 2a: reading with every choice changes no stored row (events, nights, days, watch tables)", before.equals(after), null);
+    }
+
     static void both505() throws Exception {
         Context c = phone254("openring-both505");
         // the same clock as routes251: never inside the demo watch's night in progress

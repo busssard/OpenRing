@@ -126,6 +126,8 @@ public final class DayData {
      * Screen tab and the badges ({@code data/ShownNights}), the main device of {@link #merged}. Never null after {@link #load}.
      */
     public app.openring.data.ShownNights.Devices shown = app.openring.data.ShownNights.Devices.RING;
+    /** The device each value comes from (issue #505, phase 2a, Settings, Main device), worked out with {@link #shown}. */
+    app.openring.core.DeviceValues.Choice choice = app.openring.core.DeviceValues.Choice.all(app.openring.core.MainDevice.RING);
     /** The phone is a source of steps (it counts or has any stored); worked out with {@link #shown}. */
     boolean phoneThere;
     /**
@@ -195,7 +197,7 @@ public final class DayData {
         double age = p.age();
         hand = app.openring.data.HandNights.forDay(db, date, zone);
         if (hand != null) {
-            int from = app.openring.core.MainDevice.nightFrom(shown.main, night != null, watchNight, true);
+            int from = app.openring.core.MainDevice.nightFrom(shown.night, night != null, watchNight, true);
             if (from == app.openring.core.MainDevice.HAND) {
                 if (app.openring.core.HandNight.overlaps(hand.start, hand.stop, ringSpans)) from = app.openring.core.MainDevice.RING;
                 else if (app.openring.core.HandNight.overlaps(hand.start, hand.stop, watchSpans)) from = app.openring.core.MainDevice.WATCH;
@@ -555,7 +557,7 @@ public final class DayData {
         nights.addAll(naps);
         if (night != null) nights.add(night);
         app.openring.core.MainDevice.Ring ring = app.openring.data.WatchStore.ringDay(day, night, nights, ds, de);
-        int main = shown.main;
+        app.openring.core.DeviceValues.Choice main = choice;
         app.openring.core.MainDevice.Watch watch = null;
         app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
         try {
@@ -578,7 +580,7 @@ public final class DayData {
             phone = null;
             ok = failed(c, date, "phone steps", e);
             // as before #251's routes: without the phone's rows the main device is worked out without the phone
-            if (phoneThere) main = mainDevice(c, false);
+            if (phoneThere) main = choice(c, mainDevice(c, false));
         }
         merged = app.openring.core.MainDevice.of(main, date, ds, de, zone, ring, watch, phone);
         try {
@@ -647,6 +649,7 @@ public final class DayData {
             ok = failed(c, date, "phone steps", e);
         }
         int main = mainDevice(c, phoneThere);
+        choice = choice(c, main);
         boolean watchRows = false;
         try {
             // the demo shown as for only the phone (screen test, issue #373) leaves the watch's rows out
@@ -655,7 +658,7 @@ public final class DayData {
             ok = failed(c, date, "watch data", e);
         }
         shown = new app.openring.data.ShownNights.Devices(main, !hideRing, watchRows,
-                app.openring.core.DeviceHistory.device(has.ring, has.watch, phoneThere), p.watchGoal(), p.age());
+                app.openring.core.DeviceHistory.device(has.ring, has.watch, phoneThere), p.watchGoal(), p.age(), choice.night);
     }
 
     /**
@@ -676,12 +679,25 @@ public final class DayData {
         }
     }
 
+    /**
+     * The device each value comes from (issue #505, phase 2a): the main device shown ({@code main}) and the rows of Settings,
+     * Main device, for the devices there. Every value from {@code main} when the rows cannot be read.
+     */
+    app.openring.core.DeviceValues.Choice choice(Context c, int main) {
+        try {
+            return app.openring.core.DeviceValues.choice(app.openring.data.Prefs.of(c).deviceValues(), main, has.ring, has.watch);
+        } catch (RuntimeException e) {
+            ok = failed(c, date, "main device", e);
+            return app.openring.core.DeviceValues.Choice.all(main);
+        }
+    }
+
     /** The main device shown among the devices there ({@code phone}: the phone is a source of steps). */
     int mainDevice(Context c, boolean phone) {
         try {
             app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
             // without a ring (issue #373) a stored ring choice falls back to the device that is there
-            int stored = p.mainDeviceStored();
+            int stored = app.openring.core.DeviceValues.top(p.deviceValues(), p.mainDeviceStored());
             if (!has.ring && stored == app.openring.core.MainDevice.RING) stored = -1;
             return app.openring.core.MainDevice.shown(stored, has.ring, has.watch, phone);
         } catch (RuntimeException e) {

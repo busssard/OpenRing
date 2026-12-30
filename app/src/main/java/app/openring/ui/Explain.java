@@ -1008,6 +1008,10 @@ public final class Explain {
     public static final String MAIN_DEVICE = "Your numbers come from the main device. When it was not worn (charging, off your hand), "
             + "the other one fills that time, and the screen says so under the number. Switching changes only what is shown, nothing stored.";
 
+    /** Settings, Main device with Best for each (issue #505, phase 2a). */
+    public static final String MAIN_BEST = "Each value comes from the device that measures it best (the rows below). When that device was not worn, "
+            + "another one fills the time, and the screen says so. Switching changes only what is shown, nothing stored.";
+
     public static final String MAIN_FILLED = "Not worn means no movement and no heart rate from the main device in a quarter hour. "
             + "Readiness, the sleep score, burn and movement minutes stay the ring's. Settings, Watch, Open the watch page shows everything the watch sent.";
 

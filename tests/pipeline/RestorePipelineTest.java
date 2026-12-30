@@ -56,6 +56,7 @@ public class RestorePipelineTest {
         historyNumber();
         sources();
         charts505();
+        values505();
         PipelineTest.clean254();
         System.out.println("restore: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -676,6 +677,77 @@ public class RestorePipelineTest {
      * device; a broken value keeps only real keys and words; Reset layout puts them back; demo mode keeps its own. Display only:
      * the history is not touched.
      */
+    /**
+     * Issue #505, phase 2a: which device counts for each value ({@code device_values}) through a backup: a round trip, an older
+     * backup without it (its main device counts, the phone's rows stay), unknown keys and words left out.
+     */
+    static void values505() throws Exception {
+        Context c = PipelineTest.freshDb("openring505-values");
+        app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
+        p.saveKey(app.openring.core.Hex.parseKey("4431967d8bacc2659743142b68391d9a"));
+        long events = app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events");
+        check("#505 values: nothing saved at first", p.deviceValues() == null && p.mainDeviceStored() == -1, p.deviceValues());
+        // never picked is Best for each: the backup says so, so a restore does not turn main_device's ring into a picked one
+        java.io.ByteArrayOutputStream never = new java.io.ByteArrayOutputStream();
+        Backup.write(c, never, false);
+        String neverJson = new String(PipelineTest.zipEntry(never.toByteArray(), "openring-backup.json"), "UTF-8");
+        Context nb = PipelineTest.freshDb("openring505-values-never");
+        app.openring.data.Prefs pnb = app.openring.data.Prefs.of(nb);
+        Backup.Result r0 = Backup.read(nb, new java.io.ByteArrayInputStream(never.toByteArray()));
+        check("#505 values: never picked: the backup holds Best for each, and a restore keeps it", r0.ok
+                && "best".equals(new org.json.JSONObject(neverJson).getJSONObject("device_values").optString("main"))
+                && app.openring.core.DeviceValues.top(pnb.deviceValues(), pnb.mainDeviceStored()) == app.openring.core.DeviceValues.BEST, pnb.deviceValues());
+        p.setDeviceValues(app.openring.core.DeviceValues.withBest(p.deviceValues(), true));
+        p.setDeviceValues(app.openring.core.DeviceValues.set(p.deviceValues(), app.openring.core.DeviceValues.HEART, app.openring.core.MainDevice.WATCH,
+                app.openring.core.MainDevice.RING, true, true));
+        check("#505 values: Best for each and a row are saved", "main=best|heart=watch".equals(p.deviceValues()), p.deviceValues());
+        java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
+        Backup.write(c, ko, false);
+        String json = new String(PipelineTest.zipEntry(ko.toByteArray(), "openring-backup.json"), "UTF-8");
+        org.json.JSONObject v = new org.json.JSONObject(json).optJSONObject("device_values");
+        check("#505 values: the backup holds them key by key, and main_device as before", v != null && "best".equals(v.optString("main"))
+                && "watch".equals(v.optString("heart")) && v.length() == 2 && new org.json.JSONObject(json).has("main_device"), v);
+        // a picked device: no Best for each in the backup
+        p.setMainDevice(app.openring.core.MainDevice.RING);
+        p.setDeviceValues(app.openring.core.DeviceValues.withBest(p.deviceValues(), false));
+        java.io.ByteArrayOutputStream picked = new java.io.ByteArrayOutputStream();
+        Backup.write(c, picked, false);
+        org.json.JSONObject pv = new org.json.JSONObject(new String(PipelineTest.zipEntry(picked.toByteArray(), "openring-backup.json"), "UTF-8")).getJSONObject("device_values");
+        check("#505 values: a picked device: the backup has the rows only", !pv.has("main") && "watch".equals(pv.optString("heart")), pv);
+        p.setDeviceValues(app.openring.core.DeviceValues.withBest(p.deviceValues(), true));
+        // a new phone: the same choices
+        Context b = PipelineTest.freshDb("openring505-values-restore");
+        app.openring.data.Prefs pb = app.openring.data.Prefs.of(b);
+        Backup.Result r = Backup.read(b, new java.io.ByteArrayInputStream(ko.toByteArray()));
+        java.util.Map<String, String> got = app.openring.core.DeviceValues.parse(pb.deviceValues());
+        check("#505 values: a restore on a new phone brings them", r.ok && "best".equals(got.get("main")) && "watch".equals(got.get("heart")) && got.size() == 2
+                && app.openring.core.DeviceValues.top(pb.deviceValues(), pb.mainDeviceStored()) == app.openring.core.DeviceValues.BEST, pb.deviceValues());
+        // an older backup (no device_values, main_device Watch) on a phone with Best and a row: its main device counts, the row stays
+        org.json.JSONObject older = new org.json.JSONObject(PipelineTest.removeKey(json, "device_values"));
+        older.put("main_device", app.openring.core.MainDevice.WATCH);
+        Backup.Result r2 = Backup.read(b, new java.io.ByteArrayInputStream(PipelineTest.zipJson(older.toString())));
+        check("#505 values: an older backup: its main device counts, Best for each is dropped, the phone's rows stay", r2.ok
+                && "heart=watch".equals(pb.deviceValues()) && pb.mainDeviceStored() == app.openring.core.MainDevice.WATCH
+                && app.openring.core.DeviceValues.top(pb.deviceValues(), pb.mainDeviceStored()) == app.openring.core.MainDevice.WATCH, pb.deviceValues());
+        // an older backup on a new phone: nothing of this phase, the main device of the backup
+        Context n = PipelineTest.freshDb("openring505-values-old");
+        app.openring.data.Prefs pn = app.openring.data.Prefs.of(n);
+        Backup.Result r3 = Backup.read(n, new java.io.ByteArrayInputStream(PipelineTest.zipJson(older.toString())));
+        check("#505 values: an older backup on a new phone restores as before", r3.ok && pn.deviceValues() == null && pn.mainDeviceStored() == app.openring.core.MainDevice.WATCH,
+                pn.deviceValues());
+        // a broken value: only the real keys and words come back
+        org.json.JSONObject broken = new org.json.JSONObject(json);
+        broken.put("device_values", new org.json.JSONObject().put("sleep", "watch").put("heart", "phone").put("steps", "watch").put("main", "ring").put("x", 3));
+        Backup.Result r4 = Backup.read(n, new java.io.ByteArrayInputStream(PipelineTest.zipJson(broken.toString())));
+        check("#505 values: a broken value keeps only real keys and words", r4.ok && "sleep=watch".equals(pn.deviceValues()), pn.deviceValues());
+        // an empty object: no choice left (a backup made with every value on the main device)
+        org.json.JSONObject empty = new org.json.JSONObject(json);
+        empty.put("device_values", new org.json.JSONObject());
+        Backup.Result r5 = Backup.read(n, new java.io.ByteArrayInputStream(PipelineTest.zipJson(empty.toString())));
+        check("#505 values: an empty object leaves no choice", r5.ok && pn.deviceValues() == null, pn.deviceValues());
+        check("#505 values: no event written", app.openring.data.Db.get(c).count("SELECT COUNT(*) FROM events") == events, null);
+    }
+
     static void charts505() throws Exception {
         Context c = PipelineTest.freshDb("openring505-charts");
         app.openring.data.Prefs p = app.openring.data.Prefs.of(c);

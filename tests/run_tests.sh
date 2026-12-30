@@ -51,6 +51,9 @@ java $JAVA_OPTS -cp "$OUT" DaySummaryTest
 # ring and watch worn together (issue #505, phase 1a) and the Steps tile's note (#370), after WatchTest whose made up days it reuses
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/BothDevicesTest.java
 java $JAVA_OPTS -cp "$OUT" BothDevicesTest
+# which device counts for each value (issue #505, phase 2a), after WatchTest whose made up days it reuses, on lines of its own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/DeviceValuesTest.java
+java $JAVA_OPTS -cp "$OUT" DeviceValuesTest
 # nights entered by hand (issue #427), compiled on its own line so other new suites never touch the same line
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/HandTest.java
 java $JAVA_OPTS -cp "$OUT" HandTest

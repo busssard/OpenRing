@@ -315,6 +315,12 @@ public final class Prefs {
      * as the ring while the phone counts no steps.
      */
     public int mainDeviceStored() { return sp.contains("main_device") ? app.openring.core.MainDevice.valid(sp.getInt("main_device", 0)) : -1; }
+    /**
+     * Which device counts for each value (issue #505, phase 2a, {@code core/DeviceValues}): "main=best" for Best for each and the
+     * rows that differ from the main device ("sleep=watch"), null for none. Only what is shown follows it. In the backup.
+     */
+    public String deviceValues() { return sp.getString("device_values", null); }
+    public void setDeviceValues(String v) { SharedPreferences.Editor e = sp.edit(); putText(e, "device_values", v); e.apply(); }
 
     // ---- the phone's own steps (issue #329, phase 1b); not in the backup: they belong to this phone ----
     /** The person chose "Use without a ring" in Setup ({@code core/KeyState.NO_RING} while no key is stored). */

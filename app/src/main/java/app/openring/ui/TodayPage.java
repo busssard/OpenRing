@@ -198,7 +198,7 @@ final class TodayPage {
         // the main device's night, else the other one's (issue #251); a watch night is Withings' own
         app.openring.core.withings.WatchDays.Night wn = d.merged == null ? null : d.merged.watchNight;
         stats.addView(Ui.statRow(c,
-                wn != null ? Ui.stat(c, "Total sleep", Ui.hm(wn.asleepMin()), "", Ui.SLEEP, d.merged.main == app.openring.core.MainDevice.WATCH
+                wn != null ? Ui.stat(c, "Total sleep", Ui.hm(wn.asleepMin()), "", Ui.SLEEP, d.merged.nightDevice() == app.openring.core.MainDevice.WATCH
                         ? "Time asleep last night, as your watch counted it" : "Last night from your watch, your ring has none")
                 : Ui.stat(c, "Total sleep", n == null ? "--" : Ui.hm(Json.d(n, "asleep_min")), "", Ui.SLEEP,
                         d.handShown ? "Last night, entered by hand" : "Time asleep last night, naps not counted"),

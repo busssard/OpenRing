@@ -110,7 +110,7 @@ public final class TrendDays {
             x.zone = rz != null ? rz : noted.of(x.date).getId();
             double[] r = ring.get(x.date);
             JSONObject w = watch.get(x.date);
-            boolean useWatch = w != null && MainDevice.nightFrom(dev.main, r != null, true) == MainDevice.WATCH;
+            boolean useWatch = w != null && MainDevice.nightFrom(dev.night, r != null, true) == MainDevice.WATCH;
             if (useWatch) {
                 deviceDays.add(x.date.toString());
                 deviceSpans.add(new double[] {Json.d(w, "start"), Json.d(w, "end")});

@@ -1343,6 +1343,24 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   point within 30 minutes, none in a left out time, #254) for phase 1b's charts. The Data check counts the days with both and
   the paired nights of 14 days (`ShownNights.bothLine`, counts only). The Steps tile's note names the device the day's steps
   come from (`Day.base`, #370), not the main device setting.
+* **Which device counts for each value** (issue #505, phase 2a, `core/DeviceValues`, the owner's answer 1 of 8 December): Settings,
+  Main device is a fold (`SettingsActivity.mainDeviceChoice`, in the Watch block or the Phone block as before). Closed, its status
+  (`DeviceValues.status`: "Best for each value", "Ring", "Ring, sleep from your watch"); open, the chips Best for each, Ring, Watch,
+  Phone, then one row per value: Sleep and its stages (with the sleep score and the night's lowest heart rate) and Heart rate of
+  the day, each with Ring and Watch chips when both are there, Steps (follows the main device in this phase) and Workouts (only the
+  watch). Best for each is the default for everyone who never picked a main device (`DeviceValues.top`: `main=best` or no
+  `main_device`); it is `MainDevice.defaultMain` for every value, so it equals the default of before. A picked device is that device
+  for every value, as before. A row is saved only when it differs from what the top choice gives (`DeviceValues.set`) and counts only
+  while its device is there (`DeviceValues.from`), so with one device every value is the main device. Prefs `device_values` ("main=best|sleep=watch"),
+  in the backup key by key (`"device_values": {"main": "best", "sleep": "watch"}`, "main": "best" also when no main device was ever
+  picked, since `main_device` is always written with a device); `main_device` keeps its meaning and is still written; an older backup without `device_values` restores `main_device`, drops Best for each and keeps the phone's rows. A day load
+  works out `DeviceValues.Choice` (`DayData.choice`): `MainDevice.of` takes the night from `choice.night` (`Day.nightMain`) and the heart
+  rate line from `choice.heart` (`Day.heartMain`, the same gap filling with that device as the main one); steps from the main device.
+  The texts follow their own value (`heartLine`, `nightLine`, `ringTooLine`, Today's Total sleep). Every other route takes the night's
+  device from `ShownNights.Devices.night` (the Screen tab, badges, nights by hand, Trends, whose stamp `key()` holds it). Unchanged:
+  readiness, the activity score and burn (the ring's), the CSV (the ring's own file, without a ring one device), and with a ring the
+  steps of Trends and badges (the ring's own, phase 2b brings the steps rule). JVM tests: the default choices give every field of
+  before on WatchTest's days, and with one device the routes (nights, Trends, badges) are the same for every choice (pipeline).
 * **Charts with Main device, Ring, Watch or Both** (issue #505, phase 1b1, `core/ChartDevices`, `ui/BothViews`): Body's "Heart
   rate today" and Sleep's "Heart rate" of the ring's night get the chips "Main device, Ring, Watch, Both", only on a day where
   both devices have data for that chart (`BothDevices.bothDayHeart`: each device's own line, `Source.line()`, has a point;
