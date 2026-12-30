@@ -944,7 +944,6 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
         check("#505 1b2 numbers: the made up nights include nights with the chips (" + withChips + ")", withChips > 10);
     }
 
-    /** The pages' numbers read the shown night, never the rows a choice draws; the chips use the core rule. Pinned in the source. */
     /**
      * #660 (review of #568): the watch steps every minute, so a one minute wake reads as awake at exactly one rounded minute,
      * light at the minutes before and after, as drawn. The ring's 30 s steps keep the rule that a wake shorter than a minute is
@@ -961,6 +960,14 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
         int awake = 0;
         for (int m = 0; m < 30; m++) if (w.minute(s + m * 60) == 4) awake++;
         eq("#660 watch: one awake minute in the readout for one awake step", awake, 1);
+        // a watch night is rarely a whole number of minutes: its steps are then a little under 60 s (review of #663)
+        for (double len : new double[] {30 * 60 - 30, 30 * 60 - 1, 30 * 60 + 20}) {
+            app.openring.core.BothStages.Row u = new app.openring.core.BothStages.Row(W, st, s, s + len, false);
+            int aw = 0;
+            for (int m = 0; m < 30; m++) if (u.minute(s + m * 60) == 4) aw++;
+            check("#660 watch: a night of " + len + " s reads one awake minute", aw == 1);
+            if (len < 30 * 60) check("#660 watch: a night of " + len + " s reads the minute after the wake light", u.minute(s + 11 * 60) == 2);
+        }
         check("#660 watch: a two minute step is read as drawn too",
                 new app.openring.core.BothStages.Row(W, new int[] {2, 4, 2}, s, s + 360, false).minute(s + 240) == 2);
         // the ring: 30 s steps, a 30 s wake in the second half of a minute still reads awake at the minute it rounds to
@@ -986,6 +993,7 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
                 && !v.contains("legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE)"));
     }
 
+    /** The pages' numbers read the shown night, never the rows a choice draws; the chips use the core rule. Pinned in the source. */
     static void sourcePins1b2() throws Exception {
         String sleep = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/SleepPage.java")), "UTF-8");
         check("#505 1b2 Sleep: the chips use the core rule and the chart's key", sleep.contains("app.openring.core.BothStages.both(ring, watch)")
