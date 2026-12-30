@@ -130,6 +130,9 @@
   .try { display: grid; gap: 36px; align-items: center; justify-items: center; }
   @media (min-width: 900px) { .try { grid-template-columns: auto 1fr; gap: 72px; justify-items: start; } }
   .try .phone { width: min(78vw, 340px, 74svh * .45); --acc: var(--sleep); }
+  /* the screen keeps the screenshots' own 9 by 20, so the tap areas (in % of it) sit exactly on the picture */
+  .try .phone { aspect-ratio: auto; }
+  .try .screen { height: auto; aspect-ratio: 9 / 20; }
   .try .screen img { opacity: 1; transform: none; transition: opacity .25s; }
   .try .screen img.fade { opacity: .35; }
   .hot { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
@@ -671,9 +674,10 @@ const nightSlot = i => (N0 + i) % N;
     Object.assign(b.style, { left: l + '%', top: t + '%', width: w + '%', height: h + '%' }); b.addEventListener('click', go); hots.appendChild(b); };
   function show(name, push) {
     if (name === cur) return; if (push) stack.push(cur); cur = name;
-    img.classList.add('fade');
+    img.classList.add('fade'); build();
     const next = new Image(); next.src = SRC[name];
-    const swap = () => { img.src = next.src; img.alt = ALT[name] + ' of Open Ring in demo mode'; img.classList.remove('fade'); build(); };
+    // a slow picture that a newer tap already replaced is dropped, so the tap areas always belong to the picture shown
+    const swap = () => { if (cur !== name) return; img.src = next.src; img.alt = ALT[name] + ' of Open Ring in demo mode'; img.classList.remove('fade'); };
     next.decode ? next.decode().then(swap, swap) : (next.onload = swap);
     if (TABS.some(([t]) => t === name)) { seenTabs.add(name); if (seenTabs.size === 6) done('tabs'); }
     if (name === 'settings' || name === 'finder') done(name);
