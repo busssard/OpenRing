@@ -481,17 +481,17 @@ public final class FactorEffect {
                 period.add(d);
                 continue;
             }
-            String ph = cycles.phase(d);
+            Cycles.Phase ph = cycles.phaseOf(d);
             if (ph == null) {
                 unsure.add(d);
-            } else if (ph.startsWith("after ovulation")) {
+            } else if (ph.kind == Cycles.Kind.AFTER_OVULATION) {
                 // a running cycle (no next start logged) counts only with its measured rise
                 boolean running = cycles.periodBefore(d) == cycles.periods.get(cycles.periods.size() - 1);
-                if (running && !ph.endsWith("(measured)")) unsure.add(d);
+                if (running && !ph.measured) unsure.add(d);
                 else after.add(d);
-            } else if (ph.startsWith("expected period")) {
+            } else if (ph.kind == Cycles.Kind.EXPECTED_PERIOD) {
                 unsure.add(d);
-            } else if (cycles.periodBefore(d) == cycles.periods.get(cycles.periods.size() - 1) && !ph.endsWith("(measured)")) {
+            } else if (cycles.periodBefore(d) == cycles.periods.get(cycles.periods.size() - 1) && !ph.measured) {
                 // before ovulation in a running cycle without a measured rise: not known yet whether ovulation has come
                 unsure.add(d);
             }

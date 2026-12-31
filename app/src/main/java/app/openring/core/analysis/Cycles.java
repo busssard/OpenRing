@@ -601,15 +601,61 @@ public final class Cycles {
         return new LocalDate[] {from, to};
     }
 
+    /** The places in a cycle that {@link #phase} names, in the order of the cycle. */
+    public enum Kind { PERIOD, BEFORE_OVULATION, FERTILE, OVULATION, AFTER_OVULATION, EXPECTED_PERIOD }
+
+    /**
+     * Where a day lies in its cycle, as {@link #phaseOf} works it out: the kind, whether the ovulation it is placed by was
+     * measured (the temperature rise) or estimated, and the day of the period. Code decides by these fields, never by the
+     * words of {@link #text}, so the touch text can change (or be translated, #603) without changing any result.
+     */
+    public static final class Phase {
+        public final Kind kind;
+        /** The ovulation comes from the measured rise; false on period days. */
+        public final boolean measured;
+        /** 1 on a period's first day, 0 outside a period. */
+        public final int periodDay;
+
+        Phase(Kind kind, boolean measured, int periodDay) {
+            this.kind = kind;
+            this.measured = measured;
+            this.periodDay = periodDay;
+        }
+
+        /** The text names the measured rise: every kind but a period day and the expected period, when measured. */
+        public boolean saysMeasured() {
+            return measured && kind != Kind.PERIOD && kind != Kind.EXPECTED_PERIOD;
+        }
+
+        /** "period day 2", "before ovulation", "fertile days", "ovulation", "after ovulation" (each with "measured" or "estimate"), "expected period". */
+        public String text() {
+            String how = measured ? " (measured)" : " (estimate)";
+            switch (kind) {
+                case PERIOD: return "period day " + periodDay;
+                case EXPECTED_PERIOD: return "expected period";
+                case AFTER_OVULATION: return "after ovulation" + how;
+                case OVULATION: return "ovulation" + how;
+                case FERTILE: return "fertile days" + how;
+                default: return "before ovulation" + how;
+            }
+        }
+    }
+
     /**
      * Where {@code d} lies in its cycle, for touching the temperature chart: "period day 2", "before ovulation", "fertile
      * days", "ovulation", "after ovulation" (each with "measured" or "estimate"), "expected period"; null before the first period.
      */
     public String phase(LocalDate d) {
+        Phase p = phaseOf(d);
+        return p == null ? null : p.text();
+    }
+
+    /** The place of {@code d} in its cycle that {@link #phase} puts in words; null before the first period or when it is not known. */
+    public Phase phaseOf(LocalDate d) {
         Period before = periodBefore(d);
         if (before == null) return null;
         Period p = periodOn(d);
-        if (p != null) return "period day " + (ChronoUnit.DAYS.between(p.start, d) + 1);
+        if (p != null) return new Phase(Kind.PERIOD, false, (int) (ChronoUnit.DAYS.between(p.start, d) + 1));
         // the ovulation of d's cycle: its measured rise, else the next start minus the luteal days
         LocalDate ov = null;
         boolean measured = false;
@@ -626,11 +672,10 @@ public final class Cycles {
             }
         }
         if (ov == null) return null;
-        String how = measured ? " (measured)" : " (estimate)";
-        if (d.isAfter(ov)) return inExpected(d) ? "expected period" : "after ovulation" + how;
-        if (d.equals(ov)) return "ovulation" + how;
-        if (!d.isBefore(ov.minusDays(FERTILE_BEFORE))) return "fertile days" + how;
-        return "before ovulation" + how;
+        if (d.isAfter(ov)) return new Phase(inExpected(d) ? Kind.EXPECTED_PERIOD : Kind.AFTER_OVULATION, measured, 0);
+        if (d.equals(ov)) return new Phase(Kind.OVULATION, measured, 0);
+        if (!d.isBefore(ov.minusDays(FERTILE_BEFORE))) return new Phase(Kind.FERTILE, measured, 0);
+        return new Phase(Kind.BEFORE_OVULATION, measured, 0);
     }
 
     /** A cycle under 21 or over 35 days, or (from 3 cycles) more than 2 standard deviations from the typical length. */
@@ -1091,10 +1136,10 @@ public final class Cycles {
             return;
         }
         if (cd > 0) sb.append(", cycle day ").append(cd);
-        String ph = phase(d);
-        StringBuilder line = new StringBuilder(ph == null ? "" : ph);
+        Phase ph = phaseOf(d);
+        StringBuilder line = new StringBuilder(ph == null ? "" : ph.text());
         // the estimate's band, unless the phase already names it or comes from the measured rise
-        boolean named = ph != null && (ph.startsWith("ovulation") || ph.equals("expected period") || ph.endsWith("(measured)"));
+        boolean named = ph != null && (ph.kind == Kind.OVULATION || ph.kind == Kind.EXPECTED_PERIOD || ph.saysMeasured());
         if (!named && inOvulation(d)) line.append(line.length() > 0 ? ", " : "").append("ovulation range");
         else if (!named && inExpected(d)) line.append(line.length() > 0 ? ", " : "").append("expected period");
         if (line.length() > 0) sb.append('\n').append(Character.toUpperCase(line.charAt(0))).append(line.substring(1));

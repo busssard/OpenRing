@@ -1803,6 +1803,79 @@ public class CoreTest {
         return s;
     }
 
+    /**
+     * Code health: the place of a day in its cycle is decided from {@code Cycles.phaseOf}, no longer from the words of
+     * {@code phase}. Every day from the first period to 40 days after today: the kind and the measured flag give the same
+     * answers as the old text tests (the three copies below), the text is the kind's text, and FactorEffect.cycle gives
+     * the same days as a copy of its code before, which read the words.
+     */
+    static int phasePin(String name, Cycles c, java.time.LocalDate today) {
+        if (c.periods.isEmpty()) return 0;
+        boolean same = true;
+        String bad = null;
+        int n = 0;
+        for (java.time.LocalDate d = c.periods.get(0).start.minusDays(3); !d.isAfter(today.plusDays(40)); d = d.plusDays(1)) {
+            Cycles.Phase p = c.phaseOf(d);
+            String ph = c.phase(d);
+            boolean ok = (p == null) == (ph == null);
+            if (ok && p != null) {
+                n++;
+                ok = ph.equals(p.text())
+                        // FactorEffect.cycle before
+                        && ph.startsWith("after ovulation") == (p.kind == Cycles.Kind.AFTER_OVULATION)
+                        && ph.startsWith("expected period") == (p.kind == Cycles.Kind.EXPECTED_PERIOD)
+                        && (p.kind == Cycles.Kind.PERIOD || p.kind == Cycles.Kind.EXPECTED_PERIOD || ph.endsWith("(measured)") == p.measured)
+                        // Cycles.appendPlace before
+                        && ph.startsWith("ovulation") == (p.kind == Cycles.Kind.OVULATION)
+                        && ph.equals("expected period") == (p.kind == Cycles.Kind.EXPECTED_PERIOD)
+                        && ph.endsWith("(measured)") == p.saysMeasured()
+                        // the period day as DayLine reads it
+                        && ph.startsWith("period day ") == (p.kind == Cycles.Kind.PERIOD)
+                        && (p.kind != Cycles.Kind.PERIOD || ph.equals("period day " + p.periodDay) && p.periodDay >= 1 && c.periodOn(d) != null);
+            }
+            if (!ok && same) bad = d + " " + ph;
+            same &= ok;
+        }
+        check("code health: " + name + ", the phase's kind answers as its words did", same, bad);
+        java.time.LocalDate[] at = {today, today.minusDays(20), today.plusDays(30)};
+        for (java.time.LocalDate t : at) {
+            List<FactorEffect.Factor> now = FactorEffect.cycle(c, t);
+            Set<java.time.LocalDate>[] old = oldCycleDays(c, t);
+            check("code health: " + name + ", FactorEffect.cycle on " + t + " the same days as when it read the words",
+                    now.size() == 2 && now.get(0).days.equals(old[0]) && now.get(1).days.equals(old[1]) && now.get(1).unknown.equals(old[2]),
+                    now.get(1).days.size() + " " + old[1].size() + " " + now.get(1).unknown.size() + " " + old[2].size());
+        }
+        return n;
+    }
+
+    /** FactorEffect.cycle's loop as on dev before (eddbd2ae), deciding from the words of Cycles.phase: period, after, unsure. */
+    @SuppressWarnings("unchecked")
+    static Set<java.time.LocalDate>[] oldCycleDays(Cycles cycles, java.time.LocalDate today) {
+        java.time.LocalDate first = cycles.periods.get(0).start, window = today.minusDays(FactorEffect.DAYS + 1);
+        java.time.LocalDate from = first.isBefore(window) ? window : first;
+        Set<java.time.LocalDate> period = new HashSet<java.time.LocalDate>(), after = new HashSet<java.time.LocalDate>(),
+                unsure = new HashSet<java.time.LocalDate>();
+        for (java.time.LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
+            if (cycles.periodOn(d) != null) {
+                period.add(d);
+                continue;
+            }
+            String ph = cycles.phase(d);
+            if (ph == null) {
+                unsure.add(d);
+            } else if (ph.startsWith("after ovulation")) {
+                boolean running = cycles.periodBefore(d) == cycles.periods.get(cycles.periods.size() - 1);
+                if (running && !ph.endsWith("(measured)")) unsure.add(d);
+                else after.add(d);
+            } else if (ph.startsWith("expected period")) {
+                unsure.add(d);
+            } else if (cycles.periodBefore(d) == cycles.periods.get(cycles.periods.size() - 1) && !ph.endsWith("(measured)")) {
+                unsure.add(d);
+            }
+        }
+        return new Set[] {period, after, unsure};
+    }
+
     static Cycles cyc252(Map<java.time.LocalDate, Integer> log, java.time.LocalDate today, java.time.LocalDate... ends) {
         return Cycles.of(log, Arrays.asList(ends), today);
     }
@@ -1947,6 +2020,18 @@ public class CoreTest {
         check("#252k a cycle that is over: its ovulation from the next start", t.phase(s12.minusDays(28).plusDays(16)).equals("after ovulation (estimate)")
                 && t.phase(s12.minusDays(28).plusDays(13)).equals("fertile days (estimate)"));
         check("#252k waiting for the next start: no phase in this cycle", cyc252(l, s12.plusDays(57)).phase(s12.plusDays(40)) == null);
+        int pinned = phasePin("an estimated cycle", t, t.today) + phasePin("waiting for the next start", cyc252(l, s12.plusDays(57)), s12.plusDays(57))
+                + phasePin("late", late, late.today) + phasePin("on time", onTime, onTime.today) + phasePin("measured cycles", m, m.today)
+                + phasePin("the demo's cycles", Cycles.of(Cycles.demoHistory(d252(0)), null, d252(0)), d252(0));
+        check("code health: the phase pin reads many days", pinned > 300, pinned);
+        try {
+            String fe = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/core/analysis/FactorEffect.java")), "UTF-8");
+            String cy = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/core/analysis/Cycles.java")), "UTF-8");
+            check("code health: FactorEffect and the touch text decide by the phase's kind, not by its words",
+                    !fe.contains(".phase(") && fe.contains(".phaseOf(") && !cy.contains("ph.startsWith(") && !cy.contains("ph.endsWith("), null);
+        } catch (IOException e) {
+            check("code health: phase source pin read", false, e);
+        }
         check("#252k measured cycles say measured", m.phase(C0.plusDays(15)).equals("ovulation (measured)") && m.phase(C0.plusDays(20)).equals("after ovulation (measured)")
                 && m.phase(last.plusDays(10)).equals("fertile days (measured)"), m.phase(last.plusDays(10)));
         String tip = t.tempTip(s12.plusDays(20), 0.3, EN);
@@ -2193,6 +2278,8 @@ public class CoreTest {
                 && m.fertileLine(EN).endsWith("so it cannot tell them ahead."));
         check("#252e the calendar band narrows to the measured day", m.inOvulation(last.plusDays(16)) && !m.inOvulation(last.plusDays(17))
                 && cal.inOvulation(last.plusDays(17)));
+        phasePin("this cycle's rise found", m, today);
+        phasePin("the calendar of the same days", cal, today);
         String rd = m.describe(last.plusDays(15), EN);
         check("#252e the calendar readout says why the day is in the band", rd.contains("the day before the temperature rose, give or take 1 day."), rd);
         rd = m.describe(last.plusDays(28), EN);
