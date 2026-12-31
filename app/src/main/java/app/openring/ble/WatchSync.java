@@ -155,6 +155,7 @@ public final class WatchSync {
         w.age = p.age();
         w.sex = p.sex();
         w.weightKg = p.weightKg();
+        w.typedLb = p.typedLb();
         w.heightCm = p.heightCm();
         w.goal = p.watchGoal();
         w.metric = p.watchMetric();

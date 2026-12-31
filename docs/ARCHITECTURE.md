@@ -1631,6 +1631,20 @@ Nothing new is stored: everything is worked out on each load from the stored int
   wait line (`badgesWait(nights, device, stepDays)`) follow the device; with the ring they are unchanged. Settings, Phone
   offers the step goal (the watch setup's four chips, the same `watch_goal` setting) when no watch is added.
 
+## Units
+
+Everything is stored, calculated and exported in kg, cm, °C and metres. `core/Units` converts what is shown and typed (Settings,
+Units: weight, height, temperature, distance, each on its own); until one is chosen the phone's country decides
+(`Units.usual`). `Prefs` sets the choice for the whole app whenever it is opened; without it (JVM tests) all is metric.
+
+* A temperature and a change of temperature convert differently (the 32): `temp` and `temps` for the first, `change`,
+  `signedChange` and `changes` for the second. `temps`, `changes` and `lengths` convert the numbers inside a finished sentence.
+* Whole kg cannot say every lb (151 lb is stored as 68 kg, which reads 150), so the typed lb are kept too (`weight_lb`) and shown
+  while they still are the stored kg. A height that reads the same in feet and inches keeps its stored cm.
+* A stored score detail keeps "°C"; the screen writes it again from the stored number (`PageParts.contributors`).
+* Metric stay: the CSV and database exports, Data check and the logs. A watch's own display has its own choice in the watch
+  setup, which starts as the app's. `tests/java/UnitsTest.java`.
+
 ## Other rings (issue #418, phase 1)
 
 Open Ring reads the Oura ring and a Withings watch. Phase 1 prepares other ring brands without reading any of them:

@@ -103,7 +103,7 @@ public final class SettingsBlocks {
      */
     public static final String UPDATES = "Updates", PROFILE = "Profile and goals", PERIOD = "Period tracker", SCREEN = "Screen time",
             GAMES = "Ring games", FILE = "Backup file", BACKUPS = Backups.TITLE, EXPORT = "Export", HELP = "Help and diagnostics",
-            ADVANCED = "Advanced", CAREFUL = "Careful", ABOUT = "About", LAYOUT = "Layout of the tabs";
+            ADVANCED = "Advanced", CAREFUL = "Careful", ABOUT = "About", LAYOUT = "Layout of the tabs", UNITS = "Units";
 
     /** The fixed status lines, for sections whose header says what is inside. */
     public static final String GAMES_STATUS = "Your ring as a game controller", GAMES_NO_RING = "Needs a ring",
@@ -139,7 +139,12 @@ public final class SettingsBlocks {
 
     /** Profile: "34 years, female, 62 kg, 168 cm" ({@code sex} 0 male, 1 female, else left out). */
     public static String profileStatus(int age, int sex, int weightKg, int heightCm) {
-        return age + " years" + (sex == 0 ? ", male" : sex == 1 ? ", female" : "") + ", " + weightKg + " kg, " + heightCm + " cm";
+        return profileStatus(age, sex, weightKg, 0, heightCm);
+    }
+
+    /** As above with the weight as it was typed in lb ({@link Units#weight}). */
+    public static String profileStatus(int age, int sex, int weightKg, int typedLb, int heightCm) {
+        return age + " years" + (sex == 0 ? ", male" : sex == 1 ? ", female" : "") + ", " + Units.weight(weightKg, typedLb) + ", " + Units.height(heightCm);
     }
 
     /** Period tracker: "Reminder 2 days before" or "No reminder". */

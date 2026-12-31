@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import app.openring.core.EventCodec;
 import app.openring.core.RingEvent;
+import app.openring.core.Units;
 
 /**
  * Whether the ring is on a finger right now (issue #192): Find my ring asks the ring once and reads the answer from
@@ -85,16 +86,16 @@ public final class FingerNow {
         switch (state()) {
             case ON:
                 if (!within(skinAge, FRESH_S)) return "On a finger now (heart rate " + bpm(hr) + ").";
-                if (skinC < WORN_MIN_C) return "On a finger now (heart rate " + bpm(hr) + ", cool skin " + one(skinC) + " °C).";
-                return "On a finger now (" + one(skinC) + " °C, heart rate " + bpm(hr) + ").";
+                if (skinC < WORN_MIN_C) return Units.temps("On a finger now (heart rate " + bpm(hr) + ", cool skin " + one(skinC) + " °C).");
+                return Units.temps("On a finger now (" + one(skinC) + " °C, heart rate " + bpm(hr) + ").");
             case OFF:
-                return "Not on a finger now (" + one(skinC) + " °C).";
+                return Units.temps("Not on a finger now (" + one(skinC) + " °C).");
             case WARM:
-                return "Warm (" + one(skinC) + " °C), no heart rate: finger or charger.";
+                return Units.temps("Warm (" + one(skinC) + " °C), no heart rate: finger or charger.");
             case CHARGER:
-                return "Warm (" + one(skinC) + " °C), battery rising: probably the charger.";
+                return Units.temps("Warm (" + one(skinC) + " °C), battery rising: probably the charger.");
             case COOL:
-                return "Cool (" + one(skinC) + " °C), heart rate " + (long) Math.floor(hrAge / 60) + " minutes ago: cold hands or just taken off.";
+                return Units.temps("Cool (" + one(skinC) + " °C), heart rate " + (long) Math.floor(hrAge / 60) + " minutes ago: cold hands or just taken off.");
             default:
                 return "No reading from the last 20 minutes to tell.";
         }
@@ -132,7 +133,7 @@ public final class FingerNow {
                 b.append("The ring stored no temperature in the last 20 minutes, so it cannot tell whether it is on a finger now.");
         }
         if (demo) b.append(" In the demo this answer is made up.");
-        return b.toString();
+        return Units.temps(b.toString());
     }
 
     /** "just before", "a minute before", "3 minutes before", "2 hours before". */

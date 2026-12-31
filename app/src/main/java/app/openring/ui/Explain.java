@@ -253,7 +253,7 @@ public final class Explain {
         java.util.Locale l = java.util.Locale.getDefault();
         String third = String.format(l, "%.2f °C for your ring", app.openring.core.analysis.TempRise.thirdNeed(ringNoise));
         if (!Double.isNaN(mouthNoise)) third += String.format(l, ", %.2f °C by mouth", app.openring.core.analysis.TempRise.thirdNeed(mouthNoise));
-        return "Ovulation from your temperature: three over six, the classic rule. The baseline is the highest of 6 nights, then 3 nights in a row must lie above it, "
+        return app.openring.core.Units.changes("Ovulation from your temperature: three over six, the classic rule. The baseline is the highest of 6 nights, then 3 nights in a row must lie above it, "
                 + "the third at least " + third + " (0.2 °C for a steady signal, less for one that varies more from night to night: yours "
                 + "varies by about " + String.format(l, "%.2f", ringNoise) + " °C). A night may be missing, and one night that dips or a third "
                 + "that falls short needs a fourth high night. The rise must last until the next period, and nights far from the ones around "
@@ -261,7 +261,7 @@ public final class Explain {
                 + "temperatures by mouth are checked apart; when both find it within 2 days, it is clear. In made up cycles with a rise of "
                 + "0.3 °C and night to night noise of 0.1 °C, the rule found 7 in 10 rises and a clear one was within 1 day of the real "
                 + "ovulation 4 times in 5. With noise of 0.2 °C it finds about a third. Illness, alcohol, travel and a warm room move the "
-                + "temperature too. An estimate, not birth control and not a medical diagnosis.";
+                + "temperature too. An estimate, not birth control and not a medical diagnosis.");
     }
 
     /** Under "Found in 4 of 6 cycles". */
@@ -638,14 +638,14 @@ public final class Explain {
     public static java.util.List<String> periodTempHow(boolean mouth) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         out.add(PERIOD_TEMP);
-        if (mouth) out.add(PERIOD_MOUTH);
+        if (mouth) out.add(PERIOD_MOUTH.replace("°C", app.openring.core.Units.degree()));
         return out;
     }
 
     /** Import from drip's How it works: how periods are counted, then the parts the screen shows. */
     public static java.util.List<String> dripHow(boolean other, boolean shorts) {
         java.util.List<String> out = new java.util.ArrayList<String>();
-        out.add(DRIP_COUNTS);
+        out.add(DRIP_COUNTS.replace("°C", app.openring.core.Units.degree()));
         if (other) out.add(DRIP_OTHER);
         if (shorts) out.add(DRIP_SHORT);
         return out;
@@ -984,8 +984,12 @@ public final class Explain {
     /** The Watch page's steps per hour (issue #251). */
     public static final String WATCH_HOURS = "Steps per hour as the watch counted them; each record counts in the hour it started. Touch to see the hour and its steps.";
 
-    /** The watch's distance (owner's report of 11 November: the watch sends centimetres). */
-    public static final String WATCH_DISTANCE = "Distance is the watch's own estimate from your steps. It sends it in centimetres; shown here in km.";
+    /** Settings, Units. */
+    public static final String UNITS = "What the app shows and what you type. Your history stays as it is, and CSV exports and backups keep kg, cm, °C and km. "
+            + "The unit on a watch's own display is chosen in the watch setup.";
+
+    /** The watch's distance, up to the unit it is shown in (owner's report of 11 November: the watch sends centimetres). */
+    public static final String WATCH_DISTANCE = "Distance is the watch's own estimate from your steps. It sends it in centimetres; shown here in ";
 
     /** Sleep with only the watch and no night from it (issues #373, #379). */
     public static final String SLEEP_WATCH_ONLY = "With only the watch, Sleep shows Withings' own night: when you fell asleep and woke up, light, deep and REM "

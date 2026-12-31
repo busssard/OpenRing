@@ -15,6 +15,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 
+import app.openring.core.Units;
+
 /**
  * Life factors, phase 2 (issue #292): how your nights went after a factor, for you personally. Pure Java, nothing stored:
  * worked out from the day summaries and the logged days each time the card is built (in the background).
@@ -531,7 +533,7 @@ public final class FactorEffect {
             case RHR:
                 return String.format(l, "%.1f", a) + " bpm";
             case TEMP:
-                return String.format(l, "%.2f", a) + " °C";
+                return String.format(l, "%.2f", Units.change(a)) + " " + Units.degree();
             default:
                 long p = Math.round(a);
                 return p + (p == 1 ? " point" : " points");
@@ -545,7 +547,7 @@ public final class FactorEffect {
             case RHR:
                 return String.format(l, "%.1f", a);
             case TEMP:
-                return String.format(l, "%.2f", a);
+                return String.format(l, "%.2f", Units.change(a));
             default:
                 return String.valueOf(Math.round(a));
         }
@@ -736,7 +738,8 @@ public final class FactorEffect {
             case RHR:
                 return n + " bpm";
             case TEMP:
-                return n + " °C";
+                // number() is for differences
+                return value(k, v, l);
             default:
                 return n;
         }
@@ -752,7 +755,7 @@ public final class FactorEffect {
             case RHR:
                 return Math.round(v) + " bpm";
             case TEMP:
-                return String.format(l, "%.2f", v) + " °C";
+                return String.format(l, "%.2f", Units.temp(v)) + " " + Units.degree();
             default:
                 return String.valueOf(Math.round(v));
         }

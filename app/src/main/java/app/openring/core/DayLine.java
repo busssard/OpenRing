@@ -265,7 +265,7 @@ public final class DayLine {
         boolean luteal = f.periodPhase != null && (f.periodPhase.startsWith("after ovulation") || f.periodPhase.startsWith("expected period"));
         boolean strain = tempUp && (luteal ? hrUp && hrvLow : hrUp || hrvLow);
         if (add(d, STRAIN, strain, strainFacts(f, rhrUp, hrvDown, luteal, loc))) {
-            StringBuilder sb = new StringBuilder("Your temperature is " + Texts.signed(f.tempDev, loc) + " °C against your usual");
+            StringBuilder sb = new StringBuilder("Your temperature is " + Units.signedChange(f.tempDev, loc) + " against your usual");
             if (hrUp) sb.append(hrvLow ? ", your resting heart rate " : " and your resting heart rate ").append(Math.round(rhrUp)).append(" bpm above it");
             if (hrvLow) sb.append(" and your HRV ").append(Math.round(hrvDown * 100)).append(" % under it");
             d.evidence = sb.append(". Take it easy today.").toString();
@@ -411,7 +411,7 @@ public final class DayLine {
 
     private static String strainFacts(Facts f, double rhrUp, double hrvDown, boolean luteal, Locale loc) {
         if (Double.isNaN(f.tempDev)) return "no temperature";
-        StringBuilder sb = new StringBuilder("temperature " + Texts.signed(f.tempDev, loc) + " °C");
+        StringBuilder sb = new StringBuilder("temperature " + Units.signedChange(f.tempDev, loc));
         if (!Double.isNaN(rhrUp)) sb.append(", resting heart rate ").append(rhrUp >= 0 ? "+" : "").append(Math.round(rhrUp)).append(" bpm");
         if (!Double.isNaN(hrvDown)) sb.append(", HRV ").append(hrvDown > 0 ? "-" : "+").append(Math.round(Math.abs(hrvDown) * 100)).append(" %");
         sb.append(" against your usual");

@@ -2,6 +2,8 @@ package app.openring.core.analysis;
 
 import java.util.Arrays;
 
+import app.openring.core.Units;
+
 /**
  * When the ring came off the finger, from its stored history (issue #74, "where was it last").
  * A worn ring reads skin temperature (27 C or more) and heart rate; a ring lying somewhere reads
@@ -350,7 +352,7 @@ public final class LastWorn {
      * newest reading is when that is more than 6 hours.
      */
     public static String text(Result r, double nowUnix, Clock clock) {
-        String s = sentence(r, clock);
+        String s = Units.temps(sentence(r, clock));
         double newest = Double.isNaN(r.lastHr) ? r.newest : Math.max(r.newest, r.lastHr);
         double age = nowUnix - newest;
         if (r.state != NO_DATA && age > 6 * 3600) {

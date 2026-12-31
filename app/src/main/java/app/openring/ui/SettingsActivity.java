@@ -32,6 +32,7 @@ import app.openring.core.Backups;
 import app.openring.core.Texts;
 import org.json.JSONObject;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.StageFilter;
 import app.openring.data.Analyzer;
 import app.openring.data.AutoBackup;
@@ -172,13 +173,16 @@ public final class SettingsActivity extends Activity implements RingManager.List
 
     /** Typed but unsaved numbers, kept while the page is rebuilt or the phone turns (issue #133). */
     private Drafts drafts = new Drafts();
-    private EditText ageIn, weightIn, heightIn, kcalIn, goalIn;
+    private EditText ageIn, weightIn, heightIn, inchIn, kcalIn, goalIn;
+    /** The unit the weight and height inputs were made in: their drafts are kept apart, 70 kg is not 70 lb. */
+    private String weightDraft = "weight", heightDraft = "height";
 
     /** Copies what the inputs show now into {@link #drafts}, before they are replaced. */
     void keepTyped() {
         if (ageIn != null) drafts.keep("age", ageIn.getText());
-        if (weightIn != null) drafts.keep("weight", weightIn.getText());
-        if (heightIn != null) drafts.keep("height", heightIn.getText());
+        if (weightIn != null) drafts.keep(weightDraft, weightIn.getText());
+        if (heightIn != null) drafts.keep(heightDraft, heightIn.getText());
+        if (inchIn != null) drafts.keep("height_in", inchIn.getText());
         if (kcalIn != null) drafts.keep("kcal", kcalIn.getText());
         if (goalIn != null) drafts.keep("screen_goal", goalIn.getText());
     }
@@ -340,6 +344,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
             phoneBlock.add(phoneCard());
             phoneBlock.add(soundsCard());
             root.addView(phoneBlock.view);
+            addUnitsFold(p);
             addPeriodFold();
             addScreenFold(p);
             addGamesFold(p);
@@ -478,8 +483,13 @@ public final class SettingsActivity extends Activity implements RingManager.List
         body.setGravity(android.view.Gravity.BOTTOM); // inputs stay level when a label wraps
         // typed but unsaved numbers stay through a rebuild (issue #133)
         final EditText age = ageIn = num(column(body, 0), "Age", drafts.text("age", p.age()));
-        final EditText weight = weightIn = num(column(body, 1), "Weight (kg)", drafts.text("weight", p.weightKg()));
-        final EditText height = heightIn = num(column(body, 2), "Height (cm)", drafts.text("height", p.heightCm()));
+        final boolean lb = Units.lb(), ft = Units.ft();
+        weightDraft = lb ? "weight_lb" : "weight";
+        heightDraft = ft ? "height_ft" : "height";
+        final EditText weight = weightIn = num(column(body, 1), lb ? "Weight (lb)" : "Weight (kg)", drafts.text(weightDraft, lb ? Units.shownLb(p.weightKg(), p.typedLb()) : p.weightKg()));
+        final int inches = Units.toInches(p.heightCm());
+        final EditText height = heightIn = num(column(body, ft ? 1 : 2), ft ? "Height (ft)" : "Height (cm)", drafts.text(heightDraft, ft ? inches / 12 : p.heightCm()));
+        final EditText inch = inchIn = ft ? num(column(body, 2), "and (in)", drafts.text("height_in", inches % 12)) : null;
         prof.addView(body, Ui.matchWrap());
         if (sexChoice < 0) sexChoice = p.sex();
         prof.addView(Ui.gap(this, 8));
@@ -493,12 +503,14 @@ public final class SettingsActivity extends Activity implements RingManager.List
         action(prof, "Save and re analyse", Ui.ACTIVE, new Runnable() {
             @Override
             public void run() {
-                p.setProfile(SetupActivity.num(age, InputLimit.AGE), sexChoice, SetupActivity.num(weight, InputLimit.WEIGHT_KG),
-                        SetupActivity.num(height, InputLimit.HEIGHT_CM), SetupActivity.num(target, InputLimit.TARGET_KCAL));
+                p.setProfile(SetupActivity.num(age, InputLimit.AGE), sexChoice, SetupActivity.weight(p, weight, lb),
+                        SetupActivity.height(p, height, inch), SetupActivity.num(target, InputLimit.TARGET_KCAL));
                 // show what was really saved (a number out of range is saved at its limit)
                 age.setText(String.valueOf(p.age()));
-                weight.setText(String.valueOf(p.weightKg()));
-                height.setText(String.valueOf(p.heightCm()));
+                weight.setText(String.valueOf(lb ? Units.shownLb(p.weightKg(), p.typedLb()) : p.weightKg()));
+                int in = Units.toInches(p.heightCm());
+                height.setText(String.valueOf(ft ? in / 12 : p.heightCm()));
+                if (inch != null) inch.setText(String.valueOf(in % 12));
                 target.setText(String.valueOf(p.targetKcal()));
                 if (profFold != null) profFold.setStatus(profileStatus(p));
                 // the tracker follows the saved profile until its switch is touched (issue #252)
@@ -550,6 +562,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         obl.setMargins(0, Ui.dp(this, 8), 0, 0);
         prof.addView(openBadges, obl);
         root.addView(profFold.view);
+        addUnitsFold(p);
 
         // ---- period tracker: the reminder and "My periods have stopped" (issue #252, phase 1a2) ----
         addPeriodFold();
@@ -1854,6 +1867,43 @@ public final class SettingsActivity extends Activity implements RingManager.List
         data.addView(Ui.gap(this, 6));
     }
 
+    private LinearLayout unitsCard;
+
+    /** The Units section: kg or lb and so on, a row each. A tap shows at once; nothing stored changes. */
+    void addUnitsFold(final Prefs p) {
+        Fold f = fold(app.openring.core.SettingsBlocks.UNITS, Units.status());
+        unitsCard = f.body;
+        unitsCard.addView(Ui.text(this, Explain.UNITS, 12, Ui.TEXT_3, Ui.REGULAR));
+        for (int i = 0; i < Units.NAMES.length; i++) {
+            final int what = i;
+            LinearLayout row = Ui.hbox(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.addView(Ui.text(this, Units.NAMES[i], 14, Ui.TEXT, Ui.REGULAR), Ui.weight(1.2f));
+            for (int k = 0; k < 2; k++) {
+                final boolean other = k == 1, on = p.unit(i) == other;
+                TextView b = Ui.smallButton(this, Units.CHOICES[i][k], on ? Ui.OXY : Ui.TEXT_3);
+                b.setSelected(on);
+                b.setContentDescription(Units.NAMES[i] + " in " + Units.CHOICES[i][k] + (on ? ", chosen" : ""));
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (p.unit(what) == other) return;
+                        p.setUnit(what, other);
+                        build(); // the profile's inputs and every line with a unit
+                    }
+                });
+                LinearLayout.LayoutParams l = Ui.weight(1);
+                l.setMargins(Ui.dp(this, 4), 0, 0, 0);
+                row.addView(b, l);
+            }
+            // the gap is the row's: a top margin on the buttons cuts their outline (as in pair())
+            LinearLayout.LayoutParams rl = Ui.matchWrap();
+            rl.setMargins(0, Ui.dp(this, 6), 0, 0);
+            unitsCard.addView(row, rl);
+        }
+        root.addView(f.view);
+    }
+
     /** The Period tracker section; hidden with the tracker (fillPeriodCard). */
     void addPeriodFold() {
         periodFold = fold(app.openring.core.SettingsBlocks.PERIOD, app.openring.core.SettingsBlocks.periodStatus(Prefs.of(this).periodRemindDays()));
@@ -1929,7 +1979,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
     }
 
     String profileStatus(Prefs p) {
-        return app.openring.core.SettingsBlocks.profileStatus(p.age(), p.sex(), p.weightKg(), p.heightCm());
+        return app.openring.core.SettingsBlocks.profileStatus(p.age(), p.sex(), p.weightKg(), p.typedLb(), p.heightCm());
     }
 
     String screenStatus(Prefs p) {
@@ -2460,7 +2510,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         String section = getIntent().getStringExtra("section");
         final View card = "blocks".equals(section) || "ring".equals(section) ? ringBlock.view : "profile".equals(section) ? profCard : "period".equals(section) ? periodCard : "stages".equals(section) ? stagesCard
                 : "watch".equals(section) ? watchCard : "phone".equals(section) ? phoneCard : "sounds".equals(section) ? soundsCard : "screen".equals(section) ? screenCard : "games".equals(section) ? gamesCard
-                : "layout".equals(section) ? layoutCard : "backups".equals(section) ? backupsCard : "advanced".equals(section) ? advancedCard : null;
+                : "layout".equals(section) ? layoutCard : "backups".equals(section) ? backupsCard : "advanced".equals(section) ? advancedCard : "units".equals(section) ? unitsCard : null;
         if (card == null) return;
         // the demo page is short: room below the last card, so every card can reach the top (issue #160); kept on every
         // build, so a restored scroll position finds the same page height

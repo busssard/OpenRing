@@ -20,6 +20,7 @@ import app.openring.ble.RingManager;
 import app.openring.core.Hex;
 import app.openring.core.InputLimit;
 import app.openring.core.Pairing;
+import app.openring.core.Units;
 import app.openring.data.Prefs;
 import app.openring.sync.SyncJob;
 import app.openring.sync.SyncService;
@@ -789,10 +790,38 @@ public final class SetupActivity extends Activity {
         final int path = choice();
         LinearLayout l = page("About you", app.openring.core.Start.profile(path));
         final EditText age = field(l, "Age", String.valueOf(p.age()), true);
-        final EditText weight = field(l, "Weight (kg)", String.valueOf(p.weightKg()), true);
-        final EditText height = field(l, "Height (cm)", String.valueOf(p.heightCm()), true);
-        l.addView(Ui.caption(this, "Sex"));
+        final boolean lb = Units.lb(), ft = Units.ft();
+        final int inches = Units.toInches(p.heightCm());
         final int[] sex = {p.sex()};
+        final EditText weight = field(l, lb ? "Weight (lb)" : "Weight (kg)", String.valueOf(lb ? Units.shownLb(p.weightKg(), p.typedLb()) : p.weightKg()), true);
+        final EditText height, inch;
+        if (ft) {
+            LinearLayout h = Ui.hbox(this), feet = Ui.vbox(this), in = Ui.vbox(this);
+            h.addView(feet, Ui.weight(1));
+            LinearLayout.LayoutParams ip = Ui.weight(1);
+            ip.setMargins(Ui.dp(this, 10), 0, 0, 0);
+            h.addView(in, ip);
+            l.addView(h, Ui.matchWrap());
+            height = field(feet, "Height (ft)", String.valueOf(inches / 12), true);
+            inch = field(in, "and (in)", String.valueOf(inches % 12), true);
+        } else {
+            height = field(l, "Height (cm)", String.valueOf(p.heightCm()), true);
+            inch = null;
+        }
+        // the phone's country chose the units; whoever is used to the others changes them here (all four are in Settings, Units)
+        TextView swap = Ui.smallButton(this, lb || ft ? "Use kg and cm" : "Use lb and feet", Ui.TEXT_2);
+        swap.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                p.setProfile(num(age, InputLimit.AGE), sex[0], weight(p, weight, lb), height(p, height, inch), p.targetKcal());
+                p.setUnit(Units.WEIGHT, !(lb || ft));
+                p.setUnit(Units.HEIGHT, !(lb || ft));
+                show();
+            }
+        });
+        l.addView(swap);
+        l.addView(Ui.gap(this, 14));
+        l.addView(Ui.caption(this, "Sex"));
         final LinearLayout row = Ui.hbox(this);
         final String[] names = {"Male", "Female", "Prefer not to say"};
         final TextView[] buttons = new TextView[3];
@@ -819,7 +848,7 @@ public final class SetupActivity extends Activity {
         primary(l, "Continue", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                p.setProfile(num(age, InputLimit.AGE), sex[0], num(weight, InputLimit.WEIGHT_KG), num(height, InputLimit.HEIGHT_CM), p.targetKcal());
+                p.setProfile(num(age, InputLimit.AGE), sex[0], weight(p, weight, lb), height(p, height, inch), p.targetKcal());
                 p.setProfileSet();
                 // the watch and the phone go on to the app (issue #373), the ring to "Connect your ring"
                 if (app.openring.core.Start.withoutRing(path)) {
@@ -830,6 +859,28 @@ public final class SetupActivity extends Activity {
                 show();
             }
         });
+    }
+
+    /** The typed weight in kg; one typed in lb is also kept as typed, since whole kg cannot say every lb. */
+    static int weight(Prefs p, EditText e, boolean lb) {
+        String s = e.getText().toString();
+        if (!lb) {
+            p.setTypedLb(0);
+            return InputLimit.WEIGHT_KG.parse(s);
+        }
+        int kg = Units.parseLb(s);
+        try {
+            p.setTypedLb(Integer.parseInt(s.trim()));
+        } catch (NumberFormatException x) {
+            p.setTypedLb(0);
+        }
+        return kg;
+    }
+
+    /** The typed height in cm, from feet and inches when there is an input for inches. */
+    static int height(Prefs p, EditText e, EditText inch) {
+        String s = e.getText().toString();
+        return inch == null ? InputLimit.HEIGHT_CM.parse(s) : Units.keepCm(Units.parseHeight(s, inch.getText().toString()), p.heightCm());
     }
 
     /** The typed number in its limits, the limit's default when it is not a whole number. */

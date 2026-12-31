@@ -13,6 +13,7 @@ import org.json.JSONObject;
 import java.util.List;
 import java.util.Locale;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.DaySummary;
 import app.openring.core.analysis.Scores;
 import app.openring.data.Json;
@@ -206,7 +207,7 @@ final class TodayPage {
         stats.addView(Ui.statRow(c,
                 Ui.stat(c, "HRV", Ui.fmt(Json.d(n, "avg_hrv"), 0), "ms", Ui.READY, "Average while asleep, higher is calmer"),
                 // temp_dev is a difference from the usual skin temperature, not a body temperature (issue #32)
-                Ui.stat(c, "Temp vs usual", PageParts.signed(Json.d(d.day, "temp_dev")), "°C", Ui.TEMP, "Skin temperature compared with your usual")));
+                Ui.stat(c, "Temp vs usual", PageParts.signed(Units.change(Json.d(d.day, "temp_dev"))), Units.degree(), Ui.TEMP, "Skin temperature compared with your usual")));
         stats.addView(Ui.statRow(c,
                 PageParts.stepsStat(c, d, Ui.ACTIVE, "Estimated from your movement"),
                 Ui.stat(c, "Active burn", Ui.fmt(Json.d(d.day, "active_kcal"), 0), "kcal", Ui.ACTIVE, "Calories burned by moving")));
@@ -303,7 +304,7 @@ final class TodayPage {
         List<String> why = new java.util.ArrayList<String>();
         why.add("Checked from the top, the first that fits picks the line:");
         why.addAll(r.why());
-        why.add(Explain.DAY_LINE);
+        why.add(Units.changes(Explain.DAY_LINE));
         final Fold how = Ui.howFold(c, dayWhyOpen, why, "Why this line");
         card.addView(how.view, Ui.matchWrap());
         card.setOnClickListener(new View.OnClickListener() {

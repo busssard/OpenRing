@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.cycleforecast.Methods;
 
 /**
@@ -491,6 +492,6 @@ public final class TempRise {
         if (d.equals(r.dipped)) return name + ": dipped to the line, one such night is allowed";
         int i = r.high.indexOf(d);
         if (i < 0) return null;
-        return name + ": high night " + (i + 1) + " of " + r.high.size() + ", " + String.format(loc, "%.2f", v - r.baseline) + " °C above the line";
+        return name + ": high night " + (i + 1) + " of " + r.high.size() + ", " + String.format(loc, "%.2f", Units.change(v - r.baseline)) + " " + Units.degree() + " above the line";
     }
 }

@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import app.openring.core.Units;
+
 /**
  * What the app sends the watch (issue #251, watch setup): the first setup once after pairing, the steps of each sync,
  * the alarm and the hand calibration, all built from the person's profile and the phone's settings. Pure, so the JVM
@@ -34,6 +36,8 @@ public final class WatchSetup {
     public static final class Profile {
         /** From the app's profile; sex 0 male, 1 female, 2 not given (the watch knows only 0 and 1, so the screen asks). */
         public int age, sex = 2, weightKg, heightCm;
+        /** The weight as it was typed in lb, 0 when it was not ({@link Units#weight}); only for the screen. */
+        public int typedLb;
         public int goal = DEFAULT_GOAL;
         public boolean metric = true, h24 = true;
         /** The phone's language, two letters. */
@@ -266,7 +270,7 @@ public final class WatchSetup {
         List<String> out = new ArrayList<String>();
         out.add("Language: " + languageName(p.watchLanguage()));
         out.add("Time and zone: the phone's (" + zone + "), with its next clock change");
-        out.add(p.complete() ? "You: " + (p.sex == 1 ? "female" : "male") + ", " + p.heightCm + " cm, " + p.weightKg + " kg, born about " + (p.year - p.age)
+        out.add(p.complete() ? "You: " + (p.sex == 1 ? "female" : "male") + ", " + Units.height(p.heightCm) + ", " + Units.weight(p.weightKg, p.typedLb) + ", born about " + (p.year - p.age)
                 + " (from your age)" : "You: not sent until your profile says male or female");
         out.add("Daily step goal: " + String.format(Locale.US, "%,d", p.goal) + " steps");
         out.add("Distance in " + (p.metric ? "km" : "miles") + ", " + (p.h24 ? "24" : "12") + " hour clock");

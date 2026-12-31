@@ -205,7 +205,7 @@ public final class Texts {
     public static String radar(String label, double v, double tempDev, Locale locale) {
         if (label.startsWith("Skin") && !Double.isNaN(tempDev) && !Double.isInfinite(tempDev)) v = tempDev;
         if (Double.isNaN(v) || Double.isInfinite(v)) return "--";
-        if (label.startsWith("Skin")) return signed(v, locale) + " \u00b0C";
+        if (label.startsWith("Skin")) return Units.signedChange(v, locale);
         if (label.startsWith("Resting")) return String.format(locale, "%.0f bpm", v);
         if (label.startsWith("HRV")) return String.format(locale, "%.0f ms", v);
         if (label.startsWith("Respiratory")) return String.format(locale, "%.1f /min", v);

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 import app.openring.core.Texts;
+import app.openring.core.Units;
 import app.openring.core.analysis.Scores;
 import app.openring.core.analysis.StageShare;
 import app.openring.core.analysis.TS;
@@ -130,6 +131,15 @@ final class PageParts {
         return app.openring.data.DaySeries.of(d.end(n), d.chartSeries(field, n));
     }
 
+    /** The night temperature's change from the usual over {@code n} days, as a chart in the shown unit (Settings, Units). */
+    static View tempChart(Context c, DayData d, int n) {
+        TS v = daysSeries(d, "temp_dev", n), shown = new TS();
+        for (int i = 0; i < v.size(); i++) shown.add(v.t(i), Units.change(v.v(i)));
+        double r = Units.fahrenheit() ? 3 : 1.5;
+        return new Charts.LineChart(c, shown, Double.NaN, Double.NaN, Ui.TEMP).daily(d.end(n), n).pick(d.date)
+                .empty("Appears after 3 nights, it compares with your usual").range(-r, r).reference(0).noFill().signed().unit(" " + Units.degree());
+    }
+
     static View hero(Context c, double score, String label, int color, String sub) {
         return hero(c, score, label, color, sub, null);
     }
@@ -237,7 +247,7 @@ final class PageParts {
         for (int i = 0; i < cs.length(); i++) {
             JSONObject o = cs.optJSONObject(i);
             String detail = o.optString("detail");
-            if ("temperature".equals(o.optString("key")) && !detail.isEmpty() && !Double.isNaN(dev)) detail = signed(dev) + " \u00b0C";
+            if ("temperature".equals(o.optString("key")) && !detail.isEmpty() && !Double.isNaN(dev)) detail = Units.signedChange(dev, Locale.getDefault());
             if ("efficiency".equals(o.optString("key")) && !detail.isEmpty() && !Double.isNaN(eff)) detail = Math.round(eff) + "%";
             if ("prev_activity".equals(o.optString("key")) && !device && prevLine != null && !prevLine.isEmpty()) detail = prevLine;
             String key = o.optString("key"), why = device ? Explain.ofDevice(key, watch) : null;

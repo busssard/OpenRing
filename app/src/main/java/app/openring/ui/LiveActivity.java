@@ -22,6 +22,7 @@ import java.util.Locale;
 import app.openring.ble.RingManager;
 import app.openring.core.DemoLive;
 import app.openring.core.LiveScreen;
+import app.openring.core.Units;
 import app.openring.core.analysis.LiveHrv;
 import app.openring.core.analysis.TS;
 
@@ -81,7 +82,7 @@ public final class LiveActivity extends Activity implements RingManager.LiveList
         hrV = tile(r1, "Heart rate", "bpm", Ui.HEART, "Beats per minute, the newest reading");
         hrvV = tile(r1, "HRV", "ms", Ui.READY, "Change from beat to beat, higher is calmer");
         spo2V = tile(r2, "Blood oxygen", "%", Ui.OXY, "Oxygen in the blood, only with the switch below on");
-        tempV = tile(r2, "Sensor temp", "\u00b0C", Ui.TEMP, "The ring's own reading, lower than body temperature");
+        tempV = tile(r2, "Sensor temp", Units.degree(), Ui.TEMP, "The ring's own reading, lower than body temperature");
         tiles.addView(r1);
         hrvNote = Ui.text(this, "", 12, Ui.TEXT_3, Ui.REGULAR);
         tiles.addView(hrvNote);
@@ -289,7 +290,7 @@ public final class LiveActivity extends Activity implements RingManager.LiveList
         } else if ("spo2_hr".equals(kind)) {
             if (hrSeries.isEmpty()) hrV.setText(String.valueOf(Math.round(v)));
         } else if ("temp".equals(kind)) {
-            tempV.setText(String.format(Locale.getDefault(), "%.1f", v));
+            tempV.setText(String.format(Locale.getDefault(), "%.1f", Units.temp(v)));
         }
     }
 

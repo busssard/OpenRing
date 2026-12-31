@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+import app.openring.core.Units;
+
 /**
  * What the Watch page shows, worked out from the decoded rows (issue #251, phase 1b). Nothing here is stored: the
  * screens work it out on each load, so it always matches the stored rows. A row belongs to the calendar day of its
@@ -484,10 +486,9 @@ public final class WatchDays {
         return m >= 60 ? (m / 60) + " h " + (m % 60 < 10 ? "0" : "") + (m % 60) + " min" : m + " min";
     }
 
-    /** "3.2 km" or "850 m". */
+    /** "3.2 km" or "850 m", or miles (Settings, Units). */
     public static String distance(int metres) {
-        if (metres >= 1000) return String.format(java.util.Locale.US, "%.1f km", metres / 1000.0);
-        return metres + " m";
+        return Units.distance(metres);
     }
 
     /** The line of one workout on the Watch page: its name, clock time, length, and what the watch counted. */

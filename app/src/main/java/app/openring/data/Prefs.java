@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 import app.openring.core.Hex;
 import app.openring.core.InputLimit;
+import app.openring.core.Units;
 
 /**
  * Settings and the ring auth key. The key is encrypted with an AES key that lives in the Android
@@ -26,7 +27,27 @@ public final class Prefs {
 
     public Prefs(Context c) {
         sp = c.getApplicationContext().getSharedPreferences("openring", Context.MODE_PRIVATE);
+        applyUnits();
     }
+
+    /**
+     * The shown unit of {@link Units}' weight, height, temperature or distance (Settings, Units), true for the one that is not
+     * metric. Until one is chosen the phone's country decides. Only the screens change, everything is stored in metric units.
+     */
+    public boolean unit(int what) { return sp.getBoolean("unit_" + what, Units.usual(what, java.util.Locale.getDefault().getCountry())); }
+    private void applyUnits() {
+        boolean[] u = new boolean[Units.NAMES.length];
+        for (int i = 0; i < u.length; i++) u[i] = unit(i);
+        Units.set(u);
+    }
+    public boolean unitChosen(int what) { return sp.contains("unit_" + what); }
+    public void setUnit(int what, boolean other) {
+        sp.edit().putBoolean("unit_" + what, other).apply();
+        applyUnits();
+    }
+    /** The weight as it was typed in lb, 0 when it was not; {@link Units#shownLb} shows it only while it still is the stored kg. */
+    public int typedLb() { return sp.getInt("weight_lb", 0); }
+    public void setTypedLb(int lb) { sp.edit().putInt("weight_lb", lb).apply(); }
 
     public static Prefs of(Context c) {
         return new Prefs(c);
@@ -444,11 +465,8 @@ public final class Prefs {
     /** The daily step goal the watch shows on its activity hand. */
     public int watchGoal() { return sp.getInt("watch_goal", app.openring.core.withings.WatchSetup.DEFAULT_GOAL); }
     public void setWatchGoal(int g) { if (g >= 1000 && g <= 50000) sp.edit().putInt("watch_goal", g).apply(); }
-    /** Distance in km (true) or miles; by default miles only where the phone's country uses them. */
-    public boolean watchMetric() {
-        String c = java.util.Locale.getDefault().getCountry();
-        return sp.getBoolean("watch_metric", !("US".equals(c) || "GB".equals(c) || "LR".equals(c) || "MM".equals(c)));
-    }
+    /** Distance on the watch itself in km (true) or miles; until it is chosen there, as in the app (Settings, Units). */
+    public boolean watchMetric() { return sp.getBoolean("watch_metric", !unit(Units.DISTANCE)); }
     public void setWatchMetric(boolean b) { sp.edit().putBoolean("watch_metric", b).apply(); }
     /** The watch's alarm as the app last set it; {@link #watchAlarmPending} until the watch took it. */
     public app.openring.core.withings.WatchSetup.Alarm watchAlarm() {

@@ -65,19 +65,28 @@ public final class StepCalories {
     public static final String LABEL = "Calories from walking";
     public static final String NOTE = "Estimate from your steps and weight";
 
+    /** {@link #KCAL_PER_KG_KM} for the shown units (0.5 kcal per kg and km is 0.36 per lb and mile). */
+    private static double perUnit() {
+        return KCAL_PER_KG_KM * (Units.lb() ? Units.KG_PER_LB : 1) * (Units.miles() ? Units.M_PER_MILE / 1000 : 1);
+    }
+
     /** The line under the estimate on Activity, with a weight the person entered. */
     public static String about(double weightKg) {
         return about(weightKg, true);
     }
 
+    public static String about(double weightKg, boolean own) {
+        return about(weightKg, 0, own);
+    }
+
     /**
-     * The line under the estimate on Activity: how it is worked out, from what, and how far off it can be. {@code own}: the weight
+     * The line under the estimate on Activity: how it is worked out, from what, and how far off it can be. {@code typedLb}: {@link Units#weight}. {@code own}: the weight
      * was entered; otherwise it is the app's usual weight and the line says where to set it.
      */
-    public static String about(double weightKg, boolean own) {
-        String weight = own ? "your weight of " + Math.round(weightKg) + " kg (Settings, Profile and goals)"
-                : "the usual weight of " + Math.round(weightKg) + " kg (set yours in Settings, Profile and goals)";
-        return "Estimate: about " + fmt(KCAL_PER_KG_KM) + " kcal for each kg of body weight and each km walked on level ground "
+    public static String about(double weightKg, int typedLb, boolean own) {
+        String weight = own ? "your weight of " + Units.weight((int) Math.round(weightKg), typedLb) + " (Settings, Profile and goals)"
+                : "the usual weight of " + Units.weight((int) Math.round(weightKg), typedLb) + " (set yours in Settings, Profile and goals)";
+        return "Estimate: about " + (Units.lb() || Units.miles() ? String.format(Locale.US, "%.2f", perUnit()) : fmt(KCAL_PER_KG_KM)) + " kcal for each " + (Units.lb() ? "lb" : "kg") + " of body weight and each " + (Units.miles() ? "mile" : "km") + " walked on level ground "
                 + "(the walking equation of the American College of Sports Medicine), from the distance above and "
                 + weight + ". For walking it is right within about a quarter. Running, hills, "
                 + "stairs, cycling and steps while the phone is not on you are missing, so a ring or a watch usually counts more. "

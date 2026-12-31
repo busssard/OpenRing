@@ -286,7 +286,7 @@ final class PhoneViews {
         Prefs p = Prefs.of(c);
         double kg = p.weightKg();
         card.addView(Ui.statRow(c, stat));
-        card.addView(Ui.text(c, app.openring.core.StepCalories.about(kg, p.weightStored()), 12, Ui.TEXT_3, Ui.REGULAR));
+        card.addView(Ui.text(c, app.openring.core.StepCalories.about(kg, p.typedLb(), p.weightStored()), 12, Ui.TEXT_3, Ui.REGULAR));
         app.openring.core.DeviceHistory h = d.deviceHistory;
         if (h == null || h.device != MainDevice.PHONE) return;
         // the 7 full days: a day still running would pull the average down (review of #467)
