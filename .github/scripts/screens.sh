@@ -251,6 +251,8 @@ launch --es sounds consent;                 shot sleep-sounds-consent 2
 launch --es sounds test;                    shot sleep-sounds-test 2
 launch --es sounds list;                    shot sleep-sounds-list 3
 launch --es settings sounds;                shot settings-sounds 3
+# Settings, Units: kg or lb, cm or feet, °C or °F, km or miles
+launch --es settings units;                 shot settings-units
 # Sleep sounds on the night (issue #380, phase 1c): the Sounds strip under the stages and Movement (talking, the snoring stretch,
 # the cough, the deleted sound, 12 minutes not listening shaded), the strip touched on the snoring stretch with its row and Play
 # (extra sounds_mark, demo mode only), and the night timeline with the sound rows in yellow

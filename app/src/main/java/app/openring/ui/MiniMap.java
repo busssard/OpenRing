@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.SearchWalk;
 
 /**
@@ -236,7 +237,7 @@ final class MiniMap extends View {
         cv.drawLine(bx + bw, by - Ui.dp(c, 4), bx + bw, by, mark);
         txt.setColor(Ui.TEXT_2);
         txt.setTextAlign(Paint.Align.LEFT);
-        cv.drawText((bar < 1 ? "0.5" : String.valueOf((int) bar)) + " m", bx + bw + Ui.dp(c, 6), by + Ui.dp(c, 3), txt);
+        cv.drawText(Units.lengths((bar < 1 ? "0.5" : String.valueOf((int) bar)) + " m"), bx + bw + Ui.dp(c, 6), by + Ui.dp(c, 3), txt);
 
         // legend, bottom right: weak -84 [colours] -61 dBm strong
         if (!bins.isEmpty()) {
@@ -283,11 +284,11 @@ final class MiniMap extends View {
             mark.setColor(Ui.TEXT);
             cv.drawCircle(px, py, Ui.dp(c, 8), mark);
             double wall = wallOffsetMs + b[4] * timeScale;
-            tip = Charts.clock(wall / 1000.0) + secs(wall) + ", " + Math.round(b[3]) + " dBm, " + Ui.fmt(Math.hypot(b[0], b[1]), 1) + " m from the start";
+            tip = Charts.clock(wall / 1000.0) + secs(wall) + ", " + Math.round(b[3]) + " dBm, " + Ui.fmt(Units.near(Math.hypot(b[0], b[1])), 1) + " " + Units.near() + " from the start";
         } else if (picked == CIRCLE && sr > 0) {
             px = sx(spot.x);
             tip = label(spot) + ": " + compact(spot.x, spot.y)
-                    + (spot.clear ? " (radius " + Ui.fmt(spot.radius, 1) + " m)" : "");
+                    + (spot.clear ? " (radius " + Ui.fmt(Units.near(spot.radius), 1) + " " + Units.near() + ")" : "");
         }
         if (tip != null) {
             float pad = Ui.dp(c, 6), tw = tipTxt.measureText(tip), bw2 = tw + pad * 2, bh = tipTxt.getTextSize() + pad * 1.4f;
@@ -310,8 +311,8 @@ final class MiniMap extends View {
 
     /** "2.1 m ahead, 0.8 m right" from the start (short, for the readout bubble). */
     static String compact(double x, double y) {
-        String a = Ui.fmt(Math.abs(y), 1) + " m " + (y >= 0 ? "ahead" : "behind");
-        String b = Ui.fmt(Math.abs(x), 1) + " m " + (x >= 0 ? "right" : "left");
+        String a = Ui.fmt(Units.near(Math.abs(y)), 1) + " " + Units.near() + " " + (y >= 0 ? "ahead" : "behind");
+        String b = Ui.fmt(Units.near(Math.abs(x)), 1) + " " + Units.near() + " " + (x >= 0 ? "right" : "left");
         return a + ", " + b;
     }
 

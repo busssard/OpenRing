@@ -44,6 +44,7 @@ import app.openring.core.Backups;
 import app.openring.core.FingerCheck;
 import app.openring.core.InputLimit;
 import app.openring.core.PermissionAsk;
+import app.openring.core.Units;
 import app.openring.core.analysis.DemoWalk;
 import app.openring.core.analysis.FinderLayout;
 import app.openring.core.analysis.FinderSignal;
@@ -277,7 +278,7 @@ public final class FinderActivity extends Activity implements SensorEventListene
         batteryText = Ui.body(this, "");
         lastDetails.addView(batteryText);
         lastDetails.addView(Ui.gap(this, 6));
-        lastDetails.addView(Ui.text(this, Explain.FINDER_LAST, 12, Ui.TEXT_3, Ui.REGULAR));
+        lastDetails.addView(Ui.text(this, Units.temps(Explain.FINDER_LAST), 12, Ui.TEXT_3, Ui.REGULAR));
         lastDetails.setVisibility(View.GONE);
         lastCard.addView(lastDetails);
         lastCard.setClickable(true);

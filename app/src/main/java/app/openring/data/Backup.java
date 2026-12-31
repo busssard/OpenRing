@@ -18,6 +18,7 @@ import java.util.zip.ZipOutputStream;
 
 import app.openring.core.Hex;
 import app.openring.core.InputLimit;
+import app.openring.core.Units;
 import app.openring.core.analysis.StageFilter;
 
 /**
@@ -132,7 +133,10 @@ public final class Backup {
         Json.put(prof, "weight", p.weightKg());
         Json.put(prof, "height", p.heightCm());
         Json.put(prof, "target_kcal", p.targetKcal());
+        if (p.typedLb() > 0) Json.put(prof, "weight_lb", p.typedLb());
         Json.put(o, "profile", prof);
+        // the units that were chosen; without a choice the new phone's country decides
+        for (int i = 0; i < Units.NAMES.length; i++) if (p.unitChosen(i)) Json.put(o, "unit_" + i, p.unit(i));
         Json.put(o, "background_sync", p.backgroundSync());
         Json.put(o, "screen_goal", p.screenGoalMin());
         Json.put(o, "screen_awake", p.screenAwake());
@@ -547,8 +551,11 @@ public final class Backup {
             p.setProfile(InputLimit.AGE.clamp(prof.optInt("age", p.age())), sex >= 0 && sex <= 2 ? sex : p.sex(),
                     InputLimit.WEIGHT_KG.clamp(prof.optInt("weight", p.weightKg())), InputLimit.HEIGHT_CM.clamp(prof.optInt("height", p.heightCm())),
                     InputLimit.TARGET_KCAL.clamp(prof.optInt("target_kcal", p.targetKcal())));
+            // an older backup has none: the kg count then
+            p.setTypedLb(Math.max(0, prof.optInt("weight_lb", 0)));
             p.setProfileSet();
         }
+        for (int i = 0; i < Units.NAMES.length; i++) if (o.has("unit_" + i)) p.setUnit(i, o.optBoolean("unit_" + i));
         if (o.has("background_sync")) p.setBackgroundSync(o.optBoolean("background_sync", true));
         if (o.has("screen_goal")) p.setScreenGoalMin(InputLimit.SCREEN_GOAL_MIN.clamp(o.optInt("screen_goal", p.screenGoalMin())));
         if (o.has("screen_awake")) p.setScreenAwake(o.optBoolean("screen_awake", true));

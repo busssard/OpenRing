@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Random;
 
 import app.openring.core.LifeTags;
+import app.openring.core.Units;
 
 /**
  * Trends (issue #374, phase 1): the days of the whole history grouped into calendar weeks (Monday to Sunday), months and
@@ -486,7 +487,8 @@ public final class Trends {
             case HRV:
                 return Math.round(v) + " ms";
             case TEMP:
-                return (v >= 0.005 ? "+" : "") + String.format(l, "%.2f", Math.abs(v) < 0.005 ? 0.0 : v) + " °C";
+                v = Units.change(v);
+                return (v >= 0.005 ? "+" : "") + String.format(l, "%.2f", Math.abs(v) < 0.005 ? 0.0 : v) + " " + Units.degree();
             case STEPS:
                 return String.format(l, "%,d", Math.round(v));
             case KCAL:
@@ -835,7 +837,7 @@ public final class Trends {
             case HRV:
                 return Math.round(a) + " ms";
             case TEMP:
-                return String.format(l, "%.2f", a) + " °C";
+                return String.format(l, "%.2f", Units.change(a)) + " " + Units.degree();
             case STEPS:
                 return String.format(l, "%,d", Math.round(a)) + " steps a day";
             default:

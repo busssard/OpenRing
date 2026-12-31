@@ -2,6 +2,7 @@ package app.openring.core.analysis;
 
 import app.openring.core.InputLimit;
 import app.openring.core.Texts;
+import app.openring.core.Units;
 
 import java.util.Locale;
 
@@ -106,7 +107,7 @@ public final class WalkText {
         appendWaiting(b, walk.waitingToShow());
         if (recording && !upright) b.append("\n").append(HOLD).append(" Readings while it is tilted are not counted, steps keep your last direction.");
         if (recording && notHeard) b.append("\nNo signal right now; the walk needs the ring to be heard.");
-        return b.toString();
+        return Units.lengths(b.toString());
     }
 
     /**
@@ -127,8 +128,8 @@ public final class WalkText {
      */
     public static String stepLine(double stepLength, boolean demo, boolean hasHeight, int heightCm) {
         String len = "Steps of " + fmt(stepLength, 2) + " m: 0.41 × ";
-        if (demo) return len + InputLimit.HEIGHT_CM.def + " cm, a usual height (demo).";
-        if (hasHeight) return len + "your height of " + heightCm + " cm from the profile.";
-        return len + InputLimit.HEIGHT_CM.def + " cm, a usual height. Enter yours in Settings, Profile and goals for a truer map.";
+        if (demo) return Units.lengths(len + InputLimit.HEIGHT_CM.def + " cm, a usual height (demo).");
+        if (hasHeight) return Units.lengths(len + "your height of " + heightCm + " cm from the profile.");
+        return Units.lengths(len + InputLimit.HEIGHT_CM.def + " cm, a usual height. Enter yours in Settings, Profile and goals for a truer map.");
     }
 }

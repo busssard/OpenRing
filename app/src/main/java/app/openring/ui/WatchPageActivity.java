@@ -18,6 +18,7 @@ import java.util.SortedMap;
 import java.util.Locale;
 import java.util.TreeMap;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.TS;
 import app.openring.core.withings.Records;
 import app.openring.core.withings.WatchDays;
@@ -213,8 +214,8 @@ public final class WatchPageActivity extends Activity {
                 Ui.stat(c, "Distance", Double.isNaN(m) ? "--" : WatchDays.distance((int) m), "", Ui.ACTIVE, "The watch's own estimate from your steps")));
         double kcal = WatchDays.of(index.kcal, d), up = WatchDays.of(index.climb, d);
         card.addView(Ui.statRow(c, Ui.stat(c, "Calories", Double.isNaN(kcal) ? "--" : String.format(Locale.getDefault(), "%,d", (int) kcal), "kcal", Ui.ACTIVE,
-                "Burned by moving, as the watch counted it"), Ui.stat(c, "Climbed", Double.isNaN(up) ? "--" : String.valueOf((int) up), "m", Ui.ACTIVE,
-                "Metres up, the watch's own estimate")));
+                "Burned by moving, as the watch counted it"), Ui.stat(c, "Climbed", Double.isNaN(up) ? "--" : String.valueOf(Math.round(Units.near(up))), Units.near(), Ui.ACTIVE,
+                "Height gained, the watch's own estimate")));
         // the 30 days keep ending today while the shown day is in them (owner, 23 November)
         LocalDate end30 = app.openring.core.DayWindow.end(d, today, 30);
         TS ts = new TS();
@@ -235,7 +236,7 @@ public final class WatchPageActivity extends Activity {
         card.addView(Ui.text(c, "Last 30 days", 12, Ui.TEXT_3, Ui.REGULAR));
         card.addView(new Charts.LineChart(c, ts, Double.NaN, Double.NaN, Ui.ACTIVE).daily(end30, 30).pick(d).unit(" steps").empty("No steps synced yet"), Ui.sized(c, -1, 120));
         card.addView(Ui.text(c, Explain.WATCH_STEPS, 12, Ui.TEXT_3, Ui.REGULAR));
-        card.addView(Ui.text(c, Explain.WATCH_DISTANCE + " " + Explain.WATCH_CALORIES + " " + Explain.WATCH_CLIMB, 12, Ui.TEXT_3, Ui.REGULAR));
+        card.addView(Ui.text(c, Explain.WATCH_DISTANCE + Units.far() + ". " + Explain.WATCH_CALORIES + " " + Explain.WATCH_CLIMB, 12, Ui.TEXT_3, Ui.REGULAR));
         return card;
     }
 

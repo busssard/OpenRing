@@ -1,6 +1,7 @@
 package app.openring.core.analysis;
 
 import app.openring.core.InputLimit;
+import app.openring.core.Units;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -857,9 +858,9 @@ public final class SearchWalk {
         String ahead = Math.abs(y) < 0.3 ? null : String.format(java.util.Locale.getDefault(), "%.1f", Math.abs(y)) + " m " + (y > 0 ? "ahead" : "behind");
         String side = Math.abs(x) < 0.3 ? null : String.format(java.util.Locale.getDefault(), "%.1f", Math.abs(x)) + " m to the " + (x > 0 ? "right" : "left");
         if (ahead == null && side == null) return "right around where you started";
-        if (ahead == null) return "about " + side + " of where you started";
-        if (side == null) return "about " + ahead + " of where you started";
-        return "about " + ahead + " and " + side + " of where you started";
+        if (ahead == null) return Units.lengths("about " + side + " of where you started");
+        if (side == null) return Units.lengths("about " + ahead + " of where you started");
+        return Units.lengths("about " + ahead + " and " + side + " of where you started");
     }
 
     /** The direction (0 to 11) a heading falls in. */

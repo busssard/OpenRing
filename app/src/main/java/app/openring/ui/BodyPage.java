@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 import app.openring.core.Texts;
+import app.openring.core.Units;
 import app.openring.core.analysis.TS;
 import app.openring.data.Json;
 import app.openring.data.Prefs;
@@ -185,7 +186,7 @@ final class BodyPage {
         // with the period tracker and a logged period, the one temperature chart carries the cycle (owner's feedback of
         // 11 November: no second temperature chart at the end of Body); without it the chart stays as it was
         if (d.periodShown && d.periods != null && !d.periods.periods.isEmpty()) root.addView(PeriodAnalysis.temperature(c, d));
-        else root.addView(PageParts.chartCard(c, "Temperature deviation, 30 days", new Charts.LineChart(c, PageParts.daysSeries(d, "temp_dev", 30), Double.NaN, Double.NaN, Ui.TEMP).daily(d.end(30), 30).pick(d.date).empty("Appears after 3 nights, it compares with your usual").range(-1.5, 1.5).reference(0).noFill().signed().unit(" \u00b0C"), null));
+        else root.addView(PageParts.chartCard(c, "Temperature deviation, 30 days", PageParts.tempChart(c, d, 30), null));
         // the period tracker's analysis at the end (issue #252, phase 1a2): the cycles over time
         if (d.periodShown && d.periods != null) {
             root.addView(PeriodAnalysis.cycles(c, d));
@@ -213,12 +214,12 @@ final class BodyPage {
         card.addView(Ui.text(c, wear, 18, now.worn == 0 ? Ui.WARN : now.worn == 1 ? Ui.GOOD : Ui.TEXT_2, Ui.LIGHT));
         if (now.worn == 0) {
             card.addView(Ui.body(c, String.format(java.util.Locale.getDefault(),
-                    "The ring's sensor read %.1f \u00b0C at %s, room temperature. It only measures heart rate, temperature and blood oxygen "
-                            + "while worn snugly, not on the charger or a table.", now.skinTemp, Charts.clock(now.skinTempAt))));
+                    "The ring's sensor read %.1f " + Units.degree() + " at %s, room temperature. It only measures heart rate, temperature and blood oxygen "
+                            + "while worn snugly, not on the charger or a table.", Units.temp(now.skinTemp), Charts.clock(now.skinTempAt))));
         }
         card.addView(Ui.statRow(c,
                 Ui.stat(c, "Heart rate", Ui.fmt(now.hr, 0), "bpm", Ui.HEART),
-                Ui.stat(c, "Sensor temp", Ui.fmt(now.skinTemp, 1), "\u00b0C", Ui.TEMP),
+                Ui.stat(c, "Sensor temp", Ui.fmt(Units.temp(now.skinTemp), 1), Units.degree(), Ui.TEMP),
                 Ui.stat(c, "Blood oxygen", Ui.fmt(now.spo2, 0), "%", Ui.OXY)));
         StringBuilder when = new StringBuilder("Heart rate is the newest reading. Sensor temp is the ring's own reading, lower than body "
                 + "temperature (room temperature when not worn). Blood oxygen is the share of oxygen in your blood. ");

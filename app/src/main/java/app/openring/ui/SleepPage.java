@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.StageShare;
 import app.openring.core.analysis.WakeUps;
 import app.openring.data.Json;
@@ -339,7 +340,7 @@ final class SleepPage {
         stats.addView(Ui.statRow(c, Ui.stat(c, "Blood oxygen", Ui.fmt(Json.d(n, "spo2"), 0), "%", 0, "Average while asleep"),
                 Ui.stat(c, "Cycles", String.valueOf(n.optInt("cycles")), "", 0, "Rounds of light, deep and REM, about 90 min each")));
         // the last tile keeps half the width, as every other tile
-        stats.addView(Ui.statRow(c, Ui.stat(c, "Skin temp", Ui.fmt(Json.d(n, "temp"), 2), "°C", 0, "Steady level at night, lower than body temperature"),
+        stats.addView(Ui.statRow(c, Ui.stat(c, "Skin temp", Ui.fmt(Units.temp(Json.d(n, "temp")), 2), Units.degree(), 0, "Steady level at night, lower than body temperature"),
                 new View(c)));
         root.addView(stats);
 

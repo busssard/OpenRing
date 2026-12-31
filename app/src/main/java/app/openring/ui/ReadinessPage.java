@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
+import app.openring.core.Units;
 import app.openring.core.analysis.DaySummary;
 import app.openring.core.analysis.Stats;
 import app.openring.data.Json;
@@ -89,10 +90,10 @@ final class ReadinessPage {
 
         LinearLayout t = Ui.card(c);
         t.addView(Ui.caption(c, "Temperature vs usual"));
-        t.addView(Ui.text(c, PageParts.signed(Json.d(d.day, "temp_dev")) + " \u00b0C", 26, Ui.TEXT, Ui.LIGHT));
-        t.addView(Ui.body(c, "Deviation from your usual nightly skin temperature. Within about half a degree is normal."));
+        t.addView(Ui.text(c, Units.signedChange(Json.d(d.day, "temp_dev"), java.util.Locale.getDefault()), 26, Ui.TEXT, Ui.LIGHT));
+        t.addView(Ui.body(c, "Deviation from your usual nightly skin temperature. Within about " + (Units.fahrenheit() ? "one degree" : "half a degree") + " is normal."));
         t.addView(Ui.gap(c, 8));
-        t.addView(new Charts.LineChart(c, PageParts.daysSeries(d, "temp_dev", 30), Double.NaN, Double.NaN, Ui.TEMP).daily(d.end(30), 30).pick(d.date).empty("Appears after 3 nights, it compares with your usual").range(-1.5, 1.5).reference(0).noFill().signed().unit(" \u00b0C"), Ui.sized(c, -1, 120));
+        t.addView(PageParts.tempChart(c, d, 30), Ui.sized(c, -1, 120));
         root.addView(t);
 
         root.addView(PageParts.chartCard(c, "HRV, last 30 days", new Charts.LineChart(c, PageParts.daysSeries(d, "hrv", 30), Double.NaN, Double.NaN, Ui.READY).daily(d.end(30), 30).pick(d.date).unit(" ms"),

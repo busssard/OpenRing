@@ -308,7 +308,7 @@ public final class DripCsv {
         if (f.unreadable > 0) out.add(Texts.count(f.unreadable, "row has", "rows have") + " no readable date and " + (f.unreadable == 1 ? "is" : "are") + " left out.");
         if (f.future > 0) out.add(Texts.count(f.future, "row is", "rows are") + " dated after today and left out.");
         if (f.badValues > 0) out.add(Texts.count(f.badValues, "value is", "values are") + " not a bleeding amount or temperature this app can read, left out.");
-        if (f.fahrenheit > 0) out.add(Texts.count(f.fahrenheit, "temperature was", "temperatures were") + " in °F and " + (f.fahrenheit == 1 ? "is" : "are") + " shown in °C.");
+        if (f.fahrenheit > 0) out.add(Texts.count(f.fahrenheit, "temperature was", "temperatures were") + " in °F and " + (f.fahrenheit == 1 ? "is" : "are") + " shown in " + Units.degree() + ".");
         return out;
     }
 

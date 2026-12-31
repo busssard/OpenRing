@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 import app.openring.core.Texts;
+import app.openring.core.Units;
 import app.openring.data.Json;
 
 /** The Activity tab (issue #293, phase 0: moved out of {@link Pages} unchanged). */
@@ -220,7 +221,7 @@ final class ActivityPage {
         double metres = m == null ? Json.d(d.day, "distance_m") : m.metres;
         // the phone counts no distance: it is worked out from its steps (issue #329)
         boolean phone = m != null && (m.main == app.openring.core.MainDevice.PHONE || m.whole && m.wholeFrom == app.openring.core.MainDevice.PHONE);
-        return Ui.stat(c, "Distance", Ui.fmt(metres / 1000.0, 1), "km", 0, note == null || phone ? "Estimated from the steps"
+        return Ui.stat(c, "Distance", Ui.fmt(Units.far(metres), 1), Units.far(), 0, note == null || phone ? "Estimated from the steps"
                 : note.startsWith("Counted") && !note.contains("phone") ? "The watch's own estimate from your steps" : "Estimated from the steps of both");
     }
 

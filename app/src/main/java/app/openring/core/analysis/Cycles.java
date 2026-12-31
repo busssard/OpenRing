@@ -13,6 +13,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 import app.openring.core.Texts;
+import app.openring.core.Units;
 import app.openring.core.analysis.cycleforecast.Backtest;
 import app.openring.core.analysis.cycleforecast.Forecast;
 import app.openring.core.analysis.cycleforecast.Methods;
@@ -1042,7 +1043,7 @@ public final class Cycles {
      */
     public String tempTip(LocalDate d, double dev, Locale loc) {
         StringBuilder sb = new StringBuilder(d.format(DateTimeFormatter.ofPattern("EEE d MMM", loc))).append(": ");
-        sb.append(!Double.isNaN(dev) ? Texts.signed(dev, loc) + " °C" : d.isAfter(today) ? "still to come" : "no night");
+        sb.append(!Double.isNaN(dev) ? Units.signedChange(dev, loc) : d.isAfter(today) ? "still to come" : "no night");
         appendPlace(sb, d);
         appendRise(sb, d, loc);
         return sb.toString();
@@ -1057,10 +1058,10 @@ public final class Cycles {
         StringBuilder sb = new StringBuilder(d.format(DateTimeFormatter.ofPattern("EEE d MMM", loc)));
         appendPlace(sb, d);
         if (d.isAfter(today) && Double.isNaN(dev) && Double.isNaN(mouth)) return sb.append("\nStill to come").toString();
-        sb.append('\n').append(Double.isNaN(dev) ? "No ring night" : "Ring " + Texts.signed(dev, loc) + " °C").append(", ");
+        sb.append('\n').append(Double.isNaN(dev) ? "No ring night" : "Ring " + Units.signedChange(dev, loc)).append(", ");
         if (Double.isNaN(mouth)) sb.append("no mouth reading");
         else {
-            sb.append("mouth ").append(String.format(loc, "%.2f", mouth)).append(" °C");
+            sb.append("mouth ").append(String.format(loc, "%.2f", Units.temp(mouth))).append(" ").append(Units.degree());
             if (time != null) sb.append(" at ").append(time);
             if (excluded) sb.append(", left out in drip");
         }

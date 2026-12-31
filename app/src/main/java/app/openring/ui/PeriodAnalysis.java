@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.TreeMap;
 
 import app.openring.core.Texts;
+import app.openring.core.Units;
 import app.openring.core.analysis.CycleFactors;
 import app.openring.core.analysis.Cycles;
 
@@ -723,14 +724,14 @@ final class PeriodAnalysis {
                 double val = k * span;
                 float gy = py(val, span, top, bottom);
                 cv.drawLine(left, gy, right, gy, grid);
-                cv.drawText(Texts.signed(val, Locale.getDefault()), 0, gy + Ui.dp(c, 3), txt);
+                cv.drawText(Texts.signed(Units.change(val), Locale.getDefault()), 0, gy + Ui.dp(c, 3), txt);
             }
             if (hasMouth) {
                 txt.setTextAlign(Paint.Align.RIGHT);
                 txt.setColor(MOUTH);
                 for (int k = 0; k <= 2; k++) {
                     double val = mlo + (mhi - mlo) * k / 2;
-                    cv.drawText(String.format(Locale.getDefault(), "%.1f", val), w, my(val, mlo, mhi, top, bottom) + Ui.dp(c, 3), txt);
+                    cv.drawText(String.format(Locale.getDefault(), "%.1f", Units.temp(val)), w, my(val, mlo, mhi, top, bottom) + Ui.dp(c, 3), txt);
                 }
                 txt.setColor(Ui.TEXT_3);
             }
