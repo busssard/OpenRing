@@ -1631,6 +1631,14 @@ Nothing new is stored: everything is worked out on each load from the stored int
   wait line (`badgesWait(nights, device, stepDays)`) follow the device; with the ring they are unchanged. Settings, Phone
   offers the step goal (the watch setup's four chips, the same `watch_goal` setting) when no watch is added.
 
+## Home screen widget
+
+`ui/ScoreWidget` shows the readiness, sleep and activity scores of the newest day through `DayData`, so they are Today's. The
+dials are `Charts.ScoreRing` drawn into pictures. A widget is drawn by the home screen app, so it needs a layout file
+(`res/layout/widget_scores.xml`, the only one). It is refreshed after a sync (`sync/AfterSync`), when the main screen is left and
+every 3 hours. Its words (`core/WidgetText`, `tests/java/WidgetTest.java`) name the day and never say "today" or "ago", since they
+stay on the screen until the next refresh. Home screen only: on a lock screen anyone could read it.
+
 ## Other rings (issue #418, phase 1)
 
 Open Ring reads the Oura ring and a Withings watch. Phase 1 prepares other ring brands without reading any of them:

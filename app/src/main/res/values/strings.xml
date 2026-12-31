@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Open Ring</string>
+    <string name="widget_about">Your readiness, sleep and activity scores</string>
 </resources>

@@ -120,6 +120,7 @@ public final class SyncJob extends JobService {
                             log("background watch sync failed: ", e);
                         }
                     }
+                    if (!t.stopped()) AfterSync.run(SyncJob.this);
                     // a background sync that worked removes the notice of an earlier failed one (issue #91)
                     if (res != null && res.ok) {
                         try {

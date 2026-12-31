@@ -768,6 +768,8 @@ public final class MainActivity extends Activity implements RingManager.Listener
         RingManager.get(this).removeListener(this);
         // a sleep sound clip stops with its screen (issue #380)
         SoundViews.stopPlaying();
+        // on the way to the home screen: the widget shows what the app showed (a new day, demo mode, a night worked out again)
+        ScoreWidget.refresh(this);
     }
 
     void setDate(LocalDate d) {
