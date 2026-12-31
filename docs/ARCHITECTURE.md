@@ -12,7 +12,8 @@ ring ──Bluetooth──> GattLink ──> RingClient ──> Db.events (raw, 
                  Analyzer: NightFinder ─> Stager ─> NightAnalyzer ─> Scores ─> Db.nights, Db.days ─> UI
 ```
 
-Nothing leaves the phone: the app has no internet permission.
+Nothing leaves the phone: the app has no internet permission. Only when the person switches it on, readings are copied into
+Health Connect on the same phone, where apps the person allows can read them (see Health Connect).
 
 ## Packages (`app/src/main/java/app/openring/`)
 
@@ -1630,6 +1631,29 @@ Nothing new is stored: everything is worked out on each load from the stored int
   full days (`StepCalories.weekEnd`). The Badges page's rules (`Explain.badge(kind, device)`) and its
   wait line (`badgesWait(nights, device, stepDays)`) follow the device; with the ring they are unchanged. Settings, Phone
   offers the step goal (the watch setup's four chips, the same `watch_goal` setting) when no watch is added.
+
+## Health Connect
+
+Off by default, Android 14 and newer (`android.health.connect`, part of Android, so no library). Open Ring only writes: it asks
+for no read permission.
+
+* `core/HealthExport` (plain Java, `tests/java/HealthTest.java`) has the record type `Rec`, Health Connect's limits, the sleep
+  stages, the cutting of heart rate into records, the days a run writes and the sentences of Settings. `data/HealthPlan` fills
+  the records from the stored nights and days; null in demo mode. `sync/HealthConnect` is the only class with Android's health
+  classes; every use asks `supported` first, so older phones never load them.
+* **What.** Nights and naps with their stages (`stages_raw`, before the detail setting), heart rate (the night's series, the
+  day's quarter hours outside nights), HRV, and per night the lowest heart rate (as resting heart rate), blood oxygen and
+  breathing; per day steps and active calories, the running day up to now. Not the scores and not the skin temperature
+  (Android 14 has no record type for it), no nights entered by hand, nothing of a watch or the phone.
+* **Replace, not add.** A run starts at a noon (`HealthPlan.from`), removes what Open Ring wrote from there on, kind by kind,
+  and writes it again: a night that was worked out again with another start would otherwise stay next to its old version. Heart
+  rate records are cut at every noon, so none reaches over a run's start. After a sync from 2 days before the newest written
+  day, at most 30 days; "Write the last 30 days again" and switching on: 30 days. `health_day` moves on only when everything
+  was written, and a full run clears it first, so a run that was cut off is repeated by the next sync.
+  `tests/pipeline/HealthPipelineTest.java` checks that runs day by day end with exactly the records of one full run.
+* **When.** `sync/AfterSync`, on the background thread of `SyncService` and `SyncJob`. A failure is logged (the kind, never a
+  value), shown in Settings and tried again after the next sync.
+* `HealthInfoActivity` says what is written; Android opens it from its permission pages and gives no permission without it.
 
 ## Other rings (issue #418, phase 1)
 

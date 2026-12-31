@@ -1,0 +1,2 @@
+* New in Settings: Health Connect. On Android 14 and newer Open Ring can write your sleep with its stages, heart rate, HRV, resting heart rate, blood oxygen, breathing rate, steps and active calories to Health Connect after each sync, so other health apps on your phone can use them.
+* It is off until you switch it on, Android asks you which readings may be written, and you can stop and remove everything at any time. Open Ring still has no internet access and never reads from Health Connect.

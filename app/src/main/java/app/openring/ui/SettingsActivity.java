@@ -47,6 +47,7 @@ import app.openring.data.ScreenUse;
 import app.openring.sync.BackupJob;
 import app.openring.sync.SyncJob;
 import app.openring.sync.SyncService;
+import app.openring.sync.HealthConnect;
 
 /** Ring, profile, key, data and advanced settings. */
 public final class SettingsActivity extends Activity implements RingManager.Listener {
@@ -203,6 +204,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         if (screenCard != null && allowedNow != screenAllowedShown) fillScreenCard(p); // a goal being typed stays (issue #133)
         if (gamesCard != null) app.openring.ui.games.GamesActivity.fill(this, gamesCard); // new best scores
         if (backupsCard != null) fillBackupsCard(p); // a copy made or checked meanwhile
+        if (healthFold != null) fillHealthFold(); // a sync that wrote meanwhile, or back from Android's Health Connect page
         showJobState(); // a backup, export or re analysis that ended while this screen was covered (issue #222)
         if (watchCard != null) fillWatchCard(); // a watch added on the Device check, or a sync that ended meanwhile (issue #251)
         // back from the app's settings with Physical activity allowed or taken back (issue #329)
@@ -256,6 +258,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         final boolean again = root.getChildCount() > 0;
         final int y = scroll.getScrollY();
         root.removeAllViews();
+        healthFold = null; // the demo page has none
         buildPage();
         if (again) { // a ring action rebuilt the page: stay where the person was, after layout
             scroll.post(new Runnable() {
@@ -622,6 +625,11 @@ public final class SettingsActivity extends Activity implements RingManager.List
         data.addView(exportNote);
         root.addView(dataFold.view);
 
+        // ---- Health Connect: sleep, heart rate and more for other health apps on this phone ----
+        healthFold = fold(app.openring.core.HealthExport.TITLE, "");
+        fillHealthFold();
+        root.addView(healthFold.view);
+
         // ---- help ----
         Fold helpFold = fold(app.openring.core.SettingsBlocks.HELP, app.openring.core.SettingsBlocks.HELP_STATUS);
         LinearLayout help = helpFold.body;
@@ -662,7 +670,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         small(danger, "Delete all local data", Ui.WARN, new Runnable() {
             @Override
             public void run() {
-                confirm("Delete everything?", "All synced events and results on this phone are erased, including your period log, your life factors and your sleep sound clips. The ring keeps its key. Copies in your backup folder stay.", new Runnable() {
+                confirm("Delete everything?", "All synced events and results on this phone are erased, including your period log, your life factors and your sleep sound clips. The ring keeps its key. Copies in your backup folder stay, and so does what was written to Health Connect.", new Runnable() {
                     @Override
                     public void run() {
                         deleteAll();
@@ -680,8 +688,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         root.addView(aboutFold.view);
         // a chip to a part of the Ring or Watch block opens that block first
         String[] sections = {"Updates", "Ring", "Sleep stages", "Measurements", "Ring key", "Watch", "Phone", "Profile", "Period", "Screen time", "Games", "Layout", "Backup file", "Backups",
-            "Export", "Help", "Advanced", "Careful", "About"};
-        View[] targets = {updates, ringBlock.view, stagesCard, feat, key, watchBlock.view, phoneBlock.view, prof, periodCard, screenCard, gamesCard, layoutCard, file, backupsCard, data, help, advancedCard,
+            "Export", app.openring.core.HealthExport.TITLE, "Help", "Advanced", "Careful", "About"};
+        View[] targets = {updates, ringBlock.view, stagesCard, feat, key, watchBlock.view, phoneBlock.view, prof, periodCard, screenCard, gamesCard, layoutCard, file, backupsCard, data, healthFold.body, help, advancedCard,
             danger, about};
         for (int i = 0; i < sections.length; i++) {
             final View t = targets[i];
@@ -1110,6 +1118,16 @@ public final class SettingsActivity extends Activity implements RingManager.List
         // Bluetooth access, asked by a ring or watch action (Permissions.request's code): allowed, the action goes on (#290)
         if (code == Permissions.REQUEST) access.answer(this, perms, results);
         if (code == ASK_NOTIFY) fillPeriodCard();
+        // Health Connect's answer: anything allowed switches it on and the last 30 days go out at once
+        if (code == ASK_HEALTH && healthFold != null) {
+            if (HealthConnect.anyAllowed(this)) {
+                Prefs.of(this).setHealthOn(true);
+                healthJob(false);
+            } else {
+                healthNote = app.openring.core.HealthExport.DENIED;
+                fillHealthFold();
+            }
+        }
         // Physical activity (issue #329): the job follows the answer, a first reading comes at once
         if (code == PhoneViews.REQUEST) {
             app.openring.sync.PhoneJob.schedule(this);
@@ -1854,6 +1872,105 @@ public final class SettingsActivity extends Activity implements RingManager.List
         data.addView(Ui.gap(this, 6));
     }
 
+    /** The Health Connect section (null on the demo page: made up data never leaves the app) and the line under its buttons. */
+    private Fold healthFold;
+    private String healthNote;
+    /** The request code of Android's question what may be written to Health Connect. */
+    static final int ASK_HEALTH = 22;
+    /** A run started here that is still going, also after the phone was turned; one at a time. */
+    private static final java.util.concurrent.atomic.AtomicBoolean HEALTH_RUNS = new java.util.concurrent.atomic.AtomicBoolean();
+
+    void fillHealthFold() {
+        final Prefs p = Prefs.of(this);
+        boolean supported = HealthConnect.supported(this), on = p.healthOn();
+        boolean allowed = supported && HealthConnect.anyAllowed(this);
+        healthFold.setStatus(app.openring.core.HealthExport.status(supported, on, allowed, p.healthError() != null, p.healthAt() == 0 ? null : ago(p.healthAt())));
+        LinearLayout l = healthFold.body;
+        l.removeAllViews();
+        l.addView(Ui.body(this, app.openring.core.HealthExport.WHAT));
+        if (!supported) {
+            l.addView(Ui.text(this, app.openring.core.HealthExport.OLD_ANDROID + ".", 13, Ui.WARN, Ui.REGULAR));
+            return;
+        }
+        l.addView(Ui.gap(this, 6));
+        l.addView(Ui.text(this, app.openring.core.HealthExport.PRIVACY, 12, Ui.TEXT_3, Ui.REGULAR));
+        l.addView(Ui.text(this, app.openring.core.HealthExport.STEPS_NOTE, 12, Ui.TEXT_3, Ui.REGULAR));
+        l.addView(Ui.text(this, app.openring.core.HealthExport.NOT_WRITTEN, 12, Ui.TEXT_3, Ui.REGULAR));
+        l.addView(Ui.gap(this, 6));
+        final Runnable choose = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    startActivity(HealthConnect.choose(SettingsActivity.this));
+                } catch (RuntimeException e) {
+                    toast("Open Android's Settings and search for Health Connect");
+                }
+            }
+        };
+        if (!on) {
+            pair(l, "Write to Health Connect", Ui.READY, new Runnable() {
+                @Override
+                public void run() {
+                    requestPermissions(HealthConnect.permissions(), ASK_HEALTH);
+                }
+            }, "Choose what is written", Ui.TEXT_2, choose);
+        } else {
+            pair(l, "Write the last 30 days again", Ui.READY, new Runnable() {
+                @Override
+                public void run() {
+                    healthJob(false);
+                }
+            }, "Choose what is written", Ui.TEXT_2, choose);
+            pair(l, "Stop", Ui.TEXT_2, new Runnable() {
+                @Override
+                public void run() {
+                    Prefs.of(SettingsActivity.this).setHealthOn(false);
+                    healthNote = "Stopped. What was written stays in Health Connect.";
+                    fillHealthFold();
+                }
+            }, "Stop and remove", Ui.WARN, new Runnable() {
+                @Override
+                public void run() {
+                    confirm("Remove from Health Connect?", "Everything Open Ring wrote to Health Connect is removed. Your history in Open Ring stays. "
+                            + "Apps that read it before may keep their copy.", new Runnable() {
+                        @Override
+                        public void run() {
+                            healthJob(true);
+                        }
+                    });
+                }
+            });
+        }
+        String note = HEALTH_RUNS.get() ? "Working, please wait" : healthNote;
+        if (note != null) {
+            TextView t = Ui.text(this, note, 13, Ui.OXY, Ui.MEDIUM);
+            t.setPadding(0, Ui.dp(this, 6), 0, 0);
+            l.addView(t);
+        }
+    }
+
+    /** Writes the last 30 days, or stops and removes what was written, in the background. */
+    void healthJob(final boolean remove) {
+        if (!HEALTH_RUNS.compareAndSet(false, true)) return;
+        final android.content.Context app = getApplicationContext();
+        if (remove) Prefs.of(app).setHealthOn(false); // first, so a sync that ends meanwhile writes nothing new
+        fillHealthFold();
+        new AsyncTask<Void, Void, String>() {
+            @Override
+            protected String doInBackground(Void... v) {
+                return remove ? HealthConnect.removeAll(app) : HealthConnect.write(app, true);
+            }
+
+            @Override
+            protected void onPostExecute(String said) {
+                HEALTH_RUNS.set(false);
+                healthNote = said;
+                if (isFinishing() || isDestroyed()) Toast.makeText(app, said, Toast.LENGTH_LONG).show();
+                else if (healthFold != null) fillHealthFold();
+            }
+        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
     /** The Period tracker section; hidden with the tracker (fillPeriodCard). */
     void addPeriodFold() {
         periodFold = fold(app.openring.core.SettingsBlocks.PERIOD, app.openring.core.SettingsBlocks.periodStatus(Prefs.of(this).periodRemindDays()));
@@ -2460,7 +2577,8 @@ public final class SettingsActivity extends Activity implements RingManager.List
         String section = getIntent().getStringExtra("section");
         final View card = "blocks".equals(section) || "ring".equals(section) ? ringBlock.view : "profile".equals(section) ? profCard : "period".equals(section) ? periodCard : "stages".equals(section) ? stagesCard
                 : "watch".equals(section) ? watchCard : "phone".equals(section) ? phoneCard : "sounds".equals(section) ? soundsCard : "screen".equals(section) ? screenCard : "games".equals(section) ? gamesCard
-                : "layout".equals(section) ? layoutCard : "backups".equals(section) ? backupsCard : "advanced".equals(section) ? advancedCard : null;
+                : "layout".equals(section) ? layoutCard : "backups".equals(section) ? backupsCard : "advanced".equals(section) ? advancedCard
+                : "health".equals(section) && healthFold != null ? healthFold.body : null;
         if (card == null) return;
         // the demo page is short: room below the last card, so every card can reach the top (issue #160); kept on every
         // build, so a restored scroll position finds the same page height
