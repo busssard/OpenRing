@@ -113,7 +113,7 @@ public final class SoundReminder extends BroadcastReceiver {
         Intent open = new Intent(c, app.openring.ui.MainActivity.class).putExtra("tab", 1)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, OPEN, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Intent start = new Intent(c, app.openring.ui.MainActivity.class).putExtra("tab", 1).putExtra("sounds_start", true)
+        Intent start = app.openring.ui.Trusted.mark(c, new Intent(c, app.openring.ui.MainActivity.class)).putExtra("tab", 1).putExtra("sounds_start", true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent ps = PendingIntent.getActivity(c, START, start, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)

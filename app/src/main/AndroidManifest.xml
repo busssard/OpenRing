@@ -55,6 +55,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The screen test's entry (issue #604): the main screen under another name that only holders of DUMP may start,
+             which the phone's shell (adb) has and no installed app can get. The main screen obeys its test extras only from
+             here or from intents this app made itself. -->
+        <activity-alias
+            android:name="app.openring.ui.TestEntry"
+            android:targetActivity="app.openring.ui.MainActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <activity android:name="app.openring.ui.SetupActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name="app.openring.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- Live (issue #234): a turn must not stop the session or lose the holds, the charts and the blood oxygen choice,

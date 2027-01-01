@@ -28,6 +28,22 @@ public final class Prefs {
         sp = c.getApplicationContext().getSharedPreferences("openring", Context.MODE_PRIVATE);
     }
 
+    /**
+     * A random key made once and kept only in this app's settings (issue #604): the app puts it on the intents it makes for
+     * its main screen, so other apps, which cannot read it, cannot send the extras that switch on demo mode or recording.
+     */
+    public String intentKey() {
+        String k = sp.getString("intent_key", null);
+        if (k != null && k.length() >= 32) return k;
+        byte[] b = new byte[16];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder h = new StringBuilder();
+        for (byte x : b) h.append(String.format("%02x", x & 0xff));
+        k = h.toString();
+        sp.edit().putString("intent_key", k).commit();
+        return k;
+    }
+
     public static Prefs of(Context c) {
         return new Prefs(c);
     }
