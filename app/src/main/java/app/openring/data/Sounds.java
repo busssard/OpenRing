@@ -389,16 +389,16 @@ public final class Sounds {
         }
     }
 
-    /** Where a night's marks and gaps end: before the next night, and a minute after its last known time (13 hours when unknown). */
+    /** Where a night's marks and gaps end: {@link app.openring.core.SoundNights#end}'s rule, before the next stored night. */
     private static double nightEnd(Db db, double start, double stop) {
-        double end = Double.isNaN(stop) ? start + 13 * 3600 : stop + 60;
+        double next = Double.POSITIVE_INFINITY;
         Cursor c = db.getReadableDatabase().rawQuery("SELECT MIN(start) FROM sound_nights WHERE start > ?", new String[] {String.valueOf(start)});
         try {
-            if (c.moveToFirst() && !c.isNull(0)) end = Math.min(end, c.getDouble(0));
+            if (c.moveToFirst() && !c.isNull(0)) next = c.getDouble(0);
         } finally {
             c.close();
         }
-        return end;
+        return app.openring.core.SoundNights.end(start, stop, next);
     }
 
     /** The night that started at {@code start}, with its marks and silence; null when there is none. */

@@ -1326,6 +1326,29 @@ public class SoundTest {
                 n1.marks.size() + " " + n2.marks.size() + " " + n1.gaps.size() + " " + n2.gaps.size());
         eq("phase 2: a night's end is cut at the next one's start", app.openring.core.SoundNights.end(n1, n1.stop + 30), n1.stop + 30);
         eq("phase 2: a night without a stop reads 13 hours", app.openring.core.SoundNights.end(unknown, Double.POSITIVE_INFINITY), unknown.start + 13 * 3600);
+        // code health: data/Sounds' night end (the screens and Delete this night) is now this rule; bit for bit what its own copy gave
+        java.util.Random rnd = new java.util.Random(380);
+        int same = 0;
+        for (int i = 0; i < 20000; i++) {
+            double st = 1.7e9 + rnd.nextInt(100000000) + (rnd.nextBoolean() ? 0.5 : 0);
+            double sp = rnd.nextInt(4) == 0 ? Double.NaN : st + rnd.nextInt(14 * 3600);
+            boolean hasNext = rnd.nextInt(3) != 0;
+            double nx = st + 1 + rnd.nextInt(15 * 3600);
+            double old = Double.isNaN(sp) ? st + 13 * 3600 : sp + 60;
+            if (hasNext) old = Math.min(old, nx);
+            double got = app.openring.core.SoundNights.end(st, sp, hasNext ? nx : Double.POSITIVE_INFINITY);
+            double viaNight = app.openring.core.SoundNights.end(new app.openring.core.SoundNights.Night(st, sp, null, zh), hasNext ? nx : Double.POSITIVE_INFINITY);
+            if (Double.doubleToLongBits(got) == Double.doubleToLongBits(old) && Double.doubleToLongBits(viaNight) == Double.doubleToLongBits(old)) same++;
+        }
+        eq("code health: one night end rule gives what data/Sounds' copy gave on 20000 made up nights", same, 20000);
+        eq("code health: the rule's two lengths", app.openring.core.SoundNights.AFTER_STOP_S + " " + app.openring.core.SoundNights.NO_STOP_S, "60 46800");
+        try {
+            String sounds = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/data/Sounds.java")), "UTF-8");
+            check("code health: data/Sounds reads and deletes a night with core's rule, no copy of its numbers",
+                    sounds.contains("app.openring.core.SoundNights.end(start, stop, next)") && !sounds.contains("13 * 3600") && !sounds.contains("stop + 60"));
+        } catch (java.io.IOException e) {
+            check("code health: data/Sounds.java readable", false, e);
+        }
         eq("phase 2: snoring minutes per day for the life factors", app.openring.core.SoundNights.snoring(app.openring.core.SoundNights.perDay(two)).get(java.time.LocalDate.of(2026, 11, 13)), 15.0);
         check("phase 2: no nights, no days", app.openring.core.SoundNights.perDay(null).isEmpty() && app.openring.core.SoundNights.snoring(null).isEmpty());
     }
