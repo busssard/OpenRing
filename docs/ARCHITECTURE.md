@@ -1289,7 +1289,12 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   an answer cut off after another one was never asked again). T is noted in kv `watch_cursor_<type>_<address>` in the
   transaction that stores the session's rows, never moves back, and is worked out again from the raw messages
   (`WatchStore.fromRaw`, `Records.newestComplete`) when not noted: after an update, a new decoder, a restore or pairing
-  another ring (which empties kv). Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
+  another ring (which empties kv). A whole answer with a record more than 1 hour after now (the phone's clock was ahead,
+  issue #607) sets its session aside for good in kv `watch_ahead_<type>_<address>` (`ClockAhead.Aside`: newest record of the
+  other sessions, newest session looked at, the sessions aside); once that key exists the request starts from it, before and
+  after the wrong date comes. The screen read does the same with kv `screen_ahead` (session starts after now, `Db.screenGoOnFrom`) and the read of
+  the apps in front with kv `apps_ahead` (app range starts after now, `Db.appsGoOnFrom`).
+  The records stay stored at their wrong dates. Pairing another ring keeps the watch tables (`Db.KEPT_TABLES`), Delete all empties
   them, a restore carries the phone's raw messages and devices into the restored file like the period log (same step of
   `Db.replaceWith`, the phone's row wins, any failure puts the old file back) and works the rows out again. A damaged phone
   file loses its watch rows with its period log (the restore says so). Days come from the `zones` table
@@ -1357,7 +1362,18 @@ report has "Use this watch for syncing" when the device shows the Withings servi
   .. "Show both", `Tiles.Chart`) write the session's draft (`LayoutDraft.loadCharts`), saved with Save; Reset and Settings'
   Reset layout put every chart on Main device, and Settings' count counts a tab with a choice. The backup writes the person's
   own choices key by key (`"charts": {"body": {"heart rate today": "both"}}`); a restore sets every tab from it, an older
-  backup without `charts` keeps the phone's choices. Phase 1b2 adds the two stage rows of the night chart.
+  backup without `charts` keeps the phone's choices. The night heart rate's chips need a heart rate value from the ring's night
+  too (review of #547).
+* **The night chart with Main device, Ring, Watch or Both** (issue #505, phase 1b2, `core/BothStages`): "Sleep depth through the
+  night" gets the same chips (key "sleep depth through the night", saved like 1b1's) on the ring's night and on a night shown
+  from the watch, only when both nights have measured stages and pair by overlap (`BothStages.both`). `BothStages.plan` picks
+  the rows: Main device today's chart, Ring or Watch one device's own night on its own axis, Both the ring's rows above the
+  watch's on one axis over both nights (`Charts.Hypnogram.both`), each night drawn as stored (no smoothing or stitching). On
+  the watch's page the heart rate band stays inside the chart with each drawn device's heart rate. Touch in Both reads the
+  stage of each at that minute (`BothStages.tip`: "01:40 ring deep, watch light", "watch light and REM" on a Steel HR,
+  "outside its night", "left out" for the ring's left out times; the time rounded to the minute once and both stages read at
+  that minute, awake when a wake overlaps it so a wake under a minute is never hidden) and on the watch's page the heart rate of each
+  (`BothStages.heartTip`, 1b1's 30 minute reach). The card's numbers always come from the night shown.
 * **Statistics without a ring** (`core/DeviceHistory`, `ui/HistoryViews`, `data/WatchHistory`; owner's report of 13 November):
   with only the watch (or only the phone) each tab gets the statistics a ring has, worked out on each day load from the stored
   rows (`DeviceHistory.range`: 30 days before the shown day, the strip's oldest night, to 30 after it, at most today, plus the 35
@@ -1661,8 +1677,9 @@ nothing is stored, no permission is added, and no ring is written to.
   `Forbidden.ack` hand it, and acknowledges a message only after its raw row is committed (a RingConn ring moves its own
   cursor on each acknowledgement, so a message acknowledged but not stored would be lost). It follows the watch sync's
   order (store raw, decode, acknowledge), not the Oura drain's. The Oura ring stays on its own path.
-* **Licensing:** only protocol facts (names, UUIDs, command numbers), written in our own words; no code or table was
-  copied from GPL, AGPL or PolyForm sources. Sources (from the Driver hunt on issue #418):
+* **Licensing:** so far only protocol facts (names, UUIDs, command numbers), written in our own words; no code or table
+  was copied from GPL, AGPL or PolyForm sources. Since the move to AGPL 3.0 (#653), AGPL and GPL code may be copied with
+  its notice in `NOTICE`; PolyForm and unlicensed code still gives facts only. Sources (from the Driver hunt on issue #418):
   QRing: [colmi_r02_client (MIT)](https://github.com/tahnok/colmi_r02_client),
   [Gadgetbridge, Yawell and Colmi](https://gadgetbridge.org/gadgets/rings/yawell/),
   [smittytone](https://blog.smittytone.net/2025/04/09/hoard-of-the-rings-colmi/);

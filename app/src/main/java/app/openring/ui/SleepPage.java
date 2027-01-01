@@ -77,7 +77,7 @@ final class SleepPage {
         final app.openring.core.analysis.TS ring = Json.series(n.optJSONArray("hr_series"));
         app.openring.core.withings.WatchDays.Night wn = d.merged == null ? null : d.merged.otherNight;
         app.openring.core.withings.WatchDays.NightHeart wh = d.merged == null ? null : d.merged.otherNightHeart;
-        boolean both = app.openring.core.BothDevices.bothNightHeart(s, e, wn, wh);
+        boolean both = app.openring.core.BothDevices.bothNightHeart(s, e, ring, wn, wh);
         final double[] span = both ? app.openring.core.BothDevices.span(s, e, wn.start, wn.end) : new double[] {s, e};
         LinearLayout card = Ui.card(c);
         card.addView(Ui.caption(c, "Heart rate"));
@@ -100,6 +100,64 @@ final class SleepPage {
         card.addView(Ui.text(c, "Lowest " + Ui.fmt(Json.d(n, "lowest_hr"), 0) + " bpm at " + (Double.isNaN(Json.d(n, "lowest_hr_time")) ? "--" : PageParts.minute(Json.d(n, "lowest_hr_time"), nz)
                 + app.openring.core.analysis.ClockChange.repeatNote(nz, WakeUps.roundMin(Json.d(n, "lowest_hr_time")))), 12, Ui.TEXT_2, Ui.REGULAR));
         return card;
+    }
+
+    /** The night chart's tile key ({@code core/Layout.key} of its caption), the key of its device choice (issue #505, phase 1b2). */
+    static final String STAGES_KEY = "sleep depth through the night";
+
+    /** The ring's night of the day as a row of the night chart, null without one (a night by hand has no stages of a device). */
+    static app.openring.core.BothStages.Row ringRow(DayData d) {
+        JSONObject n = d.night;
+        if (n == null || d.handShown || app.openring.data.HandNights.isHand(n)) return null;
+        return new app.openring.core.BothStages.Row(app.openring.core.MainDevice.RING, Json.stages(n), Json.d(n, "start"), Json.d(n, "end"), false);
+    }
+
+    /** The watch's night as a row of the night chart, "Light and REM" as one on a watch that does not tell them apart; null without. */
+    static app.openring.core.BothStages.Row watchRow(DayData d, app.openring.core.withings.WatchDays.Night wn) {
+        if (wn == null) return null;
+        return new app.openring.core.BothStages.Row(app.openring.core.MainDevice.WATCH, wn.stages, wn.start, wn.end, !d.watchRem.tells(wn));
+    }
+
+    /**
+     * "Sleep depth through the night" with its chips (issue #505, phase 1b2): only when the ring's and the watch's night both
+     * have measured stages and pair by overlap ({@code core/BothStages.both}); else exactly today's chart ({@code main}, which
+     * also draws Main device). What each other choice draws is {@code core/BothStages.plan}: Ring or Watch that device's own
+     * night alone, Both the ring's rows above the watch's on one axis over both nights. On the watch's page ({@code watchPage})
+     * the heart rate band stays inside the chart, with each drawn device's heart rate. The numbers on the card come from the
+     * night shown, whatever is picked.
+     */
+    static View stagesChooser(final Context c, final DayData d, LinearLayout card, final boolean watchPage, final app.openring.core.BothStages.Row ring,
+            final app.openring.core.BothStages.Row watch, final java.time.ZoneId nz, final double ringClockAt, int mainDp, final BothViews.Draw main) {
+        boolean both = app.openring.core.BothStages.both(ring, watch);
+        final app.openring.core.analysis.TS ringHr = watchPage && both ? Json.series(d.night.optJSONArray("hr_series")) : new app.openring.core.analysis.TS();
+        final app.openring.core.withings.WatchDays.NightHeart wh = watchPage && d.merged != null ? d.merged.watchNightHeart : null;
+        final app.openring.core.analysis.TS watchHr = app.openring.core.BothDevices.readings(wh);
+        boolean ringBand = watchPage && ringHr.size() > 0;
+        final boolean bothBand = watchPage && (ringBand || watchHr.size() > 0);
+        // two stage rows need more room than one; the heart rate band of the watch's page adds its own
+        int[] heights = {mainDp, ringBand ? 250 : 170, watchPage ? mainDp : 170, bothBand ? 360 : 300};
+        return BothViews.chooser(c, card, Pages.SLEEP, STAGES_KEY, both, null, null, null, heights, true, new BothViews.Draw() {
+            @Override
+            public View chart(app.openring.core.BothDevices.Lines l) {
+                if (l.shown == app.openring.core.ChartDevices.MAIN) return main.chart(l);
+                app.openring.core.BothStages.Plan p = app.openring.core.BothStages.plan(l.shown, true, watchPage, ring, watch);
+                Charts.Hypnogram h = new Charts.Hypnogram(c, p.top.stages, p.top.start, p.top.end).zone(nz);
+                if (p.both()) {
+                    h.clockChange(ringClockAt).leftOut(d.leftOut).life(LifeCard.bands(d, p.from, p.to, nz)).both(p.top, p.bottom, p.from, p.to);
+                    if (p.hearts.length > 0 && bothBand) h.hearts(ringHr, watchHr);
+                } else {
+                    boolean isRing = p.top.device == app.openring.core.MainDevice.RING;
+                    h.lightRem(p.top.lightRem).life(LifeCard.bands(d, p.top.start, p.top.end, nz));
+                    if (isRing) h.clockChange(ringClockAt);
+                    if (p.hearts.length > 0) {
+                        // the ring's dense line without a dot on every point (review of #568); the watch's readings as today
+                        if (isRing) h.heartLine(app.openring.core.BothStages.points(ringHr));
+                        else h.heart(wh == null ? null : wh.points);
+                    }
+                }
+                return TourOverlay.mark(h, app.openring.core.Tour.CHART);
+            }
+        });
     }
 
     /** The line under Wake ups; names the level's rule when it folds short wake ups (Calm). */
@@ -178,7 +236,17 @@ final class SleepPage {
         double clockAt = Json.d(n, "clock_change_at");
         // logged times of life factors that reach into the night (issue #435): bands, read by touch
         List<app.openring.core.LifeTimes.Band> nightLife = LifeCard.bands(d, Json.d(n, "start"), Json.d(n, "end"), nz);
-        hyp.addView(TourOverlay.mark(new Charts.Hypnogram(c, Json.stages(n), Json.d(n, "start"), Json.d(n, "end")).clockChange(clockAt).zone(nz).life(nightLife), app.openring.core.Tour.CHART), Ui.sized(c, -1, 170));
+        // with a ring and a watch on this night: Main device, Ring, Watch or Both (issue #505, phase 1b2); Main device is today's chart
+        final JSONObject fn = n;
+        final java.time.ZoneId fnz = nz;
+        final double fClockAt = clockAt;
+        final List<app.openring.core.LifeTimes.Band> fLife = nightLife;
+        hyp.addView(stagesChooser(c, d, hyp, false, ringRow(d), watchRow(d, d.merged == null ? null : d.merged.otherNight), nz, clockAt, 170, new BothViews.Draw() {
+            @Override
+            public View chart(app.openring.core.BothDevices.Lines l) {
+                return TourOverlay.mark(new Charts.Hypnogram(c, Json.stages(fn), Json.d(fn, "start"), Json.d(fn, "end")).clockChange(fClockAt).zone(fnz).life(fLife), app.openring.core.Tour.CHART);
+            }
+        }), Ui.matchWrap());
         JSONArray mv = n.optJSONArray("motion_series");
         boolean moves = mv != null && mv.length() > 0;
         if (moves) {
@@ -347,13 +415,22 @@ final class SleepPage {
         hyp.addView(Ui.caption(c, "Sleep depth through the night"));
         hyp.addView(Ui.gap(c, 10));
         // the watch's heart rate of the night under the stages, on the same time axis (the owner's wish of 11 November)
-        app.openring.core.withings.WatchDays.NightHeart hr = d.merged.watchNightHeart;
-        boolean withHr = hr != null && !hr.points.isEmpty();
+        final app.openring.core.withings.WatchDays.NightHeart hr = d.merged.watchNightHeart;
+        final boolean withHr = hr != null && !hr.points.isEmpty();
         // a watch that does not tell REM from light sleep shows them as one stage (owner's report of 13 November)
-        boolean lightRem = !d.watchRem.tells(wn);
-        hyp.addView(TourOverlay.mark(new Charts.Hypnogram(c, wn.stages, wn.start, wn.end), app.openring.core.Tour.CHART).zone(nz).heart(withHr ? hr.points : null).lightRem(lightRem)
-                        .life(LifeCard.bands(d, wn.start, wn.end, nz)),
-                Ui.sized(c, -1, withHr ? 250 : 170));
+        final boolean lightRem = !d.watchRem.tells(wn);
+        // with the ring's night too: Main device, Ring, Watch or Both (issue #505, phase 1b2); Main device is today's chart
+        final app.openring.core.withings.WatchDays.Night fwn = wn;
+        final java.time.ZoneId fnz = nz;
+        final DayData fd = d;
+        hyp.addView(stagesChooser(c, d, hyp, true, d.merged.ringNight ? ringRow(d) : null, watchRow(d, wn), nz,
+                d.night == null ? Double.NaN : Json.d(d.night, "clock_change_at"), withHr ? 250 : 170, new BothViews.Draw() {
+            @Override
+            public View chart(app.openring.core.BothDevices.Lines l) {
+                return TourOverlay.mark(new Charts.Hypnogram(c, fwn.stages, fwn.start, fwn.end), app.openring.core.Tour.CHART).zone(fnz).heart(withHr ? hr.points : null).lightRem(lightRem)
+                        .life(LifeCard.bands(fd, fwn.start, fwn.end, fnz));
+            }
+        }), Ui.matchWrap());
         // sleep sounds of the night on the same axis (issue #380, phase 1c); the night timeline below only without a ring
         app.openring.core.DeviceHistory.NightRow row = watchOnly ? d.deviceHistory.night(d.date) : null;
         SoundViews.strip(c, d, hyp, wn.start, wn.end, nz, row != null);

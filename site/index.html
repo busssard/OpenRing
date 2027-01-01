@@ -2,164 +2,852 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Ring</title>
-<meta name="description" content="A free Android app that reads your smart ring and watch over Bluetooth and keeps every number on your phone. No account, no subscription, no internet.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Open Ring: your nights, drawn on your phone and kept there</title>
+<meta name="description" content="A free, open source Android app that reads your smart ring and watch over Bluetooth and keeps every number on your phone. No account, no subscription, no internet.">
+<meta name="theme-color" content="#07090F">
+<meta property="og:title" content="Open Ring">
+<meta property="og:description" content="Your nights, drawn on your phone and kept there. A free Android app with no internet access.">
+<meta property="og:image" content="https://busssard.github.io/OpenRing/shots/today.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<!-- Open Ring website (issue #419). One plain page, no build step, nothing loaded from other servers.
-     .github/workflows/pages.yml adds icon.svg and the demo screenshots (shots/) when it publishes. -->
+<!-- Open Ring website (issue #419). One file, no build step, nothing loaded from other servers.
+     .github/workflows/pages.yml adds icon.svg and every shots/*.png this page names (demo mode only).
+     Every chart on this page draws made up demo data from fixed seeds, the same on every visit. -->
 <style>
   :root {
-    --bg: #0A0E17; --card: #131A27; --card-hi: #1A2333; --line: #263044;
-    --text: #EEF1F6; --muted: #A9B2C3; --accent: #8E9BFF; --accent-ink: #0A0E17;
-    --ready: #6BD3B4; --active: #FFB46B; --heart: #FF6F86;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #F5F6FA; --card: #FFFFFF; --card-hi: #EEF0F7; --line: #D9DEEA;
-      --text: #141A26; --muted: #4F5A6E; --accent: #3D4FD6; --accent-ink: #FFFFFF;
-      --ready: #1E8C6E; --active: #B5620A; --heart: #C42F4C;
-    }
+    color-scheme: dark;
+    --bg: #07090F; --bg2: #0B0F19; --card: #111725; --card2: #161E2F; --line: rgba(255,255,255,.08);
+    --text: #EEF1F6; --muted: #9BA5B8; --faint: #6B7489;
+    --sleep: #8E9BFF; --ready: #6BD3B4; --active: #FFB46B; --heart: #FF6F86; --temp: #FFD27A; --oxy: #7CC8FF; --life: #D3A6FF;
+    --aw: #E9ECF2; --rem: #9CC6FF; --light: #5D79F2; --deep: #2E3B9E;
+    --gut: clamp(18px, 5vw, 56px); --max: 1200px;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  a { color: var(--accent); }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
-  header { padding: 48px 0 32px; }
-  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
-  .brand img { width: 56px; height: 56px; border-radius: 13px; }
-  .brand span { font-size: 22px; font-weight: 700; }
-  h1 { font-size: clamp(30px, 6vw, 48px); line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.5px; }
-  .lead { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 0 26px; }
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
-  .btn {
-    display: inline-block; padding: 12px 20px; border-radius: 999px; text-decoration: none;
-    font-weight: 600; border: 1px solid var(--line); color: var(--text); background: var(--card);
-  }
-  .btn.main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .note { font-size: 14px; color: var(--muted); margin-top: 14px; }
-  section { padding: 36px 0; border-top: 1px solid var(--line); }
-  h2 { font-size: 26px; margin: 0 0 8px; }
-  .intro { color: var(--muted); max-width: 680px; margin: 0 0 24px; }
-  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-  .card h3 { margin: 0 0 6px; font-size: 18px; }
-  .card p { margin: 0; color: var(--muted); }
-  .card .more { margin-top: 12px; display: inline-block; font-weight: 600; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
-  .shots {
-    display: grid; gap: 14px; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr);
-    overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory;
-  }
-  figure { margin: 0; scroll-snap-align: start; }
-  figure img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); display: block; }
-  figcaption { font-size: 15px; color: var(--muted); margin-top: 8px; }
-  figcaption b { color: var(--text); }
-  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 16px; overflow: hidden; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr:last-child td { border-bottom: 0; }
-  th { background: var(--card-hi); font-size: 14px; color: var(--muted); font-weight: 600; }
-  td:first-child { white-space: nowrap; font-weight: 600; }
-  footer { padding: 32px 0 48px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-  footer p { margin: 0 0 8px; }
-  @media (max-width: 560px) {
-    td:first-child { white-space: normal; }
-    th, td { padding: 10px; }
-  }
+  body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden;
+    font: 17px/1.55 -apple-system, "SF Pro Text", "Segoe UI Variable Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  img, canvas, svg { display: block; max-width: 100%; }
+  a { color: inherit; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
+  .num { font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", system-ui, Roboto, sans-serif; text-wrap: balance; }
+  h1 { font-size: clamp(42px, 7.2vw, 92px); line-height: .95; letter-spacing: -.045em; font-weight: 800; margin: 0 0 22px; }
+  h2 { font-size: clamp(32px, 5.2vw, 64px); line-height: 1; letter-spacing: -.04em; font-weight: 800; margin: 0 0 18px; }
+  h3 { font-size: 21px; letter-spacing: -.02em; margin: 0 0 6px; }
+  .grad { background: linear-gradient(90deg, var(--sleep), var(--oxy) 55%, var(--ready)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--c, var(--sleep)); margin: 0 0 14px; }
+  .lead { color: rgba(238,241,246,.72); font-size: clamp(17px, 1.9vw, 20px); max-width: 560px; margin: 0; }
+  .demo-note { font-size: 13px; color: var(--faint); }
+  section { position: relative; padding: clamp(88px, 13vh, 160px) 0; overflow-x: clip; }
+
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 22px; border-radius: 15px;
+    font-weight: 650; font-size: 15.5px; text-decoration: none; white-space: nowrap; border: 0; cursor: pointer; transition: transform .15s, background .15s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn svg { width: 19px; height: 19px; }
+  .btn-primary { background: linear-gradient(180deg, #A9B3FF, #7E8CFF); color: #0A0E1F; box-shadow: 0 10px 34px -10px rgba(142,155,255,.75), inset 0 1px 0 rgba(255,255,255,.4); }
+  .btn-ghost { background: rgba(255,255,255,.05); color: var(--text); box-shadow: inset 0 0 0 1px rgba(255,255,255,.13); }
+  .btn-sm { height: 38px; padding: 0 14px; border-radius: 11px; font-size: 14px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto; z-index: 20; transition: background .3s, box-shadow .3s; }
+  .nav.solid { background: rgba(7,9,15,.78); backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%); box-shadow: 0 1px 0 var(--line); }
+  .nav .wrap { display: flex; align-items: center; height: 60px; gap: 10px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 17px; text-decoration: none; margin-right: auto; }
+  .logo img { width: 30px; height: 30px; border-radius: 8px; }
+  @media (max-width: 420px) { .nav .gh { display: none; } }
+
+  /* hero */
+  .hero { min-height: 100svh; display: flex; align-items: center; padding: 88px 0 48px; }
+  .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; transition: background 1.2s;
+    background: radial-gradient(52vmax 42vmax at 72% 46%, color-mix(in srgb, var(--glow, var(--sleep)) 20%, transparent), transparent 70%); }
+  .hero .wrap { position: relative; display: grid; gap: 22px; align-items: center; width: 100%;
+    grid-template-areas: "head" "viz" "body"; }
+  .hero .head { grid-area: head; } .hero .viz { grid-area: viz; } .hero .body { grid-area: body; }
+  .hero h1 { font-size: clamp(38px, 6vw, 76px); margin: 0; }
+  @media (min-width: 980px) { .hero .wrap { grid-template-columns: 1fr 1.05fr; grid-template-areas: "head viz" "body viz"; column-gap: 48px; row-gap: 22px; align-content: center; }
+    .hero .head { align-self: end; } .hero .body { align-self: start; } }
+  .dial { position: relative; width: min(100%, 560px); margin: 0 auto; aspect-ratio: 1; }
+  .dial canvas { width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+  .readout { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+  .readout .t { font-size: clamp(30px, 6.4vw, 50px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .readout .s { font-size: clamp(13px, 2.2vw, 16px); font-weight: 700; margin-top: 8px; transition: color .3s; }
+  .readout .v { font-size: clamp(12px, 2vw, 14.5px); color: var(--muted); margin-top: 3px; max-width: 190px; }
+  .dial-cap { text-align: center; margin-top: 6px; }
+  #dialSlider { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  #dialSlider:focus-visible { position: static; opacity: 1; pointer-events: auto; display: block; width: min(100%, 560px); height: auto; margin: 10px auto 0; accent-color: var(--sleep); }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .facts li { font-size: 13.5px; color: var(--muted); padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); }
+  @media (max-width: 480px) { .hero .cta .btn { flex: 1 1 100%; } }
+
+  /* night strip */
+  .panel { background: linear-gradient(180deg, var(--card2), var(--card)); border-radius: 26px; box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 40px 80px -30px rgba(0,0,0,.7); }
+  .strip { padding: clamp(18px, 3vw, 32px); margin-top: 44px; }
+  .strip-top { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+  .totals { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+  .totals div b { display: block; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.02em; }
+  .totals div span { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); background: rgba(255,255,255,.05); border: 0; border-radius: 999px; padding: 7px 13px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+  .chip[aria-pressed="true"] { color: #0A0E1F; background: var(--sleep); box-shadow: none; }
+  .hyp { position: relative; padding-top: 40px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .hyp svg { width: 100%; height: auto; overflow: visible; }
+  .tip { position: absolute; top: 0; transform: translateX(-50%); background: #EEF1F6; color: #0A0E17; font-size: 13px; font-weight: 650; padding: 6px 10px; border-radius: 9px; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+  .strip-note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+
+  /* trailer */
+  .trailer { height: 520vh; padding: 0; overflow: visible; }
+  .stage { position: sticky; top: 0; height: 100svh; display: grid; align-items: center; overflow: hidden; }
+  .stage::before { content: ""; position: absolute; inset: 0; transition: background .8s; pointer-events: none;
+    background: radial-gradient(40vmax 34vmax at 30% 55%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%); }
+  .stage .wrap { position: relative; width: 100%; display: grid; gap: 18px; align-items: center; justify-items: center; padding-top: 64px; padding-bottom: 64px; }
+  @media (min-width: 860px) { .stage .wrap { grid-template-columns: auto 1fr; gap: 80px; justify-items: start; } }
+  .phone { position: relative; width: min(52vw, 290px, 41svh); aspect-ratio: 9 / 20; border-radius: 40px; padding: 9px;
+    background: linear-gradient(160deg, #2B3349, #121826 40%, #0C111C); box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 50px 90px -30px #000, 0 0 70px -20px color-mix(in srgb, var(--acc) 60%, transparent); transition: box-shadow .8s; }
+  @media (min-width: 860px) { .phone { width: min(300px, 62svh * .45); } }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: #0A0E17; }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.05); transition: opacity .6s, transform .9s cubic-bezier(.2,.7,.2,1); }
+  .screen img.on { opacity: 1; transform: none; }
+  .chapter { max-width: 480px; text-align: center; min-height: 190px; }
+  @media (min-width: 860px) { .chapter { text-align: left; min-height: 260px; } }
+  .chapter > div { transition: opacity .45s, transform .45s; }
+  .chapter .out { opacity: 0; transform: translateY(14px); }
+  .chapter h2 { font-size: clamp(30px, 4.6vw, 56px); }
+  .chapter p { color: rgba(238,241,246,.72); margin: 0; font-size: clamp(16px, 1.7vw, 19px); }
+  .tl { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(17,23,37,.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line); }
+  .tl button { font: inherit; font-size: 13px; font-weight: 650; color: var(--muted); background: none; border: 0; padding: 8px 12px; border-radius: 999px; cursor: pointer; transition: background .3s, color .3s; }
+  .tl button.on { color: #0A0E1F; background: var(--acc); }
+  .tl .bar { position: absolute; left: 16px; right: 16px; bottom: -7px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .tl .bar i { display: block; height: 100%; background: var(--acc); transform-origin: left; transform: scaleX(0); }
+  @media (max-width: 400px) { .tl button { padding: 8px 9px; font-size: 12px; } }
+
+
+  /* try the app */
+  .try { display: grid; gap: 36px; align-items: center; justify-items: center; }
+  @media (min-width: 900px) { .try { grid-template-columns: auto 1fr; gap: 72px; justify-items: start; } }
+  .try .phone { width: min(78vw, 340px, 74svh * .45); --acc: var(--sleep); }
+  /* the screen keeps the screenshots' own 9 by 20, so the tap areas (in % of it) sit exactly on the picture */
+  .try .phone { aspect-ratio: auto; }
+  .try .screen { height: auto; aspect-ratio: 9 / 20; }
+  .try .screen img { opacity: 1; transform: none; transition: opacity .25s; }
+  .try .screen img.fade { opacity: .35; }
+  .hot { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+  .hot:focus-visible { outline: 2px solid var(--sleep); outline-offset: 2px; }
+  .hot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .hint .hot::after, .hot:hover::after { box-shadow: 0 0 0 2px rgba(142,155,255,.75), 0 0 18px rgba(142,155,255,.5); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .todo { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
+  .todo li { display: flex; gap: 12px; align-items: center; color: rgba(238,241,246,.8); }
+  .todo li i { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 800; background: rgba(255,255,255,.06); color: var(--muted); transition: background .3s, color .3s; }
+  .todo li.done i { background: var(--ready); color: #0A0E1F; }
+  .where { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .hint .hot::after, .hot:hover::after { animation: none; } }
+
+  /* year */
+  .year { display: grid; gap: 34px; align-items: center; }
+  @media (min-width: 980px) { .year { grid-template-columns: 1fr 1.1fr; gap: 56px; } }
+  .spiral { position: relative; width: min(100%, 580px); margin: 0 auto; aspect-ratio: 1; }
+  .spiral canvas { width: 100%; height: 100%; touch-action: pan-y; }
+  .spiral .tip { top: 0; }
+  .modes { display: inline-flex; gap: 4px; padding: 5px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); margin: 26px 0 16px; flex-wrap: wrap; }
+  .modes .chip { box-shadow: none; background: none; }
+  .modes .chip[aria-pressed="true"] { background: var(--c); color: #0A0E1F; }
+  .mode-text { min-height: 84px; color: rgba(238,241,246,.72); margin: 0; }
+  .scale { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .scale i { flex: 0 0 140px; height: 8px; border-radius: 9px; background: var(--g); }
+
+  /* privacy */
+  .priv { display: grid; gap: 30px; align-items: center; }
+  @media (min-width: 980px) { .priv { grid-template-columns: 1.1fr 1fr; gap: 56px; } }
+  .flow { position: relative; aspect-ratio: 16 / 10; }
+  .flow canvas { width: 100%; height: 100%; }
+  .counter { display: flex; align-items: center; gap: 18px; margin-top: 30px; padding: 20px 22px; }
+  .counter b { font-size: 54px; line-height: 1; letter-spacing: -.04em; color: var(--ready); min-width: 1ch; }
+  .counter span { color: var(--muted); font-size: 15px; }
+  .proof { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; color: rgba(238,241,246,.8); font-size: 16px; }
+  .proof li { display: flex; gap: 10px; }
+  .proof li::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 9px; border-radius: 50%; background: var(--ready); box-shadow: 0 0 10px var(--ready); }
+
+  /* finder */
+  .find { display: grid; gap: 30px; align-items: center; }
+  @media (min-width: 980px) { .find { grid-template-columns: 1fr 1.1fr; gap: 56px; } }
+  .room { position: relative; aspect-ratio: 4 / 3; overflow: hidden; touch-action: none; cursor: none; }
+  .room canvas { width: 100%; height: 100%; }
+  .meter { position: absolute; left: 16px; top: 16px; padding: 10px 14px; border-radius: 14px; background: rgba(7,9,15,.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .meter b { font-size: 26px; letter-spacing: -.02em; }
+  .meter span { display: block; font-size: 13px; color: var(--muted); }
+  .room .again { position: absolute; right: 14px; bottom: 14px; }
+  .room .hint { position: absolute; inset: auto 0 18px; text-align: center; font-size: 14px; color: var(--muted); pointer-events: none; }
+
+  /* devices + join */
+  .devs { display: grid; gap: 12px; margin-top: 40px; }
+  @media (min-width: 720px) { .devs { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1080px) { .devs { grid-template-columns: repeat(4, 1fr); } }
+  .dev { padding: 22px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .dev .pill { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--c); margin-bottom: 12px; }
+  .dev .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+  .dev p { margin: 0; font-weight: 600; line-height: 1.45; }
+  .dev small { display: block; color: var(--faint); font-weight: 400; font-size: 13.5px; margin-top: 6px; }
+  .join { display: grid; gap: 12px; margin-top: 56px; }
+  @media (min-width: 720px) { .join { grid-template-columns: repeat(2, 1fr); } }
+  .join a { display: block; padding: 24px; border-radius: 22px; background: linear-gradient(180deg, var(--card2), var(--card)); text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: transform .15s, box-shadow .15s; }
+  .join a:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+  .join p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .join .go { display: inline-block; margin-top: 14px; font-weight: 650; color: var(--c); }
+
+  .final { text-align: center; padding: clamp(56px, 9vw, 96px) 24px;
+    background: radial-gradient(520px 280px at 50% 0%, rgba(142,155,255,.3), transparent 70%), var(--card); }
+  .final img { width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 24px; box-shadow: 0 14px 44px -10px rgba(142,155,255,.7); }
+  .final .cta { justify-content: center; }
+  .final .lead { margin: 0 auto; }
+  footer { padding: 40px 0 60px; color: var(--faint); font-size: 14px; box-shadow: 0 -1px 0 var(--line); }
+  footer .wrap { display: grid; gap: 20px; }
+  @media (min-width: 860px) { footer .wrap { grid-template-columns: 1.3fr 1fr 1fr; } }
+  footer p { margin: 0 0 8px; } footer a { color: var(--muted); }
+  footer h4 { color: var(--text); margin: 0 0 8px; font-size: 14px; }
+  footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+
+  .reveal { opacity: 0; transform: translateY(26px); transition: opacity .8s, transform .8s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .screen img, .chapter > div { transition: none; } }
 </style>
 </head>
 <body>
 
-<header class="wrap">
-  <div class="brand"><img src="icon.svg" alt="Open Ring icon: a ring with an infinity sign cut into its band"><span>Open Ring</span></div>
-  <h1>Your ring, your watch, your phone.<br>Your data.</h1>
-  <p class="lead">Open Ring is a free Android app that reads your smart ring and watch over Bluetooth and works
-    everything out on your phone. No account, no subscription, no internet. Your data never leaves your phone.</p>
-  <div class="buttons">
-    <a class="btn main" href="https://github.com/busssard/OpenRing/releases/latest">Download for Android</a>
-    <a class="btn" href="https://github.com/busssard/OpenRing">See the code</a>
-    <a class="btn" href="#join">Join in</a>
+<nav class="nav" id="nav"><div class="wrap">
+  <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
+  <a class="btn btn-ghost btn-sm gh" href="https://github.com/busssard/OpenRing">GitHub</a>
+  <a class="btn btn-primary btn-sm" href="https://github.com/busssard/OpenRing/releases/latest">Download</a>
+</div></nav>
+
+<!-- 1. Hero: one made up day on a 24 hour dial -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow">Free and open source for Android</p>
+      <h1>Your nights, drawn on your phone <span class="grad">and kept there.</span></h1>
+    </div>
+    <div class="body">
+      <p class="lead">Open Ring reads your smart ring or watch over Bluetooth and works out sleep, readiness and heart rate right on the phone. No account, no subscription, no internet.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Download for Android</a>
+        <a class="btn btn-ghost" href="#night">See how it works</a>
+      </div>
+      <ul class="facts"><li>No internet permission</li><li>Oura Ring 4 and Withings Steel HR</li><li>AGPL 3.0 or later license</li></ul>
+    </div>
+    <div class="viz">
+      <div class="dial" id="dial">
+        <canvas id="dialCanvas" aria-hidden="true"></canvas>
+        <div class="readout" aria-live="off"><div class="t num" id="rT">21:00</div><div class="s" id="rS">Awake</div><div class="v num" id="rV"></div></div>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:var(--deep)"></i>Deep</span><span><i style="background:var(--light)"></i>Light</span><span><i style="background:var(--rem)"></i>REM</span><span><i style="background:var(--aw)"></i>Awake</span><span><i style="background:var(--heart)"></i>Heart rate</span><span><i style="background:var(--active)"></i>Phone in use</span>
+      </div>
+      <p class="dial-cap demo-note">One made up day, midnight at the top. Tap the dial to jump to a time.</p>
+      <input type="range" id="dialSlider" min="0" max="287" value="252" aria-label="Time of day on the dial">
+    </div>
   </div>
-  <p class="note">Free and open source (MIT). Android 8.0 or newer. A hobby project, not affiliated with Oura or Withings, not a medical device.</p>
 </header>
 
-<section class="wrap" id="why">
-  <h2>Why read your own devices yourself</h2>
-  <p class="intro">You bought the ring. What it measures about your body should belong to you, not to a server
-    you cannot see into. Open Ring talks to the device directly, the way the maker's app does, and keeps the rest on your phone.</p>
-  <div class="grid">
-    <div class="card"><h3><span class="dot" style="background:var(--ready)"></span>Nothing leaves your phone</h3>
-      <p>The app has no internet permission, so Android itself stops it from sending anything anywhere. A check in every build keeps it that way. Backups are files you put where you want.</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--accent)"></span>No account, no monthly fee</h3>
-      <p>No sign up, no login, no membership to see your own sleep and heart rate. The numbers come straight from the device to your screen.</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--active)"></span>Keeps working</h3>
-      <p>Nothing depends on a company's servers. A shut down service, a changed plan or a dead account cannot lock you out of your own history.</p></div>
-    <div class="card"><h3><span class="dot" style="background:var(--heart)"></span>See how it is counted</h3>
-      <p>Every number on screen has a short explanation, every chart shows the exact time and value when you touch it, and all the code is open to read.</p></div>
+<!-- 2. One night, every wake up -->
+<section id="night">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--sleep)">One night</p>
+      <h2>Every wake up stays on the chart.</h2>
+      <p class="lead">Many apps smooth a restless night into neat blocks. Open Ring shows each time you woke, and lets you choose how much detail you see. The totals never change.</p>
+    </div>
+    <div class="panel strip reveal">
+      <div class="strip-top">
+        <div class="totals num" id="totals"></div>
+        <div class="chips" role="group" aria-label="Chart detail">
+          <button class="chip" data-d="0" aria-pressed="true">Full detail</button>
+          <button class="chip" data-d="2" aria-pressed="false">Calmer</button>
+          <button class="chip" data-d="4" aria-pressed="false">Calmest</button>
+        </div>
+      </div>
+      <div class="hyp" id="hyp"><svg id="hypSvg" viewBox="0 0 930 250" aria-label="Sleep stages and heart rate through one made up night"></svg><div class="tip" id="hypTip" hidden></div></div>
+      <p class="strip-note">Touch or move over the night to read the exact time, stage and heart rate, like every chart in the app. <span class="demo-note">Made up demo night.</span></p>
+    </div>
   </div>
 </section>
 
-<section class="wrap" id="what">
-  <h2>What it shows you</h2>
-  <p class="intro">Sleep, readiness, activity, heart rate, HRV, temperature, blood oxygen, a period tracker, your
-    phone's screen time and a way to find a lost ring. The pictures show made up demo data; you can explore the
-    same demo in the app before you pair anything.</p>
-  <div class="shots">
-    <figure><img src="shots/today.png" loading="lazy" alt="Today: readiness, sleep, activity and screen scores, battery of ring and watch"><figcaption><b>Today.</b> Your scores, a line about your day and the battery of your devices.</figcaption></figure>
-    <figure><img src="shots/sleep.png" loading="lazy" alt="Sleep: score, recent nights and sleep depth through the night"><figcaption><b>Sleep.</b> Stages and a night timeline with every wake up. You choose the detail, the totals stay the same.</figcaption></figure>
-    <figure><img src="shots/readiness.png" loading="lazy" alt="Readiness: score, explanation and last night's body signals"><figcaption><b>Readiness.</b> Last night's body signals against your own usual values.</figcaption></figure>
-    <figure><img src="shots/screen.png" loading="lazy" alt="Screen: screen time as a clock"><figcaption><b>Your phone.</b> Screen time as a clock next to your sleep, and steps from the phone itself.</figcaption></figure>
-    <figure><img src="shots/body-period-calendar.png" loading="lazy" alt="Period calendar with logged, expected and fertile days"><figcaption><b>Period tracker.</b> One tap to log, and the temperature rise after ovulation from the ring. An estimate, not birth control.</figcaption></figure>
-    <figure><img src="shots/finder.png" loading="lazy" alt="Find my ring: signal strength and a direction circle"><figcaption><b>Find my ring.</b> Lost it at home? The signal says warmer or colder as you walk.</figcaption></figure>
+<!-- 3. Trailer: from one night to one year -->
+<section class="trailer" id="trailer" aria-label="From one night to one year">
+  <div class="stage" id="stage" style="--acc:var(--sleep)">
+    <div class="wrap">
+      <div class="phone"><div class="screen" id="screens">
+        <img src="shots/sleep.png" alt="Sleep tab: score, recent nights and sleep depth" class="on">
+        <img src="shots/readiness.png" alt="Readiness tab: score and last night's body signals" loading="lazy">
+        <img src="shots/screen.png" alt="Screen tab: screen time as a 24 hour clock" loading="lazy">
+        <img src="shots/body-period-calendar.png" alt="Period calendar with logged, expected and fertile days" loading="lazy">
+        <img src="shots/body-trends.png" alt="Body tab: heart rate, HRV and breathing over 30 days" loading="lazy">
+      </div></div>
+      <div class="chapter" id="chapter"><div></div></div>
+    </div>
+    <div class="tl" id="tl"></div>
   </div>
-  <p class="note">Swipe for more. Every tab and setting is explained in the <a href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">user guide</a>.</p>
 </section>
 
-<section class="wrap" id="devices">
-  <h2>Devices</h2>
-  <p class="intro">Each device is read over Bluetooth without the maker's app or account. A ring and a watch can be used together, and with no device at all the phone alone counts steps and screen time.</p>
-  <table>
-    <tr><th>Status</th><th>Devices</th></tr>
-    <tr><td>Tested on a real device</td><td>Oura Ring 4, Withings Steel HR</td></tr>
-    <tr><td>Should work, not tested yet</td><td>Oura Ring 3 and Ring 5, Withings Steel HR Sport</td></tr>
-    <tr><td>Being worked on</td><td>Withings ScanWatch family (in the nightly build)</td></tr>
-    <tr><td>Wanted</td><td>Ultrahuman, Samsung Galaxy Ring, RingConn, Colmi and other budget rings, WHOOP</td></tr>
-  </table>
-  <p class="note">Details for every device: <a href="https://github.com/busssard/OpenRing/blob/dev/docs/DEVICES.md">devices page</a>.</p>
-</section>
 
-<section class="wrap" id="join">
-  <h2>Join in</h2>
-  <p class="intro">One app for all your health devices, each read locally: that is the aim, and it only gets there
-    one device at a time, with people who own them. You do not need to write code to help.</p>
-  <div class="grid">
-    <div class="card"><h3>Own a ring that is not supported?</h3>
-      <p>Open a Device request and attach what the app's Device check shows (Settings, Watch, Check a ring or watch, in the nightly). It holds how the device talks, never your health values.</p>
-      <a class="more" href="https://github.com/busssard/OpenRing/issues/new?template=device_request.md">Request your device</a></div>
-    <div class="card"><h3>Own one that should work?</h3>
-      <p>Try it and tell us, also when everything works. That is how a device becomes "tested" for everyone else.</p>
-      <a class="more" href="https://github.com/busssard/OpenRing/issues/new?template=device_report.md">Send a device report</a></div>
-    <div class="card"><h3>Like to try new things first?</h3>
-      <p>The nightly build has every change as soon as it is merged. Use it and report what feels wrong or unclear.</p>
-      <a class="more" href="https://github.com/busssard/OpenRing/releases">Get the nightly</a></div>
-    <div class="card"><h3>Know Bluetooth or Android?</h3>
-      <p>What is known about each device's protocol is written down, with the open questions. Pick one and help read it.</p>
-      <a class="more" href="https://github.com/busssard/OpenRing/blob/dev/docs/PROTOCOLS.md">Read the protocol notes</a></div>
+<!-- 3b. Try the app: real demo mode screens, tappable -->
+<section id="try">
+  <div class="wrap try">
+    <div class="phone reveal"><div class="screen" id="tryScreen">
+      <img id="tryImg" src="shots/today.png" alt="Today tab of Open Ring in demo mode">
+      <div id="hots"></div>
+    </div></div>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--ready)">Try it</p>
+      <h2>Tap around the app.</h2>
+      <p class="lead">These are the real screens of Open Ring's demo mode. Tap the tabs at the bottom, open Settings or Find my ring, and use the back button.</p>
+      <ul class="todo" id="todo">
+        <li data-k="tabs"><i>1</i>Visit all six tabs</li>
+        <li data-k="settings"><i>2</i>Open Settings with the gear</li>
+        <li data-k="finder"><i>3</i>Open Find my ring on Today</li>
+        <li data-k="back"><i>4</i>Go back with the back button</li>
+      </ul>
+      <p class="where">The full demo, with every chart readable by touch, is in the app: tap <b>Just looking? Explore with demo data</b> when you start. <span class="demo-note">Screens show a made up person's data.</span></p>
+    </div>
   </div>
-  <p class="note">Ideas and problems: <a href="https://github.com/busssard/OpenRing/issues/new/choose">open an issue</a>. Please never post health data, raw exports or screenshots of a real night.</p>
 </section>
 
-<footer class="wrap">
-  <p><b>This page</b> loads nothing from other servers and has no tracking or visitor counter. GitHub, which hosts it, keeps its usual server logs.</p>
-  <p>Built on the reverse engineering work of <a href="https://github.com/Th0rgal/open_oura">open_oura</a> and
-    <a href="https://github.com/Th0rgal/open_health">open_health</a> by Thomas Marchand, and cross checked with other open projects
-    (<a href="https://github.com/busssard/OpenRing#credits-and-license">credits</a>).</p>
-  <p>MIT license. Oura and Withings are trademarks of their owners; Open Ring is not affiliated with them.</p>
-</footer>
+<!-- 4. A year of nights -->
+<section id="year">
+  <div class="wrap year">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--life)">A year</p>
+      <h2>365 nights. One picture.</h2>
+      <p class="lead">Each dot is one night, winding outward from January. Patterns that hide in a list of numbers show up at a glance. Switch what the colour shows.</p>
+      <div class="modes" id="modes" role="group" aria-label="Colour the nights by">
+        <button class="chip" data-m="score" style="--c:var(--sleep)" aria-pressed="true">Sleep score</button>
+        <button class="chip" data-m="rhr" style="--c:var(--heart)" aria-pressed="false">Resting heart rate</button>
+        <button class="chip" data-m="temp" style="--c:var(--temp)" aria-pressed="false">Temperature</button>
+      </div>
+      <p class="mode-text" id="modeText"></p>
+      <div class="scale" id="scale"></div>
+      <p class="demo-note" style="margin-top:14px">A made up year. Trends over months and years are in the nightly build.</p>
+    </div>
+    <div class="spiral reveal" id="spiral"><canvas id="spiralCanvas" aria-label="A year of made up nights drawn as a spiral"></canvas><div class="tip" id="spTip" hidden></div></div>
+  </div>
+</section>
 
+<!-- 5. Nothing leaves -->
+<section id="privacy" style="background:var(--bg2)">
+  <div class="wrap priv">
+    <div class="panel flow reveal"><canvas id="flowCanvas" aria-label="Data goes from the ring to the phone and stops there"></canvas></div>
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--ready)">Stays here</p>
+      <h2>Nothing leaves your phone.</h2>
+      <p class="lead">Open Ring has no internet permission, so Android itself will not let it send anything. A check in every build keeps it that way.</p>
+      <ul class="proof"><li>No account, no login, no monthly fee</li><li>Nothing depends on a company's servers, so nobody can switch it off</li><li>Backups are files you put where you want</li></ul>
+      <div class="panel counter"><b class="num" id="reqs">0</b><span>requests this page has made to other servers since you opened it. Counted live in your browser.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Find the ring -->
+<section id="find">
+  <div class="wrap find">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--active)">Find my ring</p>
+      <h2>Lost it at home? Warmer, colder.</h2>
+      <p class="lead">The ring's Bluetooth signal gets stronger as you get closer. Open Ring turns it into warmer or colder, and draws your path so you see where it was strongest. Try it: a ring is hidden in this room.</p>
+      <p class="demo-note" style="margin-top:14px">A game with a made up signal. In the app it is your real ring.</p>
+    </div>
+    <div class="panel room reveal" id="room">
+      <canvas id="roomCanvas" aria-label="A room with a hidden ring. Move over it to search."></canvas>
+      <div class="meter"><b class="num" id="dbm">Move to search</b><span id="hot">Signal in dBm, closer to 0 is stronger</span></div>
+      <div class="hint" id="hint">Move your finger or mouse through the room</div>
+      <button class="btn btn-ghost btn-sm again" id="again" hidden>Hide it again</button>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Devices and joining -->
+<section id="join" style="background:var(--bg2)">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow" style="--c:var(--oxy)">Devices</p>
+      <h2>Read directly. Built with the people who own them.</h2>
+      <p class="lead">Each device is read over Bluetooth, without the maker's app or account. The aim is one app for all your health devices, each read locally, one device at a time.</p>
+    </div>
+    <div class="devs reveal">
+      <div class="dev" style="--c:var(--ready)"><span class="pill">Tested</span><p>Oura Ring 4<small>Worn every day by the main tester</small></p><p style="margin-top:10px">Withings Steel HR</p></div>
+      <div class="dev" style="--c:var(--oxy)"><span class="pill">Should work</span><p>Oura Ring 3 and Ring 5<small>Same protocol as far as known</small></p><p style="margin-top:10px">Withings Steel HR Sport</p></div>
+      <div class="dev" style="--c:var(--active)"><span class="pill">In the works</span><p>Withings ScanWatch family<small>In the nightly build, not tested yet</small></p></div>
+      <div class="dev" style="--c:var(--life)"><span class="pill">Wanted</span><p>Ultrahuman, Samsung Galaxy Ring, RingConn, Colmi and other budget rings, WHOOP</p></div>
+    </div>
+    <div class="join reveal">
+      <a href="https://github.com/busssard/OpenRing/issues/new?template=device_request.md" style="--c:var(--sleep)"><h3>Your ring is not supported?</h3><p>Open a device request and paste the app's Device check report. It shows how the device talks, never your health values.</p><span class="go">Request your device</span></a>
+      <a href="https://github.com/busssard/OpenRing/issues/new?template=device_report.md" style="--c:var(--ready)"><h3>Own one that should work?</h3><p>Try it and tell us, also when everything works. That is how a device becomes tested for everyone.</p><span class="go">Send a device report</span></a>
+      <a href="https://github.com/busssard/OpenRing/releases" style="--c:var(--active)"><h3>Like new things first?</h3><p>The nightly build gets every change as soon as it is merged. Use it and say what feels wrong.</p><span class="go">Get the nightly</span></a>
+      <a href="https://github.com/busssard/OpenRing/blob/dev/docs/PROTOCOLS.md" style="--c:var(--heart)"><h3>Know Bluetooth or Android?</h3><p>What is known about each device's protocol is written down, with the open questions. Pick one.</p><span class="go">Read the protocol notes</span></a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="panel final reveal">
+      <img src="icon.svg" alt="">
+      <h2>Take your data home.</h2>
+      <p class="lead">Install the APK, pair your ring, and everything stays on your phone. Or start with the demo in the app before you pair anything.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/busssard/OpenRing/releases/latest">Download for Android</a>
+        <a class="btn btn-ghost" href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">Read the guide</a>
+      </div>
+      <p class="demo-note" style="margin-top:20px">Android 8.0 or newer. Open the APK on your phone and allow your browser to install apps when Android asks. Updates keep your data.</p>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">
+  <div>
+    <a class="logo" href="#top"><img src="icon.svg" alt="">Open Ring</a>
+    <p style="margin-top:14px">A hobby project, not affiliated with Oura or Withings, and not a medical device. Oura and Withings are trademarks of their owners.</p>
+    <p>This page loads nothing from other servers and has no tracking. GitHub, which hosts it, keeps its usual server logs.</p>
+  </div>
+  <div><h4>Project</h4><ul>
+    <li><a href="https://github.com/busssard/OpenRing">Source code</a></li><li><a href="https://github.com/busssard/OpenRing/releases">Releases</a></li>
+    <li><a href="https://github.com/busssard/OpenRing/blob/dev/docs/GUIDE.md">User guide</a></li><li><a href="https://github.com/busssard/OpenRing/blob/dev/docs/DEVICES.md">Devices</a></li><li><a href="https://github.com/busssard/OpenRing/blob/dev/ROADMAP.md">Roadmap</a></li></ul></div>
+  <div><h4>Credits</h4><p>Built on the reverse engineering work of <a href="https://github.com/Th0rgal/open_oura">open_oura</a> and <a href="https://github.com/Th0rgal/open_health">open_health</a> by Thomas Marchand, cross checked with other open projects (<a href="https://github.com/busssard/OpenRing#credits-and-license">all credits</a>). AGPL 3.0 or later license.</p></div>
+</div></footer>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2, N = 288;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { aw: '#E9ECF2', rem: '#9CC6FF', light: '#5D79F2', deep: '#2E3B9E', heart: '#FF6F86', active: '#FFB46B', ready: '#6BD3B4', sleep: '#8E9BFF', temp: '#FFD27A', oxy: '#7CC8FF', life: '#D3A6FF', text: '#EEF1F6', muted: '#9BA5B8' };
+const rng = s => () => (s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6D2B79F5) >>> 0, ((s ^ (s >>> 7)) >>> 0) / 4294967296);
+const pad = n => String(n).padStart(2, '0');
+const clock = slot => { const m = ((slot % N) + N) % N * 5; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const AW = 0, REM = 1, LIGHT = 2, DEEP = 3;
+const STAGE = ['Awake', 'REM sleep', 'Light sleep', 'Deep sleep'];
+const SCOL = [C.aw, C.rem, C.light, C.deep];
+const fitCanvas = (cv) => { const dpr = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return { x, w: r.width, h: r.height }; };
+const onVisible = (el, fn, opts) => { const io = new IntersectionObserver(es => es.forEach(e => fn(e.isIntersecting)), opts || { threshold: 0.15 }); io.observe(el); };
+
+/* ---------- made up night: 5 minute steps, cycles, frequent short wakes ---------- */
+function makeNight(seed, len) {
+  const r = rng(seed), st = [];
+  for (let i = 2 + Math.floor(r() * 2); i--;) st.push(AW);
+  while (st.length < len) {
+    const k = st.length / len, cyc = 17 + Math.floor(r() * 3);
+    const deep = Math.round(cyc * Math.max(0, .42 - k * .55) * (.8 + r() * .4));
+    const rem = Math.round(cyc * (.1 + k * .3) * (.8 + r() * .4));
+    const lt = Math.max(4, cyc - deep - rem);
+    const seq = [...Array(Math.ceil(lt * .55)).fill(LIGHT), ...Array(deep).fill(DEEP), ...Array(Math.floor(lt * .45)).fill(LIGHT), ...Array(rem).fill(REM)];
+    for (const s of seq) {
+      if (st.length >= len) break;
+      const p = s === DEEP ? .004 : (s === REM ? .06 : .035) * (.6 + k * 1.3);
+      if (r() < p) { st.push(AW); if (r() < .2) st.push(AW); }
+      st.push(s);
+    }
+    if (r() < .6) st.push(AW);
+  }
+  st.length = len; st[len - 1] = AW;
+  return st;
+}
+function nightVitals(st, seed) {
+  const r = rng(seed ^ 0x9e3779b9); let d = 0;
+  return st.map((s, i) => { const k = i / st.length; d = d * .85 + (r() - .5) * 1.4;
+    const hr = Math.round(60 - 9 * Math.sin(Math.PI * Math.min(1, k * .95)) + [7, 3, 0, -3][s] + d + (s === REM ? (r() - .5) * 5 : 0));
+    const hrv = Math.round(Math.max(18, 40 + (60 - hr) * 1.9 + (s === DEEP ? 8 : 0) + (r() - .5) * 8));
+    return { hr, hrv }; });
+}
+
+/* ---------- one made up day on 288 slots, night 23:10 to 06:55 ---------- */
+const N0 = 278, NLEN = 93;
+const night = makeNight(7, NLEN);
+const PHONE_AT_NIGHT = [27, 28];                     // 02:15, the phone was used: counts as awake
+PHONE_AT_NIGHT.forEach(s => night[(s - N0 + N) % N] = AW);
+const nv = nightVitals(night, 7);
+const day = [];
+(() => {
+  const r = rng(42);
+  const walks = [[98, 5], [150, 4], [212, 6]];
+  const screen = [[88, 2], [108, 3], [129, 1], [157, 4], [186, 2], [230, 5], [246, 6], [262, 3], [272, 4], ...PHONE_AT_NIGHT.map(s => [s, 1])];
+  for (let s = 0; s < N; s++) {
+    const i = (s - N0 + N) % N, inNight = i < NLEN;
+    const walk = walks.some(([a, l]) => s >= a && s < a + l);
+    const scr = screen.some(([a, l]) => s >= a && s < a + l);
+    day.push(inNight ? { stage: night[i], hr: nv[i].hr, hrv: nv[i].hrv, screen: scr, walk: false }
+      : { stage: null, hr: Math.round(70 + 6 * Math.sin((s - 120) / N * TAU) + (walk ? 28 + r() * 8 : 0) + (r() - .5) * 6), screen: scr, walk });
+  }
+})();
+const nightSlot = i => (N0 + i) % N;
+
+/* ---------- 1. hero dial ---------- */
+(() => {
+  const box = document.getElementById('dial'), cv = document.getElementById('dialCanvas');
+  const rT = document.getElementById('rT'), rS = document.getElementById('rS'), rV = document.getElementById('rV');
+  const hero = document.querySelector('.hero');
+  let g, R, cx, cy, stat, pos = 252, target = 252, vel = 0, revealed = 0, idle = 0, auto = !reduced, last = 0, shown = -1, running = false;
+  const ang = s => s / N * TAU - Math.PI / 2;
+  const radiusFor = st => [.86, .78, .70, .60][st];
+  function build() {
+    g = fitCanvas(cv); cx = g.w / 2; cy = g.h / 2; R = g.w / 2 - 24;
+    stat = document.createElement('canvas'); stat.width = cv.width; stat.height = cv.height;
+    const x = stat.getContext('2d'), dpr = cv.width / g.w; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // soft track
+    x.lineWidth = R * .28; x.strokeStyle = 'rgba(255,255,255,.035)'; x.beginPath(); x.arc(cx, cy, R * .74, 0, TAU); x.stroke();
+    // hour ticks
+    for (let h = 0; h < 24; h++) { const a = ang(h * 12), big = h % 6 === 0;
+      x.strokeStyle = big ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)'; x.lineWidth = big ? 2 : 1;
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * R * (big ? 1.0 : 1.02), cy + Math.sin(a) * R * (big ? 1.0 : 1.02)); x.lineTo(cx + Math.cos(a) * R * 1.06, cy + Math.sin(a) * R * 1.06); x.stroke(); }
+    // stage wedges
+    for (let s = 0; s < N; s++) { const d = day[s]; if (d.stage === null) continue;
+      x.fillStyle = SCOL[d.stage]; x.beginPath();
+      x.arc(cx, cy, R * .88, ang(s) - .002, ang(s + 1) + .002); x.arc(cx, cy, R * radiusFor(d.stage), ang(s + 1) + .002, ang(s) - .002, true); x.fill(); }
+    // phone use on the rim
+    x.strokeStyle = C.active; x.lineWidth = R * .045; x.lineCap = 'butt';
+    for (let s = 0; s < N; s++) if (day[s].screen) { x.beginPath(); x.arc(cx, cy, R * .945, ang(s), ang(s + 1)); x.stroke(); }
+    // steps: little dots on the day side
+    x.fillStyle = C.ready;
+    for (let s = 0; s < N; s++) if (day[s].walk) { const a = ang(s + .5); x.beginPath(); x.arc(cx + Math.cos(a) * R * .55, cy + Math.sin(a) * R * .55, 2.4, 0, TAU); x.fill(); }
+    // heart rate line
+    const hrR = v => R * (.30 + (Math.min(110, Math.max(45, v)) - 45) / 65 * .2);
+    x.lineWidth = 2; x.lineJoin = 'round';
+    x.strokeStyle = 'rgba(255,111,134,.45)'; x.beginPath();
+    for (let s = 0; s <= N; s++) { const d = day[s % N], a = ang(s + .5), r = hrR(d.hr); s ? x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.stroke();
+    x.strokeStyle = C.heart; x.lineWidth = 2.4; x.beginPath();
+    for (let i = 0; i < NLEN; i++) { const s = nightSlot(i), a = ang(s + .5), r = hrR(day[s].hr); i ? x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.stroke();
+    // labels
+    x.fillStyle = 'rgba(238,241,246,.55)'; x.font = '600 12px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    [['00', 0], ['06', 72], ['12', 144], ['18', 216]].forEach(([t, s]) => { const a = ang(s); x.fillText(t, cx + Math.cos(a) * (R + 16), cy + Math.sin(a) * (R + 16)); });
+  }
+  function readout(s) {
+    const d = day[s];
+    rT.textContent = clock(s);
+    let label, col;
+    if (d.stage === null) { label = d.walk ? 'Awake, walking' : (d.screen ? 'Awake, phone in use' : 'Awake'); col = d.walk ? C.ready : (d.screen ? C.active : C.muted); }
+    else if (d.screen) { label = 'Awake, phone in use'; col = C.active; }
+    else { label = STAGE[d.stage]; col = d.stage === AW ? C.aw : SCOL[d.stage] === C.deep ? '#8E9BFF' : SCOL[d.stage]; }
+    rS.textContent = label; rS.style.color = col; sl.setAttribute('aria-valuetext', clock(s) + ', ' + label);
+    rV.textContent = d.hr + ' bpm' + (d.hrv ? ', HRV ' + d.hrv + ' ms' : '') + (d.stage !== null && d.screen ? '. Counts as awake.' : '');
+    hero.style.setProperty('--glow', d.stage === null ? (d.walk ? C.ready : C.oxy) : (d.stage === AW ? C.life : SCOL[d.stage] === C.deep ? C.sleep : SCOL[d.stage]));
+  }
+  function draw() {
+    const x = g.x; x.clearRect(0, 0, g.w, g.h);
+    if (revealed >= N) x.drawImage(stat, 0, 0, g.w, g.h);
+    else { x.save(); x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, g.w, ang(252), ang(252 + revealed)); x.closePath(); x.clip(); x.drawImage(stat, 0, 0, g.w, g.h); x.restore();
+      x.globalAlpha = .25; x.save(); x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, g.w, ang(252 + revealed), ang(252) + TAU); x.closePath(); x.clip(); x.drawImage(stat, 0, 0, g.w, g.h); x.restore(); x.globalAlpha = 1; }
+    const a = ang(pos), s = ((Math.round(pos - .5) % N) + N) % N, d = day[s];
+    const col = d.stage === null ? 'rgba(238,241,246,.9)' : (d.stage === DEEP ? C.sleep : SCOL[d.stage]);
+    x.strokeStyle = 'rgba(238,241,246,.85)'; x.lineWidth = 2; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(cx + Math.cos(a) * R * .27, cy + Math.sin(a) * R * .27); x.lineTo(cx + Math.cos(a) * R * 1.05, cy + Math.sin(a) * R * 1.05); x.stroke();
+    x.shadowColor = col; x.shadowBlur = 18; x.fillStyle = col; x.beginPath(); x.arc(cx + Math.cos(a) * R * .8, cy + Math.sin(a) * R * .8, 6, 0, TAU); x.fill(); x.shadowBlur = 0;
+    if (s !== shown) { shown = s; readout(s); }
+  }
+  function tick(now) {
+    const dt = Math.min(1 / 30, (now - last) / 1000 || 0); last = now;
+    if (!auto && !reduced && (idle -= dt) <= 0) auto = true;
+    if (auto) target += dt * N / 16;                        // one day in 16 s
+    if (reduced) pos = target; else { const w = 12; vel += (-w * w * (pos - target) - 2 * w * vel) * dt; pos += vel * dt; }
+    revealed = Math.max(revealed, Math.min(N, pos - 252));
+    draw();
+    if (running) requestAnimationFrame(tick);
+  }
+  function aim(e) { const b = cv.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+    if (Math.hypot(x, y) < b.width * .12) return; let a = Math.atan2(x, -y); if (a < 0) a += TAU;
+    const t = a / TAU * N; target = t + Math.round((target - t) / N) * N; auto = false; idle = 5; revealed = N; if (reduced) { pos = target; draw(); } }
+  cv.addEventListener('pointerdown', aim);
+  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse' && e.buttons) aim(e); });
+  const sl = document.getElementById('dialSlider');
+  sl.addEventListener('input', () => { target = +sl.value + Math.round((target - +sl.value) / N) * N; auto = false; idle = 8; revealed = N; });
+  build(); if (reduced) { pos = target = 27.5; revealed = N; } draw();
+  addEventListener('resize', () => { build(); draw(); });
+  onVisible(box, v => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(tick); } else if (!v) running = false; });
+})();
+
+/* ---------- 2. one night strip with detail chips ---------- */
+(() => {
+  const svg = document.getElementById('hypSvg'), box = document.getElementById('hyp'), tip = document.getElementById('hypTip');
+  const NS = 'http://www.w3.org/2000/svg', H = 250, X0 = 44;
+  const width = () => Math.round(Math.max(340, Math.min(930, box.clientWidth || 930)));
+  let W = 0, step = 1;
+  const yOf = st => [18, 56, 94, 132][st], bh = 22;
+  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  // totals from the raw night, they never change
+  const asleep = night.filter(s => s !== AW).length * 5, awakeMin = night.filter(s => s !== AW).length ? night.slice(night.findIndex(s => s !== AW)).filter(s => s === AW).length * 5 : 0;
+  let wakes = 0; for (let i = 1; i < NLEN; i++) if (night[i] === AW && night[i - 1] !== AW && night.slice(i).some(s => s !== AW)) wakes++;
+  const deepMin = night.filter(s => s === DEEP).length * 5;
+  const hm = m => Math.floor(m / 60) + 'h ' + pad(m % 60) + 'm';
+  document.getElementById('totals').innerHTML =
+    `<div><b>${hm(asleep)}</b><span>asleep</span></div><div><b>${wakes}</b><span>wake ups</span></div><div><b>${awakeMin} min</b><span>awake in the night</span></div><div><b>${hm(deepMin)}</b><span>deep sleep</span></div>`;
+  // display only: runs shorter than `min` slots take the stage before them
+  const smooth = (st, min) => { if (!min) return st.slice(); const out = st.slice(); let i = 0;
+    while (i < out.length) { let j = i; while (j < out.length && out[j] === out[i]) j++;
+      if (j - i < min && i > 0 && j < out.length) for (let k = i; k < j; k++) out[k] = out[i - 1]; i = j; } return out; };
+  const axis = el('g', {}), g = el('g', {}), hr = el('path', { fill: 'none', stroke: C.heart, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  ['Awake', 'REM', 'Light', 'Deep'].forEach((t, k) => { const tx = el('text', { x: 0, y: yOf(k) + 15, fill: C.muted, 'font-size': 12, 'font-weight': 600 }); tx.textContent = t; svg.appendChild(tx); });
+  svg.appendChild(axis); svg.appendChild(g); svg.appendChild(hr);
+  const cur = el('line', { y1: 8, y2: 238, stroke: C.text, 'stroke-width': 1.5, opacity: .9 }); svg.appendChild(cur);
+  const hrY = v => 228 - (v - 45) / 30 * 60;
+  let detail = 0, at0 = -1;
+  // the hour labels, the heart rate line and the stages fit the strip's width; laid out again when it changes (a turned phone)
+  function layout() {
+    W = width(); step = (W - X0) / NLEN; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); axis.innerHTML = '';
+    for (let h = 0; h < 9; h++) { const s = (24 + 23 + h) % 24, i = ((s * 12 - N0) % N + N) % N; if (i >= NLEN || (W < 600 && s % 2)) continue;
+      const x = X0 + i * step; axis.appendChild(el('line', { x1: x, x2: x, y1: 10, y2: 236, stroke: 'rgba(255,255,255,.06)' }));
+      const t = el('text', { x, y: 248, fill: C.muted, 'font-size': 11, 'text-anchor': 'middle' }); t.textContent = pad(s) + ':00'; axis.appendChild(t); }
+    hr.setAttribute('d', nv.map((v, i) => (i ? 'L' : 'M') + (X0 + (i + .5) * step).toFixed(1) + ' ' + hrY(v.hr).toFixed(1)).join(' '));
+    render(detail); if (at0 >= 0) show(at0);
+  }
+  function render(min) {
+    detail = min; g.innerHTML = ''; const st = smooth(night, min); let i = 0;
+    while (i < NLEN) { let j = i; while (j < NLEN && st[j] === st[i]) j++;
+      const r = el('rect', { x: X0 + i * step, y: yOf(st[i]), width: Math.max(1.5, (j - i) * step), height: bh, rx: 3, fill: SCOL[st[i]] });
+      if (!reduced) { r.style.transition = 'all .5s'; }
+      g.appendChild(r);
+      if (j < NLEN) { const y1 = yOf(st[i]) + bh / 2, y2 = yOf(st[j]) + bh / 2; g.appendChild(el('line', { x1: X0 + j * step, x2: X0 + j * step, y1, y2, stroke: 'rgba(255,255,255,.18)' })); }
+      i = j; }
+  }
+  layout();
+  addEventListener('resize', () => { if (width() !== W) layout(); });
+  document.querySelectorAll('#night .chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#night .chip').forEach(o => o.setAttribute('aria-pressed', o === b)); render(+b.dataset.d); }));
+  let user = false, t0 = 0, run = false;
+  function show(i) { i = Math.max(0, Math.min(NLEN - 1, i)); at0 = i; const x = X0 + (i + .5) * step; cur.setAttribute('x1', x); cur.setAttribute('x2', x);
+    const s = nightSlot(i), rect = svg.getBoundingClientRect(); tip.hidden = false;
+    tip.style.left = Math.max(70, Math.min(rect.width - 70, x / W * rect.width)) + 'px';
+    tip.textContent = clock(s) + ', ' + (day[s].screen ? 'awake, phone in use' : STAGE[night[i]].toLowerCase()) + ', ' + nv[i].hr + ' bpm'; tip.style.top = '0'; }
+  const at = e => { const r = svg.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) / r.width * W - X0) / step); };
+  box.addEventListener('pointermove', e => { user = true; show(at(e)); });
+  box.addEventListener('pointerdown', e => { user = true; show(at(e)); });
+  function loop(now) { if (!user) { if (!t0) t0 = now; show(Math.floor(((now - t0) / 9000 % 1) * NLEN)); } if (run && !user) requestAnimationFrame(loop); }
+  onVisible(box, v => { run = v && !reduced; if (run) requestAnimationFrame(loop); else if (reduced) show(37); });
+})();
+
+/* ---------- 3. scroll trailer ---------- */
+(() => {
+  const sec = document.getElementById('trailer'), stage = document.getElementById('stage'), imgs = [...document.querySelectorAll('#screens img')];
+  const chap = document.getElementById('chapter').firstElementChild, tl = document.getElementById('tl');
+  const CH = [
+    ['Night', 'sleep', 'The night, as it was', 'Sleep stages, every wake up, heart rate through the night. Your last 30 nights at a glance, and the average night they add up to.'],
+    ['Morning', 'ready', 'Compared with you', 'Readiness puts last night\'s resting heart rate, HRV and temperature next to your own usual values, not a stranger\'s average.'],
+    ['Day', 'active', 'Your phone counts too', 'Screen time as a clock next to your sleep, steps from the phone itself. Phone use at night counts as awake.'],
+    ['Month', 'heart', 'A cycle in your temperature', 'Log a period with one tap. The ring\'s night temperature shows the rise after ovulation. An estimate, not birth control.'],
+    ['Year', 'oxy', 'The long view', 'Heart rate, HRV and breathing over weeks, and in the nightly, trends over months and years that mark when something changed and stayed.']];
+  CH.forEach(([n], k) => { const b = document.createElement('button'); b.textContent = n;
+    b.addEventListener('click', () => { const top = sec.getBoundingClientRect().top + scrollY, span = sec.offsetHeight - innerHeight;
+      scrollTo({ top: top + span * (k + .5) / CH.length, behavior: reduced ? 'auto' : 'smooth' }); }); tl.appendChild(b); });
+  const btns = [...tl.children]; let cur = -1, ticking = false;
+  const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>'; tl.appendChild(bar);
+  function setChapter(k) { if (k === cur) return; cur = k; const [, c, h, p] = CH[k];
+    imgs.forEach((im, i) => { im.classList.toggle('on', i === k); if (Math.abs(i - k) <= 1) im.loading = 'eager'; });
+    stage.style.setProperty('--acc', `var(--${c})`);
+    chap.classList.add('out');
+    setTimeout(() => { chap.innerHTML = `<p class="eyebrow" style="--c:var(--${c})">${CH[k][0]}</p><h2>${h}</h2><p>${p}</p>`; chap.classList.remove('out'); }, reduced ? 0 : 220);
+    btns.forEach((b, i) => b.classList.toggle('on', i === k)); }
+  function update() { ticking = false; const r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+    const p = Math.max(0, Math.min(.9999, -r.top / span)), f = p * CH.length, k = Math.floor(f);
+    setChapter(k); bar.firstChild.style.transform = `scaleX(${p})`; }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  addEventListener('resize', update); update();
+})();
+
+
+/* ---------- 3b. try the app: screenshots with tappable areas (positions in % of a 1080 x 2400 screen) ---------- */
+(() => {
+  const img = document.getElementById('tryImg'), hots = document.getElementById('hots'), screen = document.getElementById('tryScreen');
+  const todo = document.getElementById('todo');
+  const TABS = [['today', 'Today'], ['sleep', 'Sleep'], ['readiness', 'Ready'], ['activity', 'Activity'], ['body', 'Body'], ['screen', 'Screen']];
+  const ALT = { today: 'Today tab', sleep: 'Sleep tab', readiness: 'Readiness tab', activity: 'Activity tab', body: 'Body tab', screen: 'Screen tab', settings: 'Settings', finder: 'Find my ring' };
+  // written out in full so pages.yml finds and copies every screen
+  const SRC = { today: 'shots/today.png', sleep: 'shots/sleep.png', readiness: 'shots/readiness.png', activity: 'shots/activity.png', body: 'shots/body.png',
+    screen: 'shots/screen.png', settings: 'shots/settings.png', finder: 'shots/finder.png' };
+  const seenTabs = new Set(['today']), stack = [];
+  let cur = 'today';
+  const done = k => { const li = todo.querySelector(`[data-k="${k}"]`); if (li) li.classList.add('done'); };
+  const area = (l, t, w, h, label, go) => { const b = document.createElement('button'); b.className = 'hot'; b.setAttribute('aria-label', label);
+    Object.assign(b.style, { left: l + '%', top: t + '%', width: w + '%', height: h + '%' }); b.addEventListener('click', go); hots.appendChild(b); };
+  function show(name, push) {
+    if (name === cur) return; if (push) stack.push(cur); cur = name;
+    img.classList.add('fade'); build();
+    const next = new Image(); next.src = SRC[name];
+    // a slow picture that a newer tap already replaced is dropped, so the tap areas always belong to the picture shown
+    const swap = () => { if (cur !== name) return; img.src = next.src; img.alt = ALT[name] + ' of Open Ring in demo mode'; img.classList.remove('fade'); };
+    next.decode ? next.decode().then(swap, swap) : (next.onload = swap);
+    if (TABS.some(([t]) => t === name)) { seenTabs.add(name); if (seenTabs.size === 6) done('tabs'); }
+    if (name === 'settings' || name === 'finder') done(name);
+  }
+  function back() { if (stack.length) { const p = stack.pop(); cur = '__'; show(p, false); done('back'); } }
+  function build() {
+    hots.innerHTML = '';
+    const isTab = TABS.some(([t]) => t === cur);
+    if (isTab) {
+      TABS.forEach(([t, l], i) => area(i * 100 / 6, 89.6, 100 / 6, 4.8, l + ' tab', () => { stack.length = 0; show(t, false); }));
+      area(87.5, 6.3, 10, 4.6, 'Settings', () => show('settings', true));
+      if (cur === 'today') area(8, 42, 23, 4, 'Find my ring', () => show('finder', true));
+    } else area(3, 6, 15, 5, 'Back', back);
+    area(14, 95.2, 14, 4.6, 'Back', back);
+  }
+  build();
+  onVisible(screen, v => { if (v && !screen.dataset.hinted) { screen.dataset.hinted = 1; screen.classList.add('hint'); setTimeout(() => screen.classList.remove('hint'), 4200); } }, { threshold: .5 });
+  // preload the other screens once the section is near
+  onVisible(screen, v => { if (v) Object.values(SRC).forEach(u => { const i = new Image(); i.src = u; }); }, { rootMargin: '400px' });
+})();
+
+/* ---------- 4. a year as a spiral ---------- */
+(() => {
+  const box = document.getElementById('spiral'), cv = document.getElementById('spiralCanvas'), tip = document.getElementById('spTip');
+  const r = rng(2026), Y = [], start = Date.UTC(2026, 0, 1);
+  let cycStart = 3, cycLen = 28;
+  for (let i = 0; i < 365; i++) {
+    if (i - cycStart >= cycLen) { cycStart = i; cycLen = 27 + Math.floor(r() * 4); }
+    const cd = i - cycStart, season = Math.cos((i - 15) / 365 * TAU);
+    const bad = r() < .08;
+    const score = Math.round(Math.max(48, Math.min(96, 76 + 5 * season + (r() - .5) * 14 - (bad ? 16 : 0))));
+    const rhr = Math.round((i > 72 ? 55 : 59) + .7 * season + (r() - .5) * 3 + (bad ? 3 : 0));
+    const temp = +((cd >= cycLen - 13 ? .28 : -.12) + (r() - .5) * .16).toFixed(2);
+    Y.push({ score, rhr, temp, date: new Date(start + i * 864e5) });
+  }
+  const mix = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
+    return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+  const ramp = (stops, t) => { t = Math.max(0, Math.min(1, t)); const n = stops.length - 1, i = Math.min(n - 1, Math.floor(t * n)); return mix(stops[i], stops[i + 1], t * n - i); };
+  const MODES = {
+    score: { col: d => ramp(['#1E2766', '#5D79F2', '#8E9BFF', '#E9ECF2'], (d.score - 60) / 32), g: 'linear-gradient(90deg,#1E2766,#5D79F2,#8E9BFF,#E9ECF2)', lo: 'lower', hi: 'higher',
+      text: 'Lighter nights scored better. Summer was a little better, and the dark dots scattered through the year are the rough nights after a late evening.' },
+    rhr: { col: d => ramp(['#6BD3B4', '#FFD27A', '#FF6F86'], (d.rhr - 52) / 10), g: 'linear-gradient(90deg,#6BD3B4,#FFD27A,#FF6F86)', lo: '52 bpm', hi: '62 bpm',
+      text: 'Resting heart rate stepped down in mid March and stayed there: from the fourth turn on, the spiral turns green. In the app, trends mark changes like this.' },
+    temp: { col: d => ramp(['#3E6FB8', '#7CC8FF', '#FFD27A', '#FFB46B'], (d.temp + .3) / .75), g: 'linear-gradient(90deg,#3E6FB8,#7CC8FF,#FFD27A,#FFB46B)', lo: 'cooler', hi: 'warmer',
+      text: 'One turn is about one cycle, so the warm nights after each ovulation line up like spokes. This is the rise the period tracker reads from the ring.' } };
+  let mode = 'score', g, R, cx, cy, grown = reduced ? 365 : 0, run = false, t0 = 0, pts = [];
+  const TURN = 28.6;
+  function layout() { g = fitCanvas(cv); cx = g.w / 2; cy = g.h / 2; R = g.w / 2 - 10;
+    pts = Y.map((d, i) => { const a = i / TURN * TAU - Math.PI / 2, rr = R * (.14 + .84 * i / 364); return { x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, s: Math.max(2.2, R * (.012 + .016 * i / 364)) }; }); }
+  function draw() { const x = g.x; x.clearRect(0, 0, g.w, g.h); const f = MODES[mode].col;
+    x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1; x.beginPath();
+    pts.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)); x.stroke();
+    for (let i = 0; i < Math.min(365, grown); i++) { const p = pts[i], k = Math.min(1, grown - i); x.globalAlpha = k; x.fillStyle = f(Y[i]); x.beginPath(); x.arc(p.x, p.y, p.s * (0.4 + .6 * k), 0, TAU); x.fill(); }
+    x.globalAlpha = 1; x.fillStyle = 'rgba(238,241,246,.6)'; x.font = '600 12px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Jan', cx, cy - R * .14 + 18); }
+  function setMode(m) { mode = m; const M = MODES[m]; document.getElementById('modeText').textContent = M.text;
+    document.getElementById('scale').innerHTML = `<span>${M.lo}</span><i style="--g:${M.g}"></i><span>${M.hi}</span>`;
+    document.querySelectorAll('#modes .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); if (g) draw(); }
+  document.querySelectorAll('#modes .chip').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  function loop(now) { if (!t0) t0 = now; grown = (now - t0) / 2600 * 366; draw(); if (run && grown < 366) requestAnimationFrame(loop); }
+  layout(); setMode('score'); draw();
+  addEventListener('resize', () => { layout(); draw(); });
+  onVisible(box, v => { if (v && !run && grown < 365) { run = true; requestAnimationFrame(loop); } }, { threshold: .35 });
+  const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  function pick(e) { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = -1, bd = 400;
+    pts.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = i; } });
+    if (best < 0) { tip.hidden = true; return; } const d = Y[best], p = pts[best];
+    tip.hidden = false; tip.style.left = Math.max(80, Math.min(b.width - 80, p.x)) + 'px'; tip.style.top = (p.y - 44) + 'px';
+    tip.textContent = fmt(d.date) + ': ' + (mode === 'score' ? 'sleep score ' + d.score : mode === 'rhr' ? 'resting heart rate ' + d.rhr + ' bpm' : (d.temp > 0 ? '+' : '') + d.temp.toFixed(2) + ' °C from usual'); }
+  cv.addEventListener('pointermove', pick); cv.addEventListener('pointerdown', pick); cv.addEventListener('pointerleave', () => tip.hidden = true);
+})();
+
+/* ---------- 5. ring to phone, and the wall where the internet would be ---------- */
+(() => {
+  const cv = document.getElementById('flowCanvas'); let g, run = false, P = [], last = 0, acc = 0;
+  const r = rng(5);
+  function geo() { const w = g.w, h = g.h; return { ring: { x: w * .14, y: h * .62 }, phone: { x: w * .5, y: h * .62, w: w * .13, h: w * .26 }, wallY: h * .26, cloud: { x: w * .84, y: h * .16 } }; }
+  function drawScene(G) { const x = g.x, w = g.w, h = g.h;
+    // wall
+    x.setLineDash([7, 7]); x.strokeStyle = 'rgba(255,111,134,.55)'; x.lineWidth = 2; x.beginPath(); x.moveTo(w * .05, G.wallY); x.lineTo(w * .95, G.wallY); x.stroke(); x.setLineDash([]);
+    x.fillStyle = 'rgba(255,111,134,.9)'; x.font = '700 ' + Math.max(11, w * .022) + 'px system-ui, sans-serif'; x.textAlign = 'left'; x.fillText('NO INTERNET PERMISSION', w * .05, G.wallY - 10);
+    // cloud, crossed out
+    const c = G.cloud, s = w * .05; x.fillStyle = 'rgba(255,255,255,.08)'; x.beginPath(); x.arc(c.x - s * .7, c.y + s * .2, s * .55, 0, TAU); x.arc(c.x, c.y - s * .1, s * .75, 0, TAU); x.arc(c.x + s * .75, c.y + s * .2, s * .5, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(255,111,134,.8)'; x.lineWidth = 3; x.beginPath(); x.moveTo(c.x - s, c.y - s * .7); x.lineTo(c.x + s, c.y + s * .8); x.stroke();
+    // ring
+    const R = G.ring; x.strokeStyle = C.text; x.lineWidth = w * .016; x.beginPath(); x.ellipse(R.x, R.y, w * .055, w * .045, 0, 0, TAU); x.stroke();
+    x.fillStyle = C.muted; x.font = '600 ' + Math.max(11, w * .022) + 'px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Your ring', R.x, R.y + w * .09);
+    // phone
+    const p = G.phone; x.fillStyle = '#0A0E17'; x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 2;
+    x.beginPath(); x.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.w * .18); x.fill(); x.stroke();
+    // mini chart inside the phone
+    x.strokeStyle = C.sleep; x.lineWidth = 2; x.beginPath();
+    for (let i = 0; i < 12; i++) { const xx = p.x - p.w * .35 + i * p.w * .7 / 11, yy = p.y + p.h * .1 - Math.sin(i * .9 + performance.now() / 900) * p.h * .07 - i * p.h * .012; i ? x.lineTo(xx, yy) : x.moveTo(xx, yy); }
+    x.stroke();
+    x.fillStyle = C.muted; x.fillText('Your phone', p.x, p.y + p.h / 2 + w * .045);
+    x.fillStyle = C.ready; x.fillText('stays here', p.x, p.y - p.h / 2 - w * .025); }
+  function step(dt, G) {
+    acc += dt; while (acc > .09) { acc -= .09; P.push({ x: G.ring.x, y: G.ring.y, t: 0, k: 0, up: r() < .3, c: [C.sleep, C.heart, C.ready, C.temp, C.oxy][Math.floor(r() * 5)] }); }
+    P.forEach(p => { p.t += dt;
+      if (p.k === 0) { const u = Math.min(1, p.t / 1.4), cx = (G.ring.x + G.phone.x) / 2, cy = G.ring.y - g.h * .22;
+        p.x = (1 - u) ** 2 * G.ring.x + 2 * (1 - u) * u * cx + u * u * G.phone.x; p.y = (1 - u) ** 2 * G.ring.y + 2 * (1 - u) * u * cy + u * u * G.phone.y;
+        if (u >= 1) { p.k = p.up ? 1 : 9; p.t = 0; p.vx = (G.cloud.x - G.phone.x) * .55; p.vy = -g.h * .9; } }
+      else if (p.k === 1) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.y <= G.wallY + 4) { p.k = 2; p.vy = g.h * .2; p.vx *= -.25; } }
+      else if (p.k === 2) { p.vy += g.h * 1.4 * dt; p.x += p.vx * dt; p.y += p.vy * dt; const dx = G.phone.x - p.x; p.vx += dx * 3 * dt; if (p.y >= G.phone.y) p.k = 9; } });
+    P = P.filter(p => p.k !== 9);
+  }
+  function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; const G = geo(); step(dt, G);
+    g.x.clearRect(0, 0, g.w, g.h); drawScene(G);
+    P.forEach(p => { g.x.fillStyle = p.c; g.x.shadowColor = p.c; g.x.shadowBlur = 10; g.x.beginPath(); g.x.arc(p.x, p.y, 3.2, 0, TAU); g.x.fill(); }); g.x.shadowBlur = 0;
+    if (run) requestAnimationFrame(frame); }
+  g = fitCanvas(cv); addEventListener('resize', () => { g = fitCanvas(cv); if (!run) frame(performance.now()); });
+  if (reduced) frame(performance.now());
+  else onVisible(cv, v => { if (v && !run) { run = true; last = performance.now(); requestAnimationFrame(frame); } else if (!v) run = false; });
+})();
+
+/* ---------- request counter: counted live, honest ---------- */
+(() => {
+  const out = document.getElementById('reqs'), seen = new Set();
+  const isOther = n => { try { const u = new URL(n, location.href); return /^https?:$/.test(u.protocol) && u.origin !== location.origin; } catch (e) { return false; } };
+  const add = list => { list.forEach(e => { if (isOther(e.name)) seen.add(e.name); }); out.textContent = seen.size; };
+  add(performance.getEntriesByType('resource'));
+  try { new PerformanceObserver(l => add(l.getEntries())).observe({ type: 'resource', buffered: true }); } catch (e) { }
+})();
+
+/* ---------- 6. find the ring ---------- */
+(() => {
+  const room = document.getElementById('room'), cv = document.getElementById('roomCanvas'), dbm = document.getElementById('dbm'), hot = document.getElementById('hot');
+  const hint = document.getElementById('hint'), again = document.getElementById('again');
+  let g, ring, trail = [], found = false, prev = null, seed = 11, pulse = 0, seen = false, raf = 0;
+  const rr = () => { const r = rng(seed++); return { x: .15 + r() * .7, y: .2 + r() * .6 }; };
+  const rssi = (p) => { const dx = (p.x - ring.x) * 6, dy = (p.y - ring.y) * 4.5, d = Math.max(.3, Math.hypot(dx, dy));
+    return Math.round(Math.max(-95, Math.min(-45, -45 - 25 * Math.log10(d / .3))) + (Math.random() - .5) * 4); };
+  const colFor = v => { const t = (v + 95) / 50, s = ['#7CC8FF', '#8E9BFF', '#FFD27A', '#FF6F86']; const n = 3, i = Math.min(2, Math.floor(t * n)), f = t * n - i;
+    const p = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)), A = p(s[i]), B = p(s[i + 1]); return `rgb(${A.map((a, k) => Math.round(a + (B[k] - a) * f))})`; };
+  function draw() { const x = g.x, w = g.w, h = g.h; x.clearRect(0, 0, w, h);
+    // floor plan
+    x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1;
+    for (let i = 1; i < 6; i++) { x.beginPath(); x.moveTo(i * w / 6, 0); x.lineTo(i * w / 6, h); x.stroke(); }
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, i * h / 4); x.lineTo(w, i * h / 4); x.stroke(); }
+    x.fillStyle = 'rgba(255,255,255,.045)'; x.beginPath(); x.roundRect(w * .06, h * .08, w * .3, h * .36, 14); x.fill(); x.beginPath(); x.roundRect(w * .62, h * .6, w * .32, h * .3, 14); x.fill();
+    x.fillStyle = 'rgba(238,241,246,.35)'; x.font = '600 12px system-ui, sans-serif'; x.fillText('bed', w * .08, h * .08 + 20); x.fillText('sofa', w * .64, h * .6 + 20);
+    // trail
+    trail.forEach((p, i) => { x.globalAlpha = .25 + .75 * i / trail.length; x.fillStyle = colFor(p.v); x.beginPath(); x.arc(p.x * w, p.y * h, 5, 0, TAU); x.fill(); }); x.globalAlpha = 1;
+    if (found) { const px = ring.x * w, py = ring.y * h;
+      for (let k = 0; k < 3; k++) { const ph = (pulse + k / 3) % 1; x.strokeStyle = `rgba(255,180,107,${1 - ph})`; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 10 + ph * 60, 0, TAU); x.stroke(); }
+      x.strokeStyle = C.text; x.lineWidth = 5; x.beginPath(); x.ellipse(px, py, 13, 10, 0, 0, TAU); x.stroke(); }
+    const last = trail[trail.length - 1]; if (last && !found) { x.strokeStyle = C.text; x.lineWidth = 2; x.beginPath(); x.arc(last.x * w, last.y * h, 12, 0, TAU); x.stroke(); }
+  }
+  // the found ring pulses: one frame loop at most, only while it is on screen, none with reduced motion
+  function pulseFrame() { raf = 0; if (!found || !seen || reduced) return; pulse += .02; draw(); raf = requestAnimationFrame(pulseFrame); }
+  function animate() { if (!raf && found && seen && !reduced) raf = requestAnimationFrame(pulseFrame); }
+  function still() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function move(e) { if (found) return; const b = cv.getBoundingClientRect(), p = { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height };
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return; hint.hidden = true;
+    const v = rssi(p); trail.push({ ...p, v }); if (trail.length > 220) trail.shift();
+    dbm.textContent = v + ' dBm'; dbm.style.color = colFor(v);
+    if (prev !== null && Math.abs(v - prev) > 2) hot.textContent = v > prev ? 'Warmer' : 'Colder'; prev = v;
+    if (v >= -52) { found = true; dbm.textContent = 'Found it'; hot.textContent = 'In the app, this is your real ring'; again.hidden = false; }
+    draw(); animate(); }
+  room.addEventListener('pointermove', move); room.addEventListener('pointerdown', move);
+  again.addEventListener('click', e => { e.stopPropagation(); still(); found = false; trail = []; prev = null; ring = rr(); again.hidden = true; hint.hidden = false; dbm.textContent = 'Move to search'; dbm.style.color = ''; hot.textContent = 'Signal in dBm, closer to 0 is stronger'; draw(); });
+  g = fitCanvas(cv); ring = rr(); draw(); addEventListener('resize', () => { g = fitCanvas(cv); draw(); });
+  onVisible(cv, v => { seen = v; if (v) animate(); else still(); });
+})();
+
+/* ---------- small things ---------- */
+const nav = document.getElementById('nav');
+addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 40), { passive: true });
+const rev = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rev.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll('.reveal').forEach(el => rev.observe(el));
+})();
+</script>
 </body>
 </html>

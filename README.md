@@ -9,6 +9,9 @@ your phone: no account, no subscription, no internet. Your data never leaves you
 The aim is one place for all your health devices and notes, each read locally (see the
 [roadmap](ROADMAP.md)). Hobby project, not affiliated with Oura or Withings, not a medical device.
 
+**Website:** [busssard.github.io/OpenRing](https://busssard.github.io/OpenRing/), the short version
+with pictures, and how to join in.
+
 [![Download](https://img.shields.io/github/v/release/busssard/OpenRing?label=download&color=7c8cff)](https://github.com/busssard/OpenRing/releases/latest)
 [![Tests](https://img.shields.io/endpoint?cacheSeconds=300&url=https%3A%2F%2Fraw.githubusercontent.com%2Fbusssard%2FOpenRing%2Fbadges%2Ftests.json)](https://github.com/busssard/OpenRing/blob/badges/summary.md)
 [![Coverage](https://img.shields.io/endpoint?cacheSeconds=300&url=https%3A%2F%2Fraw.githubusercontent.com%2Fbusssard%2FOpenRing%2Fbadges%2Fcoverage.json)](https://github.com/busssard/OpenRing/blob/badges/summary.md)
@@ -109,4 +112,4 @@ Built on the reverse engineering work of [open_oura](https://github.com/Th0rgal/
 [OpenStrap](https://github.com/OpenStrap/protocol), [BrightOura](https://github.com/gi-os/BrightOura)
 and Gadgetbridge (protocol facts only, no code copied). The Screen tab's clock and day rows follow the
 idea of [ScreenTime](https://github.com/markusfisch/ScreenTime) by Markus Fisch (no code copied).
-MIT license, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+AGPL 3.0 or later, see [LICENSE](LICENSE) and [NOTICE](NOTICE) (earlier releases were MIT).

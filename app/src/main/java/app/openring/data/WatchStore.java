@@ -448,8 +448,69 @@ public final class WatchStore {
 
     /** {@link #since(Db, String, int)}, or {@code now} minus a month when that request never had a whole answer. */
     public static long since(Db db, String device, int type, long now) {
-        long s = since(db, device, type);
+        long n = newest(db, device, type);
+        SQLiteDatabase d = db.getWritableDatabase();
+        String k = aheadKey(device, type);
+        String have = kv(d, k);
+        // a record from a clock that was ahead (issue #607): its sessions are left aside for good, so the request goes on
+        // from the newest record of the others, before and after that date comes (review of b838568)
+        if (have != null || app.openring.core.ClockAhead.beyond(n, now)) n = aside(d, k, have, device, type, now);
+        long s = n > 0 ? Math.max(0, n - OVERLAP_S) : 0;
         return s > 0 ? s : Math.max(0, now - app.openring.core.withings.WatchSetup.FIRST_SINCE_S);
+    }
+
+    /** kv: per watch and request, what a clock that was ahead left aside ({@link app.openring.core.ClockAhead.Aside}). */
+    static final String AHEAD = "watch_ahead_";
+
+    static String aheadKey(String device, int type) {
+        return AHEAD + Frame.hexType(type) + "_" + device;
+    }
+
+    /**
+     * The newest record of the whole answers to request {@code type} of the sessions not set aside: looks at the sessions
+     * after the last one looked at, sets aside each whose whole answer has a record beyond {@code now} (plus the slack), and
+     * notes the result in its own kv key (issue #607). Only that key is written: no row and no other key changes. A session
+     * is named by the phone's time it began (milliseconds), so the sessions from the clock that was ahead have the newest
+     * names: the note of the newest session looked at only moves past names up to now, the others are looked at each time
+     * until that time comes (only the few from that time). When the noted newest record itself lies beyond now, or the
+     * newest session looked at was named after now (the clock was ahead again while sessions were looked at, also when its
+     * answers brought no record dated then), every session is looked at again; the ones set aside stay aside.
+     */
+    static long aside(SQLiteDatabase d, String k, String have, String device, int type, long now) {
+        app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(have);
+        // a.scanned is a session name (milliseconds), now is in seconds
+        if (app.openring.core.ClockAhead.beyond(a.newest, now) || a.scanned > now * 1000) a.rescan();
+        double limit = app.openring.core.ClockAhead.limit(now);
+        long last = a.scanned;
+        while (true) {
+            Cursor c = d.rawQuery("SELECT DISTINCT session FROM watch_raw WHERE device = ? AND type = ? AND session > ? ORDER BY session LIMIT 500",
+                    new String[] {device, String.valueOf(type), String.valueOf(last)});
+            List<Long> sessions = new ArrayList<Long>();
+            try {
+                while (c.moveToNext()) sessions.add(c.getLong(0));
+            } finally {
+                c.close();
+            }
+            if (sessions.isEmpty()) break;
+            for (long s : sessions) {
+                List<byte[]> answer = new ArrayList<byte[]>();
+                Cursor m = d.rawQuery("SELECT body FROM watch_raw WHERE session = ? AND device = ? AND type = ? ORDER BY seq",
+                        new String[] {String.valueOf(s), device, String.valueOf(type)});
+                try {
+                    while (m.moveToNext()) answer.add(m.getBlob(0));
+                } finally {
+                    m.close();
+                }
+                long got = Records.newestComplete(answer);
+                if (got > limit) a.sessions.add(s);
+                else if (!a.sessions.contains(s)) a.newest = Math.max(a.newest, got);
+                if (s <= now * 1000) a.scanned = Math.max(a.scanned, s);
+                last = s;
+            }
+        }
+        String v = a.toString();
+        if (!v.equals(have)) d.execSQL("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", new Object[] {k, v});
+        return a.newest;
     }
 
     // ------------------------------------------------------------------------------------- reading
