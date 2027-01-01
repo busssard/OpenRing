@@ -115,6 +115,25 @@ public final class Prefs {
     public void setCsvLife(boolean b) { sp.edit().putBoolean("csv_life", b).apply(); }
     public boolean csvIntimacy() { return sp.getBoolean("csv_intimacy", false); }
     public void setCsvIntimacy(boolean b) { sp.edit().putBoolean("csv_intimacy", b).apply(); }
+
+    /**
+     * Health Connect (Settings): switched on by the person, the newest day written, when it last worked, and why the last run did
+     * not (null when it did). Of this phone only, never in a backup: Android's permission belongs to one installation too.
+     */
+    public boolean healthOn() { return sp.getBoolean("health_on", false); }
+    public String healthDay() { return sp.getString("health_day", null); }
+    public long healthAt() { return sp.getLong("health_at", 0); }
+    public String healthError() { return sp.getString("health_error", null); }
+    /** On or off; both forget what was written, so the next run after switching on writes the last 30 days. */
+    public void setHealthOn(boolean on) { sp.edit().putBoolean("health_on", on).remove("health_day").remove("health_at").remove("health_error").apply(); }
+    /** The next run writes the last 30 days again. */
+    public void forgetHealthDay() { sp.edit().remove("health_day").commit(); }
+    public void setHealthResult(long at, String day, String error) {
+        SharedPreferences.Editor e = sp.edit().putString("health_error", error);
+        if (error == null) e.putLong("health_at", at).putString("health_day", day);
+        e.apply();
+    }
+
     /** The Settings switch "Show badges" (issue #265), on by default: the Recent badges row on Today. Nothing is stored either way. */
     public boolean badgesOn() { return sp.getBoolean("badges_on", true); }
     public void setBadgesOn(boolean b) { sp.edit().putBoolean("badges_on", b).apply(); }

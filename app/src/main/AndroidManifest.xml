@@ -29,6 +29,17 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <!-- Health Connect (Android 14 and newer), only when switched on in Settings: write into Android's own store on this phone,
+         never read from it. No network access -->
+    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.WRITE_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.WRITE_RESPIRATORY_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
+
     <!-- App names for the list of apps not counted as screen time: Android 11 and newer only show
          an app the names of apps it declares interest in. Apps with a launcher icon are enough. -->
     <queries>
@@ -92,6 +103,18 @@
         <activity android:name="app.openring.ui.SoundsActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name="app.openring.ui.games.GamesActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <!-- what Open Ring does with Health Connect: Android opens it from its permission pages, and gives no health permission
+             without it. Only Android itself can (the permission) -->
+        <activity
+            android:name="app.openring.ui.HealthInfoActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name="app.openring.sync.SyncService"
