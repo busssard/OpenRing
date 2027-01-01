@@ -1342,8 +1342,11 @@ public final class SettingsActivity extends Activity implements RingManager.List
         mainChip(r, 0, app.openring.core.DeviceValues.BEST_CHIP, top == app.openring.core.DeviceValues.BEST, new Runnable() {
             @Override
             public void run() {
-                // a row that now equals what Best for each gives is dropped (review of #664)
-                p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, true, app.openring.core.MainDevice.shown(-1, ring, watch, phone), ring, watch));
+                // a row that now equals what Best for each gives is dropped (review of #664); main_device gets the device shown now,
+                // so a backup and an older version name the device the person sees (the "best" word keeps the top choice)
+                int best = app.openring.core.MainDevice.shown(-1, ring, watch, phone);
+                p.setMainDevice(best);
+                p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, true, best, ring, watch));
             }
         });
         for (int k = 0; k < values.length; k++) {

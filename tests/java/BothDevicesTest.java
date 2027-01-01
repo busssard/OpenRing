@@ -736,7 +736,7 @@ public class BothDevicesTest {
         eq("#505 1b2 key: the chart's key is the key of its caption", app.openring.core.Layout.key("Sleep depth through the night"), "sleep depth through the night");
         check("#505 1b2 key: and a real key", app.openring.core.Layout.valid("sleep depth through the night"));
         eq("#505 1b2 the line under the chips for Both on two rows", ChartDevices.note(ChartDevices.BOTH, true),
-                "Ring above, watch below, touch reads both. The numbers on this card stay as counted for this value (Settings, Main device).");
+                "Ring above, watch below, touch reads both. The numbers on this card come from the device chosen in Settings, Main device.");
         check("#505 1b2 the other lines are 1b1's", ChartDevices.note(ChartDevices.RING, true).equals(ChartDevices.note(ChartDevices.RING))
                 && ChartDevices.note(ChartDevices.MAIN, true).equals(ChartDevices.note(ChartDevices.MAIN))
                 && ChartDevices.note(ChartDevices.BOTH, false).equals(ChartDevices.note(ChartDevices.BOTH)));

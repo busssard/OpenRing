@@ -305,16 +305,25 @@ public final class Prefs {
     }
     /**
      * The main device ({@code core/MainDevice}): {@code RING} (the default) or {@code WATCH}. Only what is shown
-     * follows it; nothing stored changes. In the backup.
+     * follows it; nothing stored changes. In the backup (the person's own, {@link #mainDeviceReal}). Demo mode keeps its own
+     * ({@code main_device_demo}, review of #664, the older #591), so a demo tap never changes the person's main device.
      */
-    public int mainDevice() { return app.openring.core.MainDevice.valid(sp.getInt("main_device", app.openring.core.MainDevice.RING)); }
-    public void setMainDevice(int d) { sp.edit().putInt("main_device", app.openring.core.MainDevice.valid(d)).apply(); }
+    public int mainDevice() { return mainDevice(demo()); }
+    public void setMainDevice(int d) { setMainDevice(demo(), d); }
     /**
      * The main device as stored, -1 when the person never picked one (issue #329: then {@code MainDevice.defaultMain} picks
      * the ring, the watch or the phone by what is there). A stored phone (2) comes back as 2; {@code MainDevice.shown} reads it
-     * as the ring while the phone counts no steps.
+     * as the ring while the phone counts no steps. In demo mode the demo's own.
      */
-    public int mainDeviceStored() { return sp.contains("main_device") ? app.openring.core.MainDevice.valid(sp.getInt("main_device", 0)) : -1; }
+    public int mainDeviceStored() { return mainDeviceStored(demo()); }
+    /** The person's own main device, also in demo mode (the backup writes and restores this one). */
+    public int mainDeviceReal() { return mainDevice(false); }
+    public void setMainDeviceReal(int d) { setMainDevice(false, d); }
+    public int mainDeviceStoredReal() { return mainDeviceStored(false); }
+    private int mainDevice(boolean demo) { return app.openring.core.MainDevice.valid(sp.getInt(mainKey(demo), app.openring.core.MainDevice.RING)); }
+    private void setMainDevice(boolean demo, int d) { sp.edit().putInt(mainKey(demo), app.openring.core.MainDevice.valid(d)).apply(); }
+    private int mainDeviceStored(boolean demo) { return sp.contains(mainKey(demo)) ? app.openring.core.MainDevice.valid(sp.getInt(mainKey(demo), 0)) : -1; }
+    private static String mainKey(boolean demo) { return demo ? "main_device_demo" : "main_device"; }
     /**
      * Which device counts for each value (issue #505, phase 2a, {@code core/DeviceValues}): "main=best" for Best for each and the
      * rows that differ from the main device ("sleep=watch"), null for none. Only what is shown follows it. Demo mode keeps its own

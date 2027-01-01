@@ -250,7 +250,7 @@ public final class DeviceValues {
         String why;
         switch (value) {
             case SLEEP:
-                why = device == MainDevice.WATCH ? "Also the sleep score and the night's lowest heart rate. Withings' own stages; a night only your ring recorded still shows."
+                why = device == MainDevice.WATCH ? "Also the sleep score and the night's lowest heart rate. Your watch's own stages; a night only your ring recorded still shows."
                         : "Also the sleep score and the night's lowest heart rate. Best: your ring measures at the finger every 5 minutes. A night only your watch recorded still shows.";
                 break;
             case HEART:
