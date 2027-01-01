@@ -1,5 +1,8 @@
 package app.openring.core;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,6 +51,38 @@ public final class DripCsv {
         public String sentence() {
             return sentence;
         }
+    }
+
+    /**
+     * Larger than any drip export: ten years are under 2 MB, so four times that leaves room for long notes. A bigger pick is
+     * another kind of file (a video, a photo, a backup) and is refused before it fills the memory (issue #433).
+     */
+    public static final int MAX_BYTES = 8 * 1024 * 1024;
+    public static final String TOO_LARGE = "This file is too large for a drip export.";
+
+    /** The file's text (UTF-8), or null when it is larger than {@link #MAX_BYTES}; never holds more than that (issue #433). */
+    public static String read(InputStream in) throws IOException {
+        return read(in, MAX_BYTES);
+    }
+
+    /** As above with another limit (the tests). */
+    static String read(InputStream in, int max) throws IOException {
+        byte[] buf = new byte[Math.min(max + 1, 64 * 1024)];
+        int len = 0;
+        while (true) {
+            if (len == buf.length) {
+                // one byte over the limit is enough to know: the buffer never grows past max + 1
+                if (len > max) return null;
+                byte[] more = new byte[(int) Math.min((long) max + 1, 2L * buf.length)];
+                System.arraycopy(buf, 0, more, 0, len);
+                buf = more;
+            }
+            int n = in.read(buf, len, buf.length - len);
+            if (n < 0) break;
+            len += n;
+        }
+        if (len > max) return null;
+        return new String(buf, 0, len, StandardCharsets.UTF_8);
     }
 
     public static final String EMPTY = "This file is empty.";
