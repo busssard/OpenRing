@@ -25,7 +25,9 @@ public final class Updates {
     public static String note(String versionName) {
         if (nightly(versionName)) {
             return "You have a nightly build (the newest changes, tested less). The button opens the list of all "
-                    + "releases: the nightly at the top, the stable release below it. Installing either keeps your data.";
+                    + "releases: the nightly at the top, the stable release below it. A newer nightly installs over yours and keeps your data. "
+                    + "Back to stable works with the next stable release (a higher number than this nightly); Android refuses an older one, "
+                    + "and uninstalling first would delete your history.";
         }
         return "Opens the newest stable release in your browser, because this app has no internet access. "
                 + "A higher version number there means an update; installing it keeps your data.";

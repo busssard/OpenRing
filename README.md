@@ -26,8 +26,8 @@ with pictures, and how to join in.
   with every change as soon as it is merged, for people who like to try new things first.
 
 To install, open the APK file on your phone, allow your browser to install apps when Android asks, then
-tap **Install**. Android 8.0 or newer. Updates keep your data, and stable and nightly install over each
-other. Play Protect warnings and the new "unverified developer" check are explained in the
+tap **Install**. Android 8.0 or newer. Updates keep your data. You can go from stable to the nightly at any
+time; back from a nightly to stable works once the next stable release is out. Play Protect warnings and the new "unverified developer" check are explained in the
 [guide](docs/GUIDE.md#install).
 
 ## Devices

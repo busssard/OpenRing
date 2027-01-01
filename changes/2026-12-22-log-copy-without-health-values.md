@@ -1,0 +1,2 @@
+* Copy this page on the Log tab now leaves out health values (sleep times, minutes asleep, scores, skin temperature, raw live readings): they show as "(hidden)", so the copy can go into a public issue. A new button, Copy with health values, copies everything and warns not to post it.
+* The app's update note, the README and the guide no longer say stable and nightly install over each other: from a nightly, going back to stable works with the next stable release.

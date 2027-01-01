@@ -28,8 +28,9 @@ Updates install over the old version and keep your data.
 **Stable or nightly:** the [latest release](https://github.com/busssard/OpenRing/releases/latest) is the
 tested, stable version. The nightly (the newest pre-release on the
 [releases page](https://github.com/busssard/OpenRing/releases)) has every change as soon as it is merged.
-Stable versions are numbered 2.0, 2.1 and so on; a nightly after 2.1 is 2.1.1, 2.1.2 and so on. Either
-installs over the other.
+Stable versions are numbered 2.0, 2.1 and so on; a nightly after 2.1 is 2.1.1, 2.1.2 and so on. A nightly
+installs over the stable release at any time. Back from a nightly to stable works with the **next** stable
+release (2.2 after 2.1.x): Android refuses an older version, and uninstalling first deletes your history.
 
 <details>
 <summary>Android says "unverified developer"</summary>

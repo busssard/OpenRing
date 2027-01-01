@@ -133,7 +133,7 @@ public final class GattLink implements RingClient.Link {
         synchronized (sideCounts) {
             Integer n = sideCounts.get(c.getUuid());
             sideCounts.put(c.getUuid(), n == null ? 1 : n + 1);
-            if (n == null || n < 10) log.log("frame on " + c.getUuid().toString().substring(0, 8) + ": " + app.openring.core.Hex.encode(v));
+            if (n == null || n < 10) log.log("frame on " + c.getUuid().toString().substring(0, 8) + ": " + app.openring.core.LogPrivacy.v(app.openring.core.Hex.encode(v)));
         }
         side.offer(v.clone());
     }
