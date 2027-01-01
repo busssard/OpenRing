@@ -74,7 +74,10 @@ Steel HR) or **Just this phone** (steps, screen time, period tracker). You can a
 later in Settings. Or tap **Just looking? Explore with demo data** to look around first. With both a
 ring and a watch, the main device (chosen in Settings) gives the numbers and the other one fills the
 time it was not worn. *(In the nightly)* on days you wore both, Sleep and Activity also show what each
-one measured under the big number (for example "Ring 8,410, watch 9,120").
+one measured under the big number (for example "Ring 8,410, watch 9,120"). The heart rate charts on Body
+and Sleep and the chart Sleep depth through the night get the choice **Main device**, **Ring**, **Watch**
+or **Both**: Both draws the two over each other, and touch reads both at that minute. Your totals, stages
+and scores stay the main device's, whatever you pick.
 
 **With a watch:** remove the watch from the Withings app first. Allow Bluetooth access, enter your
 profile (the watch gets it for distance and calories), then the watch setup finds, pairs and syncs it.
