@@ -17,6 +17,10 @@ public final class HistoryBatch {
     /** The events {@link #validate} dropped as impossible (counted by the log and the Data check only, issues #66, #106). */
     public final List<RingEvent> rejectedEvents = new ArrayList<RingEvent>();
     public int replayed;
+    /** The next cursor stays at the newest time because the batch was full (issue #577). */
+    public boolean held;
+    /** With {@link #held}: the keys of the events at that time, which the next batch gives again. */
+    public final java.util.Set<String> atNewest = new java.util.HashSet<String>();
     /** Pauses of more than 27 hours inside one extended bundle (see {@link ExtEnvelopeParser}). */
     public int longPauses;
     /** The longest of those pauses in ms, 0 when there was none. */
@@ -77,15 +81,50 @@ public final class HistoryBatch {
 
     /** Drop replayed (older than cursor) and implausible events and compute the next cursor. */
     public static HistoryBatch validate(HistoryBatch batch, long batchStart) {
-        long max = batchStart;
+        return validate(batch, batchStart, false, null);
+    }
+
+    /**
+     * Whether the next request must start again at the newest time of a full batch (issue #577): the ring cut the batch at
+     * the number asked for, so more events with that same time may follow. Not when every event kept has that one time (a
+     * group larger than a batch): then the cursor goes one further, as before, or the download would never move on.
+     */
+    static boolean holdAtNewest(boolean full, long minKept, long max) {
+        return full && minKept < max;
+    }
+
+    /**
+     * The counter time of the phone anchor after the batch that reached the present: the newest event's own time. Usually
+     * that is {@code next - 1}; after a full last batch the cursor stays at its newest time (issue #577), so {@code next} is
+     * that time itself. A batch without events (the one that only gave a held time's events again) keeps {@code next - 1}.
+     */
+    public static long anchorDs(List<RingEvent> events, long next) {
+        long newest = -1;
+        for (RingEvent e : events) newest = Math.max(newest, e.ds);
+        return newest >= 0 ? newest : next - 1;
+    }
+
+    /** The key of an event inside one time group (tag, time and body, as the events table's unique key). */
+    static String key(RingEvent e) {
+        return e.tag + ":" + e.ds + ":" + Hex.encode(e.body);
+    }
+
+    /**
+     * As {@link #validate(HistoryBatch, long)}; {@code full} when the ring sent as many events as asked for, and
+     * {@code sameTime} the keys of the events at {@code batchStart} the batch before already gave (they come again after a
+     * held cursor and count as replayed). A full batch keeps the cursor at its newest time (issue #577).
+     */
+    public static HistoryBatch validate(HistoryBatch batch, long batchStart, boolean full, java.util.Set<String> sameTime) {
+        long max = batchStart, minKept = Long.MAX_VALUE;
         List<RingEvent> kept = new ArrayList<RingEvent>();
         List<RingEvent> dropped = new ArrayList<RingEvent>();
         int rejected = 0, replayed = 0;
         for (RingEvent e : batch.events) {
-            if (e.ds < batchStart) {
+            if (e.ds < batchStart || (e.ds == batchStart && sameTime != null && sameTime.contains(key(e)))) {
                 replayed++;
             } else if (e.ds <= batchStart + MAX_CURSOR_ADVANCE_DS) {
                 max = Math.max(max, e.ds);
+                minKept = Math.min(minKept, e.ds);
                 kept.add(e);
             } else {
                 rejected++;
@@ -93,7 +132,9 @@ public final class HistoryBatch {
             }
         }
         HistoryBatch out = new HistoryBatch(kept, batch.bytesLeft);
-        out.nextCursor = kept.isEmpty() ? batchStart : max + 1;
+        out.held = !kept.isEmpty() && holdAtNewest(full, minKept, max);
+        out.nextCursor = kept.isEmpty() ? batchStart : out.held ? max : max + 1;
+        if (out.held) for (RingEvent e : kept) if (e.ds == max) out.atNewest.add(key(e));
         out.rejected = rejected;
         out.rejectedEvents.addAll(dropped);
         out.replayed = replayed;

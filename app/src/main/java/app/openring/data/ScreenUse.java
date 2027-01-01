@@ -82,8 +82,8 @@ public final class ScreenUse {
             db.deleteScreenSince(back / 1000.0);
             db.put("apps_read", 0);
         }
-        double last = db.screenStart(false);
-        long screenFrom = last > 0 ? (long) Math.floor(last * 1000) : back;
+        // sessions from a clock that was ahead are left aside for good (issue #607), they stay stored
+        long screenFrom = app.openring.core.ClockAhead.screenFrom(db.screenGoOnFrom(now / 1000.0), now, back);
         // the run that changes the rules starts right where the kept (older) sessions end, so the
         // newest kept one is not read again under the new rule and stored a second time
         if (db.kvLong("screen_rule", 1) < RULE) screenFrom = back;
@@ -93,8 +93,9 @@ public final class ScreenUse {
         // the apps only: screen sessions keep starting at the newest stored one, so none is stored twice
         boolean firstApps = appsRule || db.kvLong("apps_read", 0) == 0;
         // later reads start at the newest stored app, so the app still in front at the last read is
-        // seen coming to the front again and its time is neither counted twice nor lost (issue #71)
-        long appFrom = (long) Math.floor(ScreenTime.appsReadFrom(firstApps, back / 1000.0, screenFrom / 1000.0, db.appsNewest(), now / 1000.0) * 1000);
+        // seen coming to the front again and its time is neither counted twice nor lost (issue #71);
+        // apps from a clock that was ahead are left aside for good like the sessions (issue #607), they stay stored
+        long appFrom = (long) Math.floor(ScreenTime.appsReadFrom(firstApps, back / 1000.0, screenFrom / 1000.0, db.appsGoOnFrom(now / 1000.0), now / 1000.0) * 1000);
         long from = Math.min(screenFrom, appFrom);
         // the screen list and the apps in front (their own list: an app's "in front" also counts as a sign of use)
         ScreenTime.LogSplit read = new ScreenTime.LogSplit(screenFrom / 1000.0, appFrom / 1000.0);

@@ -1,0 +1,1 @@
+* Syncing the watch works with one tap more often: when the watch does not answer the first greeting right after connecting, Open Ring greets it again (up to three times) instead of stopping, which is what a second tap on Sync used to do.

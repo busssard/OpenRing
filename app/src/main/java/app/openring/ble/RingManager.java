@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.locks.ReentrantLock;
 
 import app.openring.core.ConnectPlan;
+import app.openring.core.EventCodec;
 import app.openring.core.Hex;
 import app.openring.core.LiveTimers;
 import app.openring.core.ModeRestore;
@@ -945,7 +946,7 @@ public final class RingManager {
         long now = System.currentTimeMillis() / 1000;
         int tzHalf = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1800000;
         long ringNow = c.syncTime(now, tzHalf);
-        if (db.count("SELECT COUNT(*) FROM events WHERE tag = 66") == 0) {
+        if (db.count("SELECT COUNT(*) FROM events WHERE tag = " + EventCodec.TIME_SYNC) == 0) {
             // no time anchor yet: the forced form, which a measuring ring may not skip (OpenStrap)
             try {
                 c.requestTag(Protocol.syncTimeForced(now, tzHalf), 0x13);
@@ -1038,7 +1039,7 @@ public final class RingManager {
                     if (left == 0 && !anchored && next > 0 && total > 0) {
                         // drained up to the present: the newest event happened about now. This is
                         // the time anchor of last resort, and it is saved even if a later step fails.
-                        db.insertPhoneAnchor(epochF[0], next - 1, System.currentTimeMillis() / 1000);
+                        db.insertPhoneAnchor(epochF[0], HistoryBatch.anchorDs(events, next), System.currentTimeMillis() / 1000);
                         anchored = true;
                     }
                 } catch (RuntimeException e) {

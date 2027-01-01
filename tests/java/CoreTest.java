@@ -1675,6 +1675,7 @@ public class CoreTest {
     }
 
     public static void main(String[] args) throws Exception {
+        clockAhead607();
         permissionSettings();
         permissionActions();
         keyState199();
@@ -1688,6 +1689,7 @@ public class CoreTest {
         resetKeySafety574();
         resetKeptKey622();
         ringPath605();
+        launchExtras604();
         drainGuards();
         analysis();
         dayHeart();
@@ -7085,6 +7087,68 @@ public class CoreTest {
         check("#605 no dashes in the new texts", !SyncError.TAP_RING.contains(" - ") && !SyncError.plain(RingClient.RESET_NOT_SENT + ": x", SyncError.Task.ACTION).contains(" - "));
     }
 
+    static void launchExtras604() throws Exception {
+        String own = "0123456789abcdef0123456789abcdef";
+        check("#604 the test entry is trusted", LaunchExtras.trusted(LaunchExtras.TEST_ENTRY, null, own));
+        check("#604 an intent with this app's key is trusted", LaunchExtras.trusted("app.openring.ui.MainActivity", own, own));
+        check("#604 another app's intent is not", !LaunchExtras.trusted("app.openring.ui.MainActivity", null, own)
+                && !LaunchExtras.trusted("app.openring.ui.MainActivity", "guess", own) && !LaunchExtras.trusted(null, "", own)
+                && !LaunchExtras.trusted("app.openring.ui.MainActivity", own.substring(0, 31) + "0", own));
+        check("#604 no key on this phone trusts nothing but the test entry", !LaunchExtras.trusted("x", "", "") && !LaunchExtras.trusted("x", null, null));
+        check("#604 a tab and a day are open to everyone", LaunchExtras.obeyed("tab", false) && LaunchExtras.obeyed("day", false));
+        check("#604 demo and the recording are not", !LaunchExtras.obeyed("demo", false) && !LaunchExtras.obeyed("sounds_start", false)
+                && LaunchExtras.obeyed("demo", true));
+        String main = src("app/src/main/java/app/openring/ui/MainActivity.java");
+        int h = main.indexOf("void handleExtras(Intent i) {");
+        int g = main.indexOf("i = Trusted.obeyed(this, i);", h), first = main.indexOf("getBooleanExtra", h);
+        check("#604 handleExtras filters the intent before it reads any extra", h > 0 && g > h && g < first && g < main.indexOf("hasExtra", h));
+        String trusted = src("app/src/main/java/app/openring/ui/Trusted.java");
+        java.util.regex.Matcher put = java.util.regex.Pattern.compile("safe\\.putExtra\\(\"([a-z_]+)\"").matcher(trusted);
+        java.util.List<String> copied = new java.util.ArrayList<String>();
+        while (put.find()) copied.add(put.group(1));
+        check("#604 an untrusted intent keeps exactly the open extras", copied.equals(LaunchExtras.OPEN), copied);
+        // every intent this app makes for the main screen with an extra beyond the open ones carries the key: every source
+        // file that names MainActivity.class is looked at, so a new one cannot be missed (review of f02cef0)
+        java.util.List<String> unmarked = new java.util.ArrayList<String>(), scanned = new java.util.ArrayList<String>();
+        java.util.List<java.nio.file.Path> sources = new java.util.ArrayList<java.nio.file.Path>();
+        java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(new java.io.File("app/src/main/java").toPath());
+        try {
+            for (java.util.Iterator<java.nio.file.Path> it = walk.iterator(); it.hasNext();) {
+                java.nio.file.Path x = it.next();
+                if (x.toString().endsWith(".java")) sources.add(x);
+            }
+        } finally {
+            walk.close();
+        }
+        java.util.Collections.sort(sources);
+        for (java.nio.file.Path path : sources) {
+            String code = src(path.toString());
+            if (!code.contains("MainActivity.class")) continue;
+            String f = new java.io.File("app/src/main/java/app/openring").toPath().relativize(path).toString().replace('\\', '/');
+            scanned.add(f);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("MainActivity\\.class\\)\\)?((?:\\s*\\.putExtra\\(\"[a-z_]+\"[^;]*?)*)").matcher(code);
+            while (m.find()) {
+                java.util.regex.Matcher ex = java.util.regex.Pattern.compile("putExtra\\(\"([a-z_]+)\"").matcher(m.group(1));
+                boolean closed = true;
+                while (ex.find()) if (!LaunchExtras.OPEN.contains(ex.group(1))) closed = false;
+                int at = m.start();
+                boolean marked = code.lastIndexOf("Trusted.mark(", at) > Math.max(code.lastIndexOf(";", at), code.lastIndexOf("{", at));
+                if (!closed && !marked) unmarked.add(f + " at " + at);
+            }
+        }
+        check("#604 the scan finds the files that make intents for the main screen", scanned.containsAll(java.util.Arrays.asList("ui/SetupActivity.java",
+                "ui/SettingsActivity.java", "ui/BadgesActivity.java", "ui/MainActivity.java", "sync/SoundReminder.java", "sync/SoundService.java",
+                "sync/PeriodReminder.java", "sync/SyncService.java")), scanned);
+        check("#604 every intent of this app with a test or action extra carries the key", unmarked.isEmpty(), unmarked);
+        String manifest = src("app/src/main/AndroidManifest.xml");
+        int a = manifest.indexOf("android:name=\"" + LaunchExtras.TEST_ENTRY + "\"");
+        String alias = a < 0 ? "" : manifest.substring(manifest.lastIndexOf("<activity-alias", a), manifest.indexOf("/>", a));
+        check("#604 the test entry needs DUMP, which only the shell has", alias.contains("android:permission=\"android.permission.DUMP\"")
+                && alias.contains("android:targetActivity=\"app.openring.ui.MainActivity\"") && !alias.contains("intent-filter"), alias);
+        String screens = src(".github/scripts/screens.sh");
+        check("#604 the screen test starts the app through the test entry", screens.contains("MAIN=$PKG/" + LaunchExtras.TEST_ENTRY));
+    }
+
     /** A link that is lost after {@code req}: once its frames are read, poll fails as {@code GattLink.poll} does. */
     static final class LosingLink implements RingClient.Link {
         final Mock m;
@@ -10517,6 +10581,44 @@ public class CoreTest {
      * the transfer (also boot 40, 1 hour up, counters 800 and 1,500) under one id make up a 48,500 step interval over about 10
      * days, which passes the speed check. {@code PhoneSteps.samePhone} tells the new phone by the mark of the last reading.
      */
+    /** Issue #607: when a stored time counts as from a clock that was ahead, and the notes of what was set aside. */
+    static void clockAhead607() {
+        double now = 1700000000;
+        check("#607 a record an hour after now is not ahead", !app.openring.core.ClockAhead.beyond(now + 3600, now));
+        check("#607 a record more than an hour after now is ahead", app.openring.core.ClockAhead.beyond(now + 3601, now));
+        check("#607 none stored (-1) is not ahead", !app.openring.core.ClockAhead.beyond(-1, now));
+        check("#607 an unknown time is not ahead", !app.openring.core.ClockAhead.beyond(Double.NaN, now) && !app.openring.core.ClockAhead.beyond(now + 7200, Double.NaN));
+        check("#607 the limit is now plus an hour", app.openring.core.ClockAhead.limit(now) == now + 3600 && app.openring.core.ClockAhead.SLACK_S == 3600);
+        long nowMs = 1700000000000L, back = nowMs - 864000000L;
+        check("#607 the screen read starts at the session it goes on from", app.openring.core.ClockAhead.screenFrom(now - 60.5, nowMs, back) == nowMs - 60500);
+        check("#607 without one, 10 days back", app.openring.core.ClockAhead.screenFrom(-1, nowMs, back) == back
+                && app.openring.core.ClockAhead.screenFrom(Double.NaN, nowMs, back) == back && app.openring.core.ClockAhead.screenFrom(0, nowMs, back) == back);
+        check("#607 never after now", app.openring.core.ClockAhead.screenFrom(now + 86400, nowMs, back) == nowMs);
+        app.openring.core.ClockAhead.Aside a = app.openring.core.ClockAhead.Aside.parse(null);
+        check("#607 nothing noted: nothing aside, every session to look at", a.newest == 0 && a.scanned == Long.MIN_VALUE && a.sessions.isEmpty());
+        a.newest = 1546340000L;
+        a.scanned = 1546300800000L;
+        a.sessions.add(1549000000000L);
+        a.sessions.add(1548000000000L);
+        app.openring.core.ClockAhead.Aside b = app.openring.core.ClockAhead.Aside.parse(a.toString());
+        check("#607 the note reads back the same", b.newest == a.newest && b.scanned == a.scanned && b.sessions.equals(a.sessions) && b.toString().equals(a.toString()), a);
+        check("#607 an empty set reads back", app.openring.core.ClockAhead.Aside.parse("5;-9223372036854775808;").sessions.isEmpty()
+                && app.openring.core.ClockAhead.Aside.parse("5;-9223372036854775808;").scanned == Long.MIN_VALUE);
+        for (String bad : new String[] {"", "x", "1;2", "1;2;3;4", "a;2;3", "1;2;3,x"}) {
+            app.openring.core.ClockAhead.Aside d = app.openring.core.ClockAhead.Aside.parse(bad);
+            check("#607 a damaged note starts over: " + bad, d.newest == 0 && d.scanned == Long.MIN_VALUE && d.sessions.isEmpty());
+        }
+        b.rescan();
+        check("#607 looking again keeps the sessions aside", b.newest == 0 && b.scanned == Long.MIN_VALUE && b.sessions.equals(a.sessions));
+        java.util.TreeSet<Double> st = new java.util.TreeSet<Double>();
+        st.add(1546300800.123);
+        st.add(0.1 + 0.2);
+        st.add(1549000000.0);
+        check("#607 the screen starts read back exactly", app.openring.core.ClockAhead.starts(app.openring.core.ClockAhead.starts(st)).equals(st));
+        check("#607 no note, no starts; damaged parts are skipped", app.openring.core.ClockAhead.starts((String) null).isEmpty()
+                && app.openring.core.ClockAhead.starts("1.5,x,,NaN,Infinity,2").equals(new java.util.TreeSet<Double>(java.util.Arrays.asList(1.5, 2.0))));
+    }
+
     /**
      * Code review of the device choice: Sync with only a watch asked for Bluetooth without the Sync bookkeeping, so after two
      * refusals nothing happened, and after allowing it the watch did not sync; the main screen never asked a watch only person.

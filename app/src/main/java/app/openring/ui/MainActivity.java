@@ -376,6 +376,9 @@ public final class MainActivity extends Activity implements RingManager.Listener
      * (issue #292, phase 2).
      */
     void handleExtras(Intent i) {
+        // from another app only a tab or a day is obeyed: demo mode, recording and the test previews need this app's own
+        // intent or the test entry (issue #604)
+        i = Trusted.obeyed(this, i);
         if (i == null) return;
         if (i.hasExtra("tab")) tab = i.getIntExtra("tab", tab);
         // the short tour (issue #453): tour (int) opens it at a step (0 to 6, 7 the demo's ending; Settings' Show the tour again
