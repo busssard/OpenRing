@@ -36,7 +36,8 @@ import app.openring.data.WatchStore;
  * holds the ring lock, taken without waiting ({@link RingManager#whileRingFree(Runnable, String, boolean)}, without marking the
  * ring busy, so a sync by hand is not refused), so the phone never
  * keeps two links, and gives it back between two messages as soon as a ring task asks for it ({@link RingGate#ringWanted}):
- * the ring always wins. The order of the messages is {@code core/withings/Session}; every message is stored as it comes
+ * the ring always wins. A ring sync asked through the sync service while its watch part runs is the exception: it waits
+ * there until the whole watch part has ended (up to about two minutes, issue #609), then runs. The order of the messages is {@code core/withings/Session}; every message is stored as it comes
  * ({@code data/WatchStore}) and decoded at the end. The log names steps, message types and lengths, never a value.
  */
 @SuppressLint("MissingPermission")
