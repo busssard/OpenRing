@@ -36,6 +36,8 @@ import app.openring.ble.WatchSync;
 import app.openring.core.PermissionAsk;
 import app.openring.core.withings.Proto;
 import app.openring.core.withings.Session;
+import app.openring.core.withings.SetupRun;
+import app.openring.core.withings.SetupSteps;
 import app.openring.core.withings.WatchDemo;
 import app.openring.core.withings.WatchDue;
 import app.openring.core.withings.WatchSetup;
@@ -46,7 +48,8 @@ import app.openring.data.Prefs;
  * is sent) and the first sync, each step with its state and a Retry; below it the alarm and the hand calibration. The
  * sessions run through {@link WatchSync} (the ring always wins). The scan stops in {@link #onPause}; a setup or alarm
  * session runs to its end (at most 3 minutes, its result is kept), the hand calibration ends in {@link #onStop} (it
- * needs this screen). Demo mode never touches Bluetooth: a made up watch, every step done, nothing sent.
+ * needs this screen). Demo mode never touches Bluetooth: a made up watch, every step done, nothing sent. The cards and
+ * their decisions live in {@link SetupSteps}; a session reports to {@link #RUN}, which tells the screen in front (issue #416).
  */
 public final class WatchSetupActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -54,12 +57,11 @@ public final class WatchSetupActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout root;
 
-    /** The setup's cards, in order. */
-    static final String FIND = "find", PAIR = "pair", SIGN = "sign", SEND = "send", FIRST = "first", DONE = "done";
-    static final String[] CARDS = {FIND, PAIR, SIGN, SEND, FIRST, DONE};
-    static final int WAITING = 0, RUNNING = 1, OK = 2, FAILED = 3;
-    private final Map<String, Integer> state = new HashMap<String, Integer>();
-    private final Map<String, String> note = new HashMap<String, String>();
+    /** The setup's cards, in order (core/withings/SetupSteps). */
+    static final String FIND = SetupSteps.FIND, PAIR = SetupSteps.PAIR, SIGN = SetupSteps.SIGN, SEND = SetupSteps.SEND, FIRST = SetupSteps.FIRST,
+            DONE = SetupSteps.DONE;
+    static final int WAITING = SetupSteps.WAITING, RUNNING = SetupSteps.RUNNING, OK = SetupSteps.OK, FAILED = SetupSteps.FAILED;
+    private final SetupSteps steps = new SetupSteps();
 
     // the scan
     private RingScanner.Watch scan;
@@ -86,8 +88,26 @@ public final class WatchSetupActivity extends Activity {
         }
     }
 
-    // sessions
-    private static volatile boolean sessionRunning;
+    // sessions: the one running now and who hears it, shared by every Watch setup screen (issue #416)
+    static final SetupRun RUN = new SetupRun();
+    /** This screen while it is in front: a report of the session is posted to the main thread and drawn. */
+    private final SetupRun.Screen listener = new SetupRun.Screen() {
+        @Override
+        public void event(final SetupRun.Event e, boolean replay) {
+            if (replay) {
+                apply(e); // attach runs in onResume, on the main thread; onResume draws after it
+                return;
+            }
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed) return;
+                    apply(e);
+                    render();
+                }
+            });
+        }
+    };
     private String alarmNote;
     private LinkedBlockingQueue<Session.Step> hands;
     private int handIndex;
@@ -114,7 +134,7 @@ public final class WatchSetupActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         if (demo) {
-            for (String k : CARDS) state.put(k, OK);
+            steps.allDone();
             if (getIntent().getBooleanExtra("demo_hands", false)) {
                 handIndex = 1;
                 handsNote = "Demo mode: the hands do not move.";
@@ -150,6 +170,8 @@ public final class WatchSetupActivity extends Activity {
         if (Permissions.granted(this)) permissionBlocked = quietDenial = false;
         Permissions.remember(this);
         refreshKnown();
+        // the session running now or ended while no screen was in front: its steps so far, then each new one (issue #416)
+        RUN.attach(listener);
         if (state(FIND) != OK) startScan(false);
         render();
     }
@@ -166,6 +188,7 @@ public final class WatchSetupActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        RUN.detach(listener); // a closed screen is never kept by a session (issue #416)
         stopScan();
         h.removeCallbacks(tick);
         h.removeCallbacks(retry);
@@ -207,39 +230,31 @@ public final class WatchSetupActivity extends Activity {
     }
 
     int state(String k) {
-        Integer s = state.get(k);
-        return s == null ? WAITING : s;
+        return steps.state(k);
     }
 
     void set(String k, int s, String n) {
-        state.put(k, s);
-        if (n != null) note.put(k, n);
-        else note.remove(k);
+        steps.set(k, s, n);
     }
 
-    /** What the phone already knows: a saved watch is found, a bond is paired, a sent setup is done. */
+    /**
+     * What the phone already knows: a saved watch is found, a bond is paired, a sent setup is done; a pairing that waits
+     * ends by Android's bond state now (issue #608). Nothing after Find another watch until a watch is picked.
+     */
     void refreshKnown() {
         Prefs p = Prefs.of(this);
         String address = p.watchAddress();
         if (address == null) return;
-        if (state(FIND) != OK) set(FIND, OK, p.watchName() != null ? p.watchName() : "Saved");
-        if (state(PAIR) != RUNNING) {
-            boolean bonded = bonded(address);
-            set(PAIR, bonded ? OK : WAITING, bonded ? "Paired with this phone" : null);
-        }
-        if (p.watchSetupAt() > 0 && !sessionRunning) {
-            for (String k : new String[] {SIGN, SEND}) if (state(k) == WAITING) set(k, OK, null);
-            if (state(FIRST) == WAITING && p.watchLastOk() > 0) set(FIRST, OK, null);
-            if (state(DONE) == WAITING) set(DONE, OK, null);
-        }
+        steps.known(address, p.watchName(), bondState(address), p.watchSetupAt() > 0, p.watchLastOk() > 0, RUN.running());
     }
 
-    boolean bonded(String address) {
+    /** Android's bond state of {@code address} ({@link SetupSteps#BOND_NONE} and so on), -1 when it cannot say. */
+    int bondState(String address) {
         try {
             BluetoothAdapter a = RingScanner.adapter(this);
-            return a != null && a.getRemoteDevice(address).getBondState() == BluetoothDevice.BOND_BONDED;
+            return a == null ? -1 : a.getRemoteDevice(address).getBondState();
         } catch (RuntimeException e) {
-            return false;
+            return -1;
         }
     }
 
@@ -298,7 +313,7 @@ public final class WatchSetupActivity extends Activity {
         int color = s == OK ? Ui.GOOD : s == RUNNING ? Ui.OXY : s == FAILED ? Ui.WARN : Ui.TEXT_3;
         row.addView(Ui.text(this, label, 13, color, Ui.MEDIUM));
         card.addView(row);
-        String n = note.get(key);
+        String n = steps.note(key);
         if (n != null) {
             card.addView(Ui.gap(this, 4));
             card.addView(Ui.text(this, n, 13, s == FAILED ? Ui.WARN : Ui.TEXT_2, Ui.REGULAR));
@@ -344,8 +359,7 @@ public final class WatchSetupActivity extends Activity {
             addButton(card, "Find another watch", Ui.OXY, false, new Runnable() {
                 @Override
                 public void run() {
-                    set(FIND, WAITING, null);
-                    for (String k : CARDS) if (!FIND.equals(k)) set(k, WAITING, null);
+                    steps.findAgain(); // a pairing still waiting is forgotten, the saved watch does not come back (#608)
                     startScan(true);
                     render();
                 }
@@ -487,7 +501,7 @@ public final class WatchSetupActivity extends Activity {
         card.addView(Ui.gap(this, 6));
         card.addView(Ui.text(this, Explain.WATCH_SETUP_SENT, 12, Ui.TEXT_3, Ui.REGULAR));
         boolean ready = demo || state(FIND) == OK;
-        if (ready && state(SEND) != RUNNING && !sessionRunning) addButton(card, state(SEND) == FAILED ? "Retry" : state(SEND) == OK ? "Send the setup again" : "Send the setup",
+        if (ready && state(SEND) != RUNNING && !RUN.running()) addButton(card, state(SEND) == FAILED ? "Retry" : state(SEND) == OK ? "Send the setup again" : "Send the setup",
                 Ui.OXY, state(SEND) != OK, new Runnable() {
                     @Override
                     public void run() {
@@ -598,7 +612,7 @@ public final class WatchSetupActivity extends Activity {
                 : "On the watch.";
         card.addView(Ui.gap(this, 6));
         card.addView(Ui.text(this, status, 13, p.watchAlarmPending() && !demo ? Ui.ACTIVE : Ui.TEXT_2, Ui.REGULAR));
-        if (!demo && p.watchAddress() != null && !sessionRunning) addButton(card, "Save on the watch", Ui.OXY, false, new Runnable() {
+        if (!demo && p.watchAddress() != null && !RUN.running()) addButton(card, "Save on the watch", Ui.OXY, false, new Runnable() {
             @Override
             public void run() {
                 sendAlarm();
@@ -630,7 +644,7 @@ public final class WatchSetupActivity extends Activity {
         if (!on) {
             card.addView(Ui.text(this, Explain.WATCH_HANDS, 13, Ui.TEXT_2, Ui.REGULAR));
             if (handsNote != null) card.addView(Ui.text(this, handsNote, 13, Ui.WARN, Ui.REGULAR));
-            if (demo || Prefs.of(this).watchAddress() != null && !sessionRunning) addButton(card, "Start", Ui.OXY, false, new Runnable() {
+            if (demo || Prefs.of(this).watchAddress() != null && !RUN.running()) addButton(card, "Start", Ui.OXY, false, new Runnable() {
                 @Override
                 public void run() {
                     startHands();
@@ -702,19 +716,23 @@ public final class WatchSetupActivity extends Activity {
     void pick(Found f) {
         stopScan();
         Prefs.of(this).setWatch(f.address, f.name);
-        set(FIND, OK, f.name != null ? f.name : f.address.substring(0, 2) + "...");
+        steps.picked(f.name != null ? f.name : f.address.substring(0, 2) + "...");
         refreshKnown();
         render();
         if (state(PAIR) != OK) pair();
     }
 
-    /** Android's pairing: a bond with the watch, its dialog over this screen; the receiver hears the end. */
+    /**
+     * Android's pairing: a bond with the watch, its dialog over this screen; the receiver hears the end. The receiver is
+     * made once and asks {@link SetupSteps#bond} which device is paired now, so after Find another watch the second
+     * watch's pairing ends too (issue #608: it kept the first device's address).
+     */
     void pair() {
         final String address = Prefs.of(this).watchAddress();
         if (address == null) return;
         BluetoothAdapter a = RingScanner.adapter(this);
         if (a == null || !a.isEnabled()) {
-            set(PAIR, FAILED, WatchSync.BLUETOOTH_OFF);
+            steps.pairFailed(WatchSync.BLUETOOTH_OFF);
             render();
             return;
         }
@@ -722,7 +740,7 @@ public final class WatchSetupActivity extends Activity {
         try {
             d = a.getRemoteDevice(address);
             if (d.getBondState() == BluetoothDevice.BOND_BONDED) {
-                set(PAIR, OK, "Paired with this phone");
+                set(PAIR, OK, SetupSteps.PAIRED);
                 render();
                 return;
             }
@@ -731,127 +749,92 @@ public final class WatchSetupActivity extends Activity {
                     @Override
                     public void onReceive(Context c, Intent i) {
                         BluetoothDevice dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                        if (dev == null || !address.equals(dev.getAddress())) return;
+                        if (dev == null) return;
                         int s = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
-                        if (s == BluetoothDevice.BOND_BONDED) set(PAIR, OK, "Paired with this phone");
-                        else if (s == BluetoothDevice.BOND_NONE) set(PAIR, FAILED, "Not paired. Accept the request on the phone, keep the watch close, and tap Retry.");
-                        render();
+                        if (steps.bond(dev.getAddress(), s)) render();
                     }
                 };
                 registerReceiver(bondReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED));
             }
-            boolean started = d.createBond();
-            set(PAIR, started ? RUNNING : FAILED, started ? "Waiting for the pairing" : "Android did not start the pairing. Tap Retry.");
+            steps.pairStarted(address, d.createBond());
         } catch (RuntimeException e) {
-            set(PAIR, FAILED, "Android did not start the pairing (" + e.getClass().getSimpleName() + "). Tap Retry.");
+            steps.pairFailed("Android did not start the pairing (" + e.getClass().getSimpleName() + "). Tap Retry.");
         }
         render();
     }
 
-    /** Which card a session step belongs to. */
-    static String cardOf(String key) {
-        if (Session.HELLO.equals(key) || Session.SIGN_IN.equals(key)) return SIGN;
-        if (Session.ACTIVITY.equals(key) || Session.MOVEMENT.equals(key) || Session.HEART.equals(key)) return FIRST;
-        return SEND;
+    /**
+     * A report of the session ({@link #RUN}), told to the screen in front: the one that started it or one opened later
+     * (issue #416). Changes the cards only; the caller draws.
+     */
+    void apply(SetupRun.Event e) {
+        if (e.kind == SetupRun.SETUP) {
+            if (e.type == SetupRun.BEGIN) steps.begin();
+            else if (e.type == SetupRun.STEP) steps.progress(e.key, e.state);
+            else {
+                steps.finished(e.result);
+                refreshKnown();
+            }
+        } else if (e.kind == SetupRun.ALARM) {
+            alarmNote = e.type == SetupRun.BEGIN ? "Sending the alarm" : e.type == SetupRun.END ? (e.result == null ? "On the watch." : e.result) : alarmNote;
+        } else if (e.kind == SetupRun.HANDS) {
+            // the screen that started the hands set its own note and steps; another screen only shows how it goes
+            if (e.type == SetupRun.BEGIN && hands == null) handsNote = HANDS_CONNECTING;
+            else if (e.type == SetupRun.STEP && WatchSetup.HANDS_START.equals(e.key) && e.state == Session.DONE) handsNote = null;
+            else if (e.type == SetupRun.END) {
+                hands = null;
+                handsNote = e.result == null ? "Done. The watch shows the phone's time again." : e.result;
+            }
+        }
     }
+
+    static final String HANDS_CONNECTING = "Connecting, the hands go to their home position";
 
     void sendSetup() {
         if (demo) {
             say("Demo mode: nothing is sent.");
             return;
         }
-        if (sessionRunning) return;
-        sessionRunning = true;
-        for (String k : new String[] {SIGN, SEND, FIRST, DONE}) set(k, WAITING, null);
-        set(SIGN, RUNNING, "Connecting");
-        render();
-        final Context app = getApplicationContext();
+        if (!RUN.start(SetupRun.SETUP)) return;
+        runSetup(getApplicationContext());
+    }
+
+    /** The setup session's thread; static so it never keeps this screen (issue #416), it reports to {@link #RUN}. */
+    static void runSetup(final Context app) {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String[] last = {null};
-                String r = WatchSync.setup(app, new Session.Progress() {
+                RUN.runAndEnd(new SetupRun.Work() {
                     @Override
-                    public void step(final String key, final int s) {
-                        last[0] = key;
-                        h.post(new Runnable() {
+                    public String run() {
+                        return WatchSync.setup(app, new Session.Progress() {
                             @Override
-                            public void run() {
-                                progress(key, s);
+                            public void step(String key, int s) {
+                                RUN.step(key, s);
                             }
                         });
                     }
-                });
-                final String res = r;
-                h.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        sessionRunning = false;
-                        finished(res);
-                    }
-                });
+                }, WatchSync.FAILED);
             }
         }, "watch setup").start();
     }
 
-    void progress(String key, int s) {
-        String card = cardOf(key);
-        if (s == Session.STARTED) {
-            // the watch went past the sign in: it was answered (or not asked for)
-            if (!SIGN.equals(card) && state(SIGN) != OK) set(SIGN, OK, null);
-            if (FIRST.equals(card) && state(SEND) != OK) set(SEND, state(SEND) == FAILED ? FAILED : OK, null);
-            set(card, RUNNING, "Sending: " + key);
-        } else if (s == Session.FAILED) {
-            set(card, FAILED, null);
-        } else if (WatchSetup.FINISHED.equals(key)) {
-            set(SEND, OK, "The watch took the setup");
-        } else if (Session.SIGN_IN.equals(key)) {
-            set(SIGN, OK, "Accepted");
-        } else if (Session.HEART.equals(key)) {
-            set(FIRST, OK, null);
-        }
-        render();
-    }
-
-    void finished(String result) {
-        if (result == null) {
-            set(SIGN, OK, note.get(SIGN));
-            set(SEND, OK, "The watch took the setup");
-            set(FIRST, OK, "Synced. The watch page shows what came.");
-            set(DONE, OK, null);
-        } else {
-            boolean marked = false;
-            for (String k : new String[] {SIGN, SEND, FIRST}) {
-                if (state(k) == FAILED || state(k) == RUNNING) {
-                    set(k, FAILED, result);
-                    marked = true;
-                    break;
-                }
-            }
-            if (!marked) set(SIGN, FAILED, result);
-        }
-        refreshKnown();
-        render();
-    }
-
     void sendAlarm() {
-        if (sessionRunning) return;
-        sessionRunning = true;
-        alarmNote = "Sending the alarm";
-        render();
-        final Context app = getApplicationContext();
+        if (!RUN.start(SetupRun.ALARM)) return;
+        runAlarm(getApplicationContext());
+    }
+
+    /** The alarm session's thread; static so it never keeps this screen. */
+    static void runAlarm(final Context app) {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String r = WatchSync.alarm(app);
-                h.post(new Runnable() {
+                RUN.runAndEnd(new SetupRun.Work() {
                     @Override
-                    public void run() {
-                        sessionRunning = false;
-                        alarmNote = r == null ? "On the watch." : r;
-                        render();
+                    public String run() {
+                        return WatchSync.alarm(app);
                     }
-                });
+                }, WatchSync.FAILED);
             }
         }, "watch alarm").start();
     }
@@ -861,44 +844,35 @@ public final class WatchSetupActivity extends Activity {
             say("Demo mode: nothing is sent.");
             return;
         }
-        if (sessionRunning) return;
-        sessionRunning = true;
+        if (!RUN.start(SetupRun.HANDS)) return;
         handIndex = 0;
-        handsNote = "Connecting, the hands go to their home position";
-        final LinkedBlockingQueue<Session.Step> q = hands = new LinkedBlockingQueue<Session.Step>();
+        handsNote = HANDS_CONNECTING;
+        hands = new LinkedBlockingQueue<Session.Step>();
         render();
-        final Context app = getApplicationContext();
+        runHands(getApplicationContext(), hands);
+    }
+
+    /** The hand calibration's thread; static so it never keeps this screen, the steps come through {@code q}. */
+    static void runHands(final Context app, final LinkedBlockingQueue<Session.Step> q) {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String r = WatchSync.hands(app, new Session.More() {
+                RUN.runAndEnd(new SetupRun.Work() {
                     @Override
-                    public Session.Step next(long ms) throws InterruptedException {
-                        return q.poll(ms, TimeUnit.MILLISECONDS);
+                    public String run() {
+                        return WatchSync.hands(app, new Session.More() {
+                            @Override
+                            public Session.Step next(long ms) throws InterruptedException {
+                                return q.poll(ms, TimeUnit.MILLISECONDS);
+                            }
+                        }, new Session.Progress() {
+                            @Override
+                            public void step(String key, int s) {
+                                RUN.step(key, s);
+                            }
+                        });
                     }
-                }, new Session.Progress() {
-                    @Override
-                    public void step(String key, int s) {
-                        if (WatchSetup.HANDS_START.equals(key) && s == Session.DONE) {
-                            h.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    handsNote = null;
-                                    render();
-                                }
-                            });
-                        }
-                    }
-                });
-                h.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        sessionRunning = false;
-                        hands = null;
-                        handsNote = r == null ? "Done. The watch shows the phone's time again." : r;
-                        render();
-                    }
-                });
+                }, WatchSync.FAILED);
             }
         }, "watch hands").start();
     }
