@@ -27,6 +27,8 @@
   body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden;
     font: 17px/1.55 -apple-system, "SF Pro Text", "Segoe UI Variable Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased; }
+  /* hidden makes some phone browsers (Chrome and Samsung Internet on Android) drop position: sticky, so the trailer scrolled away and left screens of black; clip cuts the same overflow without that */
+  @supports (overflow-x: clip) { html, body { overflow-x: clip; } }
   img, canvas, svg { display: block; max-width: 100%; }
   a { color: inherit; }
   .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
@@ -104,7 +106,7 @@
   .stage { position: sticky; top: 0; height: 100svh; display: grid; align-items: center; overflow: hidden; }
   .stage::before { content: ""; position: absolute; inset: 0; transition: background .8s; pointer-events: none;
     background: radial-gradient(40vmax 34vmax at 30% 55%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%); }
-  .stage .wrap { position: relative; width: 100%; display: grid; gap: 18px; align-items: center; justify-items: center; padding-top: 64px; padding-bottom: 64px; }
+  .stage .wrap { position: relative; width: 100%; display: grid; gap: 14px; align-items: center; justify-items: center; padding-top: 68px; padding-bottom: 76px; }
   @media (min-width: 860px) { .stage .wrap { grid-template-columns: auto 1fr; gap: 80px; justify-items: start; } }
   .phone { position: relative; width: min(52vw, 290px, 41svh); aspect-ratio: 9 / 20; border-radius: 40px; padding: 9px;
     background: linear-gradient(160deg, #2B3349, #121826 40%, #0C111C); box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 50px 90px -30px #000, 0 0 70px -20px color-mix(in srgb, var(--acc) 60%, transparent); transition: box-shadow .8s; }
@@ -113,6 +115,19 @@
   .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.05); transition: opacity .6s, transform .9s cubic-bezier(.2,.7,.2,1); }
   .screen img.on { opacity: 1; transform: none; }
   .chapter { max-width: 480px; text-align: center; min-height: 190px; }
+  /* on a phone the stage holds phone, chapter text and the timeline at once: the phone gets what is left after the text (68 nav, 76 timeline, about 200 text) */
+  @media (max-width: 859px) {
+    .stage .phone { width: max(120px, min(52vw, 290px, calc((100svh - 360px) * .45))); border-radius: 30px; padding: 7px; }
+    .stage .screen { border-radius: 24px; }
+    .chapter { min-height: 0; }
+    .chapter .eyebrow { margin-bottom: 4px; }
+    .chapter h2 { font-size: clamp(26px, 7.4vw, 34px); margin-bottom: 8px; }
+    .chapter p { font-size: 15px; line-height: 1.45; }
+  }
+  /* when a browser still does not keep the stage in place: no tall scroll room, the timeline switches the chapters */
+  .trailer.flat { height: auto; }
+  .trailer.flat .stage { position: relative; height: auto; min-height: 0; }
+  .trailer.flat .tl .bar { display: none; }
   @media (min-width: 860px) { .chapter { text-align: left; min-height: 260px; } }
   .chapter > div { transition: opacity .45s, transform .45s; }
   .chapter .out { opacity: 0; transform: translateY(14px); }
@@ -640,9 +655,9 @@ const nightSlot = i => (N0 + i) % N;
     ['Month', 'heart', 'A cycle in your temperature', 'Log a period with one tap. The ring\'s night temperature shows the rise after ovulation. An estimate, not birth control.'],
     ['Year', 'oxy', 'The long view', 'Heart rate, HRV and breathing over weeks, and in the nightly, trends over months and years that mark when something changed and stayed.']];
   CH.forEach(([n], k) => { const b = document.createElement('button'); b.textContent = n;
-    b.addEventListener('click', () => { const top = sec.getBoundingClientRect().top + scrollY, span = sec.offsetHeight - innerHeight;
+    b.addEventListener('click', () => { if (flat) { setChapter(k); return; } const top = sec.getBoundingClientRect().top + scrollY, span = sec.offsetHeight - innerHeight;
       scrollTo({ top: top + span * (k + .5) / CH.length, behavior: reduced ? 'auto' : 'smooth' }); }); tl.appendChild(b); });
-  const btns = [...tl.children]; let cur = -1, ticking = false;
+  const btns = [...tl.children]; let cur = -1, ticking = false, flat = false;
   const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>'; tl.appendChild(bar);
   function setChapter(k) { if (k === cur) return; cur = k; const [, c, h, p] = CH[k];
     imgs.forEach((im, i) => { im.classList.toggle('on', i === k); if (Math.abs(i - k) <= 1) im.loading = 'eager'; });
@@ -650,7 +665,10 @@ const nightSlot = i => (N0 + i) % N;
     chap.classList.add('out');
     setTimeout(() => { chap.innerHTML = `<p class="eyebrow" style="--c:var(--${c})">${CH[k][0]}</p><h2>${h}</h2><p>${p}</p>`; chap.classList.remove('out'); }, reduced ? 0 : 220);
     btns.forEach((b, i) => b.classList.toggle('on', i === k)); }
-  function update() { ticking = false; const r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+  function update() { ticking = false; if (flat) return; const r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+    // the stage should stay at the top while the section passes; if it scrolled away inside the section, sticky does not work here
+    if (r.top < -40 && r.bottom > innerHeight + 40 && stage.getBoundingClientRect().top < -40) {
+      flat = true; const y = sec.getBoundingClientRect().top; sec.classList.add('flat'); scrollTo(0, scrollY + y); return; }
     const p = Math.max(0, Math.min(.9999, -r.top / span)), f = p * CH.length, k = Math.floor(f);
     setChapter(k); bar.firstChild.style.transform = `scaleX(${p})`; }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
