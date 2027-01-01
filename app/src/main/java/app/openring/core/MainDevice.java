@@ -266,6 +266,42 @@ public final class MainDevice {
          * rate chart with Ring, Watch or Both). Display only, as {@link #otherNight}.
          */
         public WatchDays.NightHeart otherNightHeart;
+        /**
+         * The device acting as main device for the night and for the heart rate line when it is not {@link #main} (issue #505,
+         * phase 2a, a row of Settings, Main device), else -1: then they follow {@link #main}, exactly as before.
+         */
+        public int nightMain = -1, heartMain = -1;
+        /** With {@link #heartMain}: the heart main device has nothing on this day, and the device that fills its gaps first. */
+        public boolean heartWhole;
+        public int heartOtherKind = -1;
+
+        /** The device acting as main device for the night: {@link #nightMain}, else {@link #main}. */
+        public int nightDevice() {
+            return nightMain >= 0 ? nightMain : main;
+        }
+
+        /** The device acting as main device for the heart rate line: {@link #heartMain}, else {@link #main}. */
+        public int heartDevice() {
+            return heartMain >= 0 ? heartMain : main;
+        }
+
+        /** The device that fills the heart rate line's gaps first ({@link #other} when it follows the main device). */
+        public int heartOther() {
+            if (heartMain < 0) return other();
+            if (heartOtherKind >= 0) return heartOtherKind;
+            return heartMain == WATCH ? RING : WATCH;
+        }
+
+        /** The heart main device has no quarter hour on this day ({@link #whole} when it follows the main device). */
+        public boolean heartWholeDay() {
+            return heartMain < 0 ? whole : heartWhole;
+        }
+
+        /** The device the night's other device is ({@link #other} when the night follows the main device). */
+        public int nightOther() {
+            if (nightMain < 0) return other();
+            return nightMain == WATCH ? RING : WATCH;
+        }
 
         /** The steps the phone added, 0 for none. */
         public double phoneSteps() {
@@ -280,6 +316,7 @@ public final class MainDevice {
 
         /** The night shown comes from the device that is not the main one (the phone has none of its own). */
         public boolean nightFromOther() {
+            int main = nightDevice();
             if (main == PHONE) return watchNight != null || ringNight;
             return main == RING ? watchNight != null : watchNight == null && ringNight && watchRows;
         }
@@ -511,9 +548,20 @@ public final class MainDevice {
      * and the phone as main device falls back to the ring. An empty {@code phone} is a source with nothing on this day.
      */
     public static Day of(int main, LocalDate date, double from, double to, final ZoneId zone, Ring ring, Watch watch, Phone phone) {
+        return of(DeviceValues.Choice.all(main), date, from, to, zone, ring, watch, phone);
+    }
+
+    /**
+     * As above with each value's own device (issue #505, phase 2a, {@link DeviceValues}): the night from {@code c.night}, the
+     * heart rate line from {@code c.heart}, steps from {@code c.steps}. With one device for all ({@link DeviceValues.Choice#all})
+     * exactly the day of before.
+     */
+    public static Day of(DeviceValues.Choice c, LocalDate date, double from, double to, final ZoneId zone, Ring ring, Watch watch, Phone phone) {
         Day d = new Day();
-        d.main = valid(main);
-        if (d.main == PHONE && phone == null) d.main = RING;
+        d.main = shownMain(c.steps, phone);
+        int night = shownMain(c.night, phone), heart = shownMain(c.heart, phone);
+        if (night != d.main) d.nightMain = night;
+        if (heart != d.main) d.heartMain = heart;
         d.ringNight = ring.night;
         if (watch == null) watch = new Watch();
         d.watchRows = !watch.isEmpty();
@@ -531,7 +579,7 @@ public final class MainDevice {
             }
         });
         WatchDays.Night wn = watch.sleep.isEmpty() ? null : WatchDays.nightFor(watch.sleep, date, z);
-        if (nightFrom(d.main, ring.night, wn != null) == WATCH) d.watchNight = wn;
+        if (nightFrom(d.nightDevice(), ring.night, wn != null) == WATCH) d.watchNight = wn;
         else d.otherNight = wn;
         if (d.watchNight != null) d.watchNightHeart = WatchDays.heartIn(watch.heart, d.watchNight.start, d.watchNight.end);
         if (d.otherNight != null) d.otherNightHeart = WatchDays.heartIn(watch.heart, d.otherNight.start, d.otherNight.end);
@@ -544,6 +592,12 @@ public final class MainDevice {
         }
         numbers(d, sources, from, to);
         return d;
+    }
+
+    /** A main device as {@link #of} takes it: one of the three, and the ring for the phone when there is no phone source. */
+    private static int shownMain(int main, Phone phone) {
+        int m = valid(main);
+        return m == PHONE && phone == null ? RING : m;
     }
 
     /**
@@ -626,6 +680,45 @@ public final class MainDevice {
         }
         d.covered = covered;
         d.sources = Collections.unmodifiableList(new ArrayList<Source>(sources));
+        if (d.heartMain < 0 || d.heartMain == d.main) {
+            heart(d, main, others, first, base, n, from, to);
+            return;
+        }
+        // the heart rate line from its own device (issue #505, phase 2a): the same rule, with that device as the main one
+        Source hMain = null;
+        List<Source> hOthers = new ArrayList<Source>();
+        for (Source s : sources) {
+            if (s.kind == d.heartMain) hMain = s;
+            else hOthers.add(s);
+        }
+        if (hMain == null) {
+            // no source for it (the callers always give the ring and the watch): the line follows the main device
+            heart(d, main, others, first, base, n, from, to);
+            return;
+        }
+        Collections.sort(hOthers, new Comparator<Source>() {
+            @Override
+            public int compare(Source a, Source b) {
+                return priority(a.kind) - priority(b.kind);
+            }
+        });
+        Source hFirst = hOthers.get(0), hPresent = null;
+        for (Source o : hOthers) {
+            if (o.present) {
+                hPresent = o;
+                break;
+            }
+        }
+        d.heartOtherKind = hFirst.kind;
+        d.heartWhole = !hMain.present && hPresent != null && hMain.rows;
+        heart(d, hMain, hOthers, hFirst, !hMain.present && hFirst.ownDay ? hFirst : hMain, n, from, to);
+    }
+
+    /**
+     * The heart rate line of {@code d}: {@code base}'s own line ({@code main}'s, or the first other one's own day when the main
+     * one has nothing on this day), filled by the {@code others} in their order where no device before was worn.
+     */
+    private static void heart(Day d, Source main, List<Source> others, Source first, Source base, int n, double from, double to) {
         TS line = base.line();
         if (base != main) {
             // the other device's own day: its own line (phase 1a); only a device after it may still fill
@@ -744,12 +837,13 @@ public final class MainDevice {
 
     /** The line under the heart rate of the day, null when the main device measured it all. */
     public static String heartLine(Day d, ZoneId zone) {
-        if (d.main == PHONE) {
+        int heart = d.heartDevice();
+        if (heart == PHONE) {
             // the phone measures no heart rate: the line is all another device's
             return d.hr.size() > 0 && d.hrFrom >= 0 ? "From " + name(d.hrFrom) + ", your phone measures no heart rate." : null;
         }
-        String other = name(d.other()), main = name(d.main);
-        if (d.whole && d.hr.size() > 0) return "From " + other + ": " + main + " has no data for this day.";
+        String other = name(d.heartOther()), main = name(heart);
+        if (d.heartWholeDay() && d.hr.size() > 0) return "From " + other + ": " + main + " has no data for this day.";
         if (d.hrFill.isEmpty()) return null;
         return "From " + other + " " + clockRanges(d.hrFill, zone) + ", when " + main + " was not worn.";
     }
@@ -757,18 +851,22 @@ public final class MainDevice {
     /** The line under the night, null when it is the main device's. */
     public static String nightLine(Day d) {
         if (!d.nightFromOther()) return null;
-        int from = d.main == PHONE ? (d.watchNight != null ? WATCH : RING) : d.other();
-        return "From " + name(from) + ": " + name(d.main) + " has no night for this day.";
+        int main = d.nightDevice();
+        int from = main == PHONE ? (d.watchNight != null ? WATCH : RING) : d.nightOther();
+        return "From " + name(from) + ": " + name(main) + " has no night for this day.";
     }
+
+    /** The end of {@link #ringTooLine} when the night comes from a row of its own (issue #505, phase 2a). */
+    public static final String RING_FOR_SLEEP = "Choose Ring for sleep in Settings, Main device, to see its analysis here.";
 
     /**
      * With the watch as main device and its night shown, the ring's night of the same day is not: this names its sleep
      * score and where to see it. Null otherwise.
      */
     public static String ringTooLine(Day d, double ringScore) {
-        if (d.main != WATCH || d.watchNight == null || !d.ringNight) return null;
+        if (d.nightDevice() != WATCH || d.watchNight == null || !d.ringNight) return null;
         return "Your ring also recorded this night" + (Double.isNaN(ringScore) ? "" : ", with a sleep score of " + Math.round(ringScore))
-                + ". Readiness uses the ring's night. Choose Ring as main device in Settings to see its analysis here.";
+                + ". Readiness uses the ring's night. " + (d.nightMain >= 0 ? RING_FOR_SLEEP : "Choose Ring as main device in Settings to see its analysis here.");
     }
 
     /**

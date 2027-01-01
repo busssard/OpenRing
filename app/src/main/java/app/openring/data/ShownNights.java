@@ -51,8 +51,19 @@ public final class ShownNights {
         /** The watch's step goal and the profile's age, for the scores of the device's days (as the dials). */
         public final int goal;
         public final double age;
+        /**
+         * The device acting as main device for the night ({@link MainDevice#nightFrom}): {@link #main}, or the device of the
+         * Sleep row of Settings, Main device (issue #505, phase 2a, {@code core/DeviceValues}).
+         */
+        public final int night;
 
         public Devices(int main, boolean ring, boolean watch, int history, int goal, double age) {
+            this(main, ring, watch, history, goal, age, main);
+        }
+
+        /** As above with the night's own device ({@code night}). */
+        public Devices(int main, boolean ring, boolean watch, int history, int goal, double age, int night) {
+            this.night = night;
             this.main = main;
             this.ring = ring;
             this.watch = watch;
@@ -66,7 +77,7 @@ public final class ShownNights {
          * score of a night by hand and of the watch's nights, issue #459) and the goal (the device's days' readiness).
          */
         public String key() {
-            return main + "," + ring + "," + watch + "," + history + "," + goal + "," + age;
+            return main + "," + ring + "," + watch + "," + history + "," + goal + "," + age + "," + night;
         }
 
         /** Only the ring's results, as before the watch: callers without a choice (and the tests of the ring's own numbers). */
@@ -162,11 +173,11 @@ public final class ShownNights {
         List<JSONObject> out = new ArrayList<JSONObject>();
         for (JSONObject o : ring) {
             boolean watchToo = watch.containsKey(BadgeDays.parse(o.optString("day")));
-            if (MainDevice.nightFrom(dev.main, true, watchToo) == MainDevice.RING) out.add(o);
+            if (MainDevice.nightFrom(dev.night, true, watchToo) == MainDevice.RING) out.add(o);
         }
         boolean added = false;
         for (JSONObject o : watch.values()) {
-            if (MainDevice.nightFrom(dev.main, ringDays.contains(o.optString("day")), true) != MainDevice.WATCH) continue;
+            if (MainDevice.nightFrom(dev.night, ringDays.contains(o.optString("day")), true) != MainDevice.WATCH) continue;
             out.add(o);
             added = true;
         }

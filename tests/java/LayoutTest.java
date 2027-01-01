@@ -335,8 +335,9 @@ public class LayoutTest {
                 && ChartDevices.shown(ChartDevices.WATCH, false) == ChartDevices.MAIN && ChartDevices.shown(-3, true) == ChartDevices.MAIN);
         for (String t : ChartDevices.texts()) check("charts: no dash as punctuation: " + t, !t.contains(" - ") && !t.contains("–") && !t.contains("—"));
         eq("charts: the menu of the layout editor", ChartDevices.menu(ChartDevices.BOTH), "Show both");
-        check("charts: the line under Ring, Watch and Both says the numbers stay", ChartDevices.note(ChartDevices.RING).contains("numbers on this card stay")
-                && ChartDevices.note(ChartDevices.BOTH).contains("numbers on this card stay") && !ChartDevices.note(ChartDevices.MAIN).contains("stay"));
+        final String kept = "numbers on this card come from the device chosen in Settings, Main device";
+        check("charts: the line under Ring, Watch and Both says where the numbers come from", ChartDevices.note(ChartDevices.RING).contains(kept)
+                && ChartDevices.note(ChartDevices.BOTH).contains(kept) && !ChartDevices.note(ChartDevices.MAIN).contains("numbers on this card"));
         // the keys are the tile keys of the two charts
         eq("charts: Body's heart rate key is its tile key", Layout.key("Heart rate today"), "heart rate today");
         eq("charts: Sleep's heart rate key is its tile key", Layout.key("Heart rate"), "heart rate");

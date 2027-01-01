@@ -445,7 +445,7 @@ public class BothDevicesTest {
 
     static void texts() {
         eq("#505 Data check line", BothDevices.checkLine(5, 4), "Days with ring and watch: 5, nights paired: 4");
-        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number follows your main device (Settings, Main device), or the other device for times your main one has no data; "
+        eq("#505 explain text", app.openring.ui.Explain.BOTH_LINE, "Both were worn. The big number follows the device chosen for it (Settings, Main device), or the other device for times that one has no data; "
                 + "this line shows what each one measured on its own. They measure at different places, so small differences are normal.");
         check("#505 texts are plain (no dashes)", plain(app.openring.ui.Explain.BOTH_LINE) && plain(BothDevices.checkLine(1, 0))
                 && plain("Ring 8,410, watch 9,120 (watch worn 6 of 24 hours)"));
@@ -736,7 +736,7 @@ public class BothDevicesTest {
         eq("#505 1b2 key: the chart's key is the key of its caption", app.openring.core.Layout.key("Sleep depth through the night"), "sleep depth through the night");
         check("#505 1b2 key: and a real key", app.openring.core.Layout.valid("sleep depth through the night"));
         eq("#505 1b2 the line under the chips for Both on two rows", ChartDevices.note(ChartDevices.BOTH, true),
-                "Ring above, watch below, touch reads both. The numbers on this card stay your main device's.");
+                "Ring above, watch below, touch reads both. The numbers on this card come from the device chosen in Settings, Main device.");
         check("#505 1b2 the other lines are 1b1's", ChartDevices.note(ChartDevices.RING, true).equals(ChartDevices.note(ChartDevices.RING))
                 && ChartDevices.note(ChartDevices.MAIN, true).equals(ChartDevices.note(ChartDevices.MAIN))
                 && ChartDevices.note(ChartDevices.BOTH, false).equals(ChartDevices.note(ChartDevices.BOTH)));

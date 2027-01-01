@@ -1151,8 +1151,9 @@ public final class SettingsActivity extends Activity implements RingManager.List
         // the Phone block instead (issue #329), so it is shown once
         if ((p.demo() || p.watchAddress() != null) && !phoneThere(p)) mainDeviceChoice(card, p);
         else if (p.demo() || p.watchAddress() != null) {
-            int shown = app.openring.core.MainDevice.shown(p.mainDeviceStored(), ringThere(p), true, true);
-            card.addView(line("Main device", app.openring.core.MainDevice.mainLine(shown)));
+            int top = app.openring.core.DeviceValues.top(p.deviceValues(), p.mainDeviceStored());
+            int shown = app.openring.core.MainDevice.shown(top, ringThere(p), true, true);
+            card.addView(line("Main device", app.openring.core.DeviceValues.status(top, shown, p.deviceValues(), ringThere(p), true)));
             card.addView(Ui.text(this, "Choose it in the Phone block below.", 12, Ui.TEXT_3, Ui.REGULAR));
             card.addView(Ui.gap(this, 10));
         }
@@ -1319,39 +1320,113 @@ public final class SettingsActivity extends Activity implements RingManager.List
         });
     }
 
+    /** Settings, Main device is open (issue #505, phase 2a): kept through a rebuild of the card, closed when Settings opens. */
+    private final boolean[] mainDeviceOpen = {false};
+
     /**
-     * Main device: Ring or Watch (issue #251). The other one fills the time the main one was not worn; only what is shown
-     * changes, so the tabs load again when the person goes back.
+     * Main device (issue #251), as a fold since issue #505, phase 2a: closed, the status line ("Best for each value", "Ring", "Ring,
+     * sleep from your watch"); open, the chips Best for each, Ring, Watch, Phone (only the devices present), then one row per value
+     * with the device that counts and, with a ring and a watch, a choice ({@code core/DeviceValues}). The other devices fill the
+     * time the chosen one was not worn; only what is shown changes, so the tabs load again when the person goes back.
      */
     void mainDeviceChoice(LinearLayout card, final Prefs p) {
-        card.addView(Ui.text(this, "Main device", 14, Ui.TEXT, Ui.MEDIUM));
         // only the devices present (issue #329): Ring, Watch, Phone; the one shown is the one the screens use
-        boolean ring = ringThere(p), watch = p.demo() || p.watchAddress() != null, phone = phoneThere(p);
-        final int main = app.openring.core.MainDevice.shown(p.mainDeviceStored(), ring, watch, phone);
-        LinearLayout r = Ui.hbox(this);
+        final boolean ring = ringThere(p), watch = p.demo() || p.watchAddress() != null, phone = phoneThere(p);
+        final String saved = p.deviceValues();
+        final int top = app.openring.core.DeviceValues.top(saved, p.mainDeviceStored());
+        final int main = app.openring.core.MainDevice.shown(top, ring, watch, phone);
+        Fold f = Fold.inline(this, app.openring.core.DeviceValues.TITLE, app.openring.core.DeviceValues.status(top, main, saved, ring, watch), mainDeviceOpen, false);
+        LinearLayout body = f.body;
         int[] values = app.openring.core.MainDevice.present(ring, watch, phone);
+        LinearLayout r = Ui.hbox(this);
+        // Best for each first, the default for everyone who never picked a device
+        mainChip(r, 0, app.openring.core.DeviceValues.BEST_CHIP, top == app.openring.core.DeviceValues.BEST, new Runnable() {
+            @Override
+            public void run() {
+                // a row that now equals what Best for each gives is dropped (review of #664); main_device gets the device shown now,
+                // so a backup and an older version name the device the person sees (the "best" word keeps the top choice)
+                int best = app.openring.core.MainDevice.shown(-1, ring, watch, phone);
+                p.setMainDevice(best);
+                p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, true, best, ring, watch));
+            }
+        });
         for (int k = 0; k < values.length; k++) {
             final int value = values[k];
-            boolean on = value == main;
-            TextView chip = Ui.smallButton(this, app.openring.core.MainDevice.label(value), on ? Ui.OXY : Ui.TEXT_3);
-            if (on) chip.setBackground(Ui.rounded(Ui.alpha(Ui.OXY, 0.18f), Ui.dp(this, 24)));
-            chip.setOnClickListener(new View.OnClickListener() {
+            mainChip(r, k + 1, app.openring.core.MainDevice.label(value), top != app.openring.core.DeviceValues.BEST && value == main, new Runnable() {
                 @Override
-                public void onClick(View v) {
-                    if (value == main) return;
+                public void run() {
                     p.setMainDevice(value);
-                    fillWatchCard();
-                    fillPhoneCard();
+                    p.setDeviceValues(app.openring.core.DeviceValues.pick(saved, false, app.openring.core.MainDevice.shown(value, ring, watch, phone), ring, watch));
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            lp.setMargins(k == 0 ? 0 : Ui.dp(this, 4), Ui.dp(this, 4), k == 0 ? Ui.dp(this, 4) : 0, 0);
-            r.addView(chip, lp);
         }
-        card.addView(r, Ui.matchWrap());
-        if (main == app.openring.core.MainDevice.PHONE) card.addView(Ui.text(this, app.openring.core.MainDevice.mainLine(main), 13, Ui.TEXT_2, Ui.REGULAR));
-        card.addView(Ui.text(this, Explain.MAIN_DEVICE, 12, Ui.TEXT_3, Ui.REGULAR));
+        body.addView(r, Ui.matchWrap());
+        if (top != app.openring.core.DeviceValues.BEST && main == app.openring.core.MainDevice.PHONE) {
+            body.addView(Ui.text(this, app.openring.core.MainDevice.mainLine(main), 13, Ui.TEXT_2, Ui.REGULAR));
+        }
+        body.addView(Ui.text(this, top == app.openring.core.DeviceValues.BEST ? Explain.MAIN_BEST : Explain.MAIN_DEVICE, 12, Ui.TEXT_3, Ui.REGULAR));
+        // one row per value: with a ring and a watch, sleep and the heart rate of the day get a choice of their own
+        if (ring && watch) {
+            for (final int v : new int[] {app.openring.core.DeviceValues.SLEEP, app.openring.core.DeviceValues.HEART}) {
+                int row = app.openring.core.DeviceValues.row(saved, v);
+                final int byDefault = app.openring.core.DeviceValues.rowDefault(v, main, ring, watch);
+                int shown = row == app.openring.core.MainDevice.RING || row == app.openring.core.MainDevice.WATCH ? row : byDefault;
+                boolean changed = shown != byDefault;
+                valueRow(body, v, shown);
+                LinearLayout chips = Ui.hbox(this);
+                int k = 0;
+                for (final int d : new int[] {app.openring.core.MainDevice.RING, app.openring.core.MainDevice.WATCH}) {
+                    mainChip(chips, k++, app.openring.core.MainDevice.label(d), d == shown, new Runnable() {
+                        @Override
+                        public void run() {
+                            p.setDeviceValues(app.openring.core.DeviceValues.set(saved, v, d, main, ring, watch));
+                        }
+                    });
+                }
+                body.addView(chips, Ui.matchWrap());
+                body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(v, shown, byDefault, changed), 12, Ui.TEXT_3, Ui.REGULAR));
+            }
+        }
+        // steps follow the main device in this phase; workouts come only from the watch
+        valueRow(body, app.openring.core.DeviceValues.STEPS, main);
+        body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(app.openring.core.DeviceValues.STEPS, main, main, false,
+                top == app.openring.core.DeviceValues.BEST), 12, Ui.TEXT_3, Ui.REGULAR));
+        if (watch) {
+            valueRow(body, app.openring.core.DeviceValues.WORKOUTS, app.openring.core.MainDevice.WATCH);
+            body.addView(Ui.text(this, app.openring.core.DeviceValues.rowLine(app.openring.core.DeviceValues.WORKOUTS, app.openring.core.MainDevice.WATCH,
+                    app.openring.core.MainDevice.WATCH, false), 12, Ui.TEXT_3, Ui.REGULAR));
+        }
+        card.addView(f.view, Ui.matchWrap());
         card.addView(Ui.gap(this, 10));
+    }
+
+    /** A value's row in Main device: its name and the device it comes from ("Sleep and its stages: Ring"). */
+    private void valueRow(LinearLayout body, int value, int device) {
+        body.addView(Ui.gap(this, 10));
+        body.addView(Ui.text(this, app.openring.core.DeviceValues.name(value) + ": " + app.openring.core.MainDevice.label(device), 14, Ui.TEXT, Ui.MEDIUM));
+    }
+
+    /** One chip of Main device ({@code k}: its place in the row); a tap on another one saves {@code pick} and fills the cards again. */
+    private void mainChip(LinearLayout r, int k, String label, final boolean on, final Runnable pick) {
+        TextView chip = Ui.smallButton(this, label, on ? Ui.OXY : Ui.TEXT_3);
+        // less side room than a button, so four names fit in one row on a small phone
+        int ph = Ui.dp(this, 6), pv = Ui.dp(this, 8);
+        chip.setPadding(ph, pv, ph, pv);
+        if (on) chip.setBackground(Ui.rounded(Ui.alpha(Ui.OXY, 0.18f), Ui.dp(this, 24)));
+        chip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (on) return;
+                pick.run();
+                fillWatchCard();
+                fillPhoneCard();
+            }
+        });
+        // "Best for each" is the longest name: a wider chip, so every name fits on a small phone (as BothViews' "Main device")
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                app.openring.core.DeviceValues.BEST_CHIP.equals(label) ? 1.6f : 1f);
+        lp.setMargins(k == 0 ? 0 : Ui.dp(this, 4), Ui.dp(this, 4), k == 0 ? Ui.dp(this, 4) : 0, 0);
+        r.addView(chip, lp);
     }
 
     /** A ring is there for the main device choice: paired (a key stored), or the demo's. */
