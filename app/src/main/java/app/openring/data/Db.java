@@ -2005,6 +2005,7 @@ public final class Db extends SQLiteOpenHelper {
         TableRows phoneLife = null;
         TableRows phoneSounds = null;
         List<Object[]> phoneHand = null;
+        PhoneOnly.Rows phoneOnly = null;
         boolean logDamaged = false;
         if (instance != null) {
             try {
@@ -2025,6 +2026,9 @@ public final class Db extends SQLiteOpenHelper {
                 phoneSounds = Sounds.read(instance.getReadableDatabase());
                 // the nights entered by hand on this phone (issue #427): nothing else can bring them back
                 phoneHand = HandNights.read(instance.getReadableDatabase());
+                // screen time, apps, time zones and left out times of this phone (issue #606): Android keeps its usage log
+                // about a week, and a left out time is the person's own choice, so nothing can bring them back
+                phoneOnly = PhoneOnly.read(instance.getReadableDatabase());
                 mergeStep(MERGE_READ);
             } catch (RuntimeException e) {
                 // a damaged file (at the open or in a period table) has no log that can be read: it is replaced without it,
@@ -2036,6 +2040,7 @@ public final class Db extends SQLiteOpenHelper {
                 phoneLife = null;
                 phoneSounds = null;
                 phoneHand = null;
+                phoneOnly = null;
                 logDamaged = true;
             } catch (java.io.IOException e) {
                 // nothing moved yet: the phone keeps everything as it is; the person is told it was the phone's log, not the backup
@@ -2074,6 +2079,19 @@ public final class Db extends SQLiteOpenHelper {
             // the phone's nights by hand win over the backup's on the same key, removal marks included; an older backup without
             // the table got it empty from the upgrade, so it keeps the phone's (issue #427)
             if (phoneHand != null) HandNights.merge(instance.getWritableDatabase(), phoneHand);
+            // the phone's screen time, apps, time zones and left out times win over the backup's on the same key (issue #606),
+            // with the notes on its screen and app rows from a clock that was ahead (#607); a left out time the backup lacks:
+            // its nights are analysed again without it, so nobody else's night counts
+            if (phoneOnly != null) {
+                PhoneOnly.Merged m = PhoneOnly.merge(instance.getWritableDatabase(), phoneOnly);
+                if (!Double.isNaN(m.leftOut)) instance.reanalyseFrom(m.leftOut);
+                // phone use the backup lacked, in time it already analysed with phone use as awake (as ScreenUse does after a
+                // read; review of e2c1b7c): those nights are analysed again with it
+                if (!Double.isNaN(m.screen) && instance.kvLong("screen_awake", 1) == 1) instance.reanalyseFrom(m.screen);
+                // a carried zone row in another zone than the backup's newest (review of e0e69d4): the time from its start on is
+                // dated in another zone now, so it is analysed again, as Analyzer.noteZone does when it opens a row
+                if (!Double.isNaN(m.zone)) instance.reanalyseFrom(m.zone);
+            }
             mergeStep(MERGE_PHONE);
             // a failed shrink noted in the backup's file (issue #299) is not true here: the restored file is compact
             instance.getWritableDatabase().delete("kv", "k = ?", new String[] {DataCheck.SHRINK_ERROR});
@@ -2143,7 +2161,7 @@ public final class Db extends SQLiteOpenHelper {
     }
 
     /** The steps of the period merge in {@link #replaceWith} (issue #252), where a test can stop it. */
-    static final String MERGE_READ = "read", MERGE_WRITE = "write", MERGE_LIFE = "life", MERGE_SOUNDS = "sounds", MERGE_HAND = "hand", MERGE_PHONE = "phone", MERGE_DONE = "done";
+    static final String MERGE_READ = "read", MERGE_WRITE = "write", MERGE_LIFE = "life", MERGE_SOUNDS = "sounds", MERGE_HAND = "hand", MERGE_SCREEN = "screen", MERGE_PHONE = "phone", MERGE_DONE = "done";
     /** Tests only: the merge throws at this step, as a failure there would. */
     static volatile String failMergeAt;
 
@@ -2168,6 +2186,15 @@ public final class Db extends SQLiteOpenHelper {
      * and checks every table here keeps the phone's rows).
      */
     static final String[] KEPT_TABLES = join(join(join(join(join(Periods.TABLES, WatchStore.TABLES), PhoneStore.TABLES), LifeLog.TABLES), Sounds.TABLES), HandNights.TABLES);
+    /**
+     * Every table a restore carries from the phone into the restored history (issue #606): the kept tables and the phone's
+     * own records ({@link PhoneOnly#TABLES}). Every other table of {@link #SCHEMA} comes from the backup (ring events and what
+     * is worked out from them, settings), see {@link #RESTORE_REPLACED}; a pipeline test fails for a new table on neither
+     * list. After {@link #KEPT_TABLES}, which it needs.
+     */
+    static final String[] RESTORE_CARRIED = join(KEPT_TABLES, PhoneOnly.TABLES);
+    /** The tables a restore takes from the backup as they are: the ring's history, results and settings (issue #606). */
+    static final String[] RESTORE_REPLACED = {"events", "anchors", "nights", "days", "battery", "kv"};
 
     /**
      * The tables of one ring's history and what was worked out from it, emptied when a different ring is paired

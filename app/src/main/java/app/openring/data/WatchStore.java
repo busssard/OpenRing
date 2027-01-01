@@ -836,11 +836,14 @@ public final class WatchStore {
     static final class Rows {
         final List<Object[]> raw = new ArrayList<Object[]>();
         final List<Object[]> devices = new ArrayList<Object[]>();
+        /** The kv notes {key, value} of the sessions a clock that was ahead set aside ({@link #AHEAD}, issue #607). */
+        final List<String[]> ahead = new ArrayList<String[]>();
     }
 
-    /** Reads every raw message and device of {@code d} (a file without any gives empty lists). */
+    /** Reads every raw message, device and note of sessions set aside of {@code d} (a file without any gives empty lists). */
     static Rows read(SQLiteDatabase d) {
         Rows r = new Rows();
+        r.ahead.addAll(aheadNotes(d));
         Cursor c = d.rawQuery("SELECT session, seq, device, type, body, captured FROM watch_raw", null);
         try {
             while (c.moveToNext()) r.raw.add(new Object[] {c.getLong(0), c.getLong(1), c.getString(2), c.getLong(3), c.getBlob(4), c.getDouble(5)});
@@ -859,9 +862,25 @@ public final class WatchStore {
         return r;
     }
 
+    /** Every kv note {key, value} of sessions set aside ({@link #AHEAD}), key order. */
+    private static List<String[]> aheadNotes(SQLiteDatabase d) {
+        List<String[]> out = new ArrayList<String[]>();
+        Cursor c = d.rawQuery("SELECT k, v FROM kv WHERE substr(k, 1, ?) = ? ORDER BY k", new String[] {String.valueOf(AHEAD.length()), AHEAD});
+        try {
+            while (c.moveToNext()) out.add(new String[] {c.getString(0), c.isNull(1) ? null : c.getString(1)});
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
     /**
      * Writes the phone's rows into the restored file {@code d} in one transaction (the phone's row wins on the same key,
-     * the backup's other messages stay), then works every row out again from all raw messages. Running it twice gives
+     * the backup's other messages stay), then works every row out again from all raw messages. The notes of sessions set
+     * aside (review of e0e69d4) go with the messages: per key the sessions of the backup's and the phone's note together,
+     * and every session looked at again ({@link app.openring.core.ClockAhead.Aside#rescan}), since the messages now come
+     * from both. Without that, a clock that was ahead on the phone after the backup was made left its future record as the
+     * newest once its wrong date had passed, and the days in between were never asked for (#607). Running it twice gives
      * the same result.
      */
     static void merge(SQLiteDatabase d, Rows r) {
@@ -870,6 +889,17 @@ public final class WatchStore {
             for (Object[] row : r.raw) d.execSQL("INSERT OR REPLACE INTO watch_raw(session, seq, device, type, body, captured) VALUES (?, ?, ?, ?, ?, ?)", row);
             for (Object[] row : r.devices) d.execSQL("INSERT OR REPLACE INTO watch_devices(address, name, firmware, added, removed) VALUES (?, ?, ?, ?, ?)", row);
             decodeAll(d);
+            java.util.TreeMap<String, app.openring.core.ClockAhead.Aside> notes = new java.util.TreeMap<String, app.openring.core.ClockAhead.Aside>();
+            for (String[] n : aheadNotes(d)) notes.put(n[0], app.openring.core.ClockAhead.Aside.parse(n[1]));
+            for (String[] n : r.ahead) {
+                app.openring.core.ClockAhead.Aside a = notes.get(n[0]);
+                if (a == null) notes.put(n[0], a = new app.openring.core.ClockAhead.Aside());
+                a.sessions.addAll(app.openring.core.ClockAhead.Aside.parse(n[1]).sessions);
+            }
+            for (java.util.Map.Entry<String, app.openring.core.ClockAhead.Aside> e : notes.entrySet()) {
+                e.getValue().rescan();
+                d.execSQL("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", new Object[] {e.getKey(), e.getValue().toString()});
+            }
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
