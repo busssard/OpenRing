@@ -1677,8 +1677,9 @@ nothing is stored, no permission is added, and no ring is written to.
   `Forbidden.ack` hand it, and acknowledges a message only after its raw row is committed (a RingConn ring moves its own
   cursor on each acknowledgement, so a message acknowledged but not stored would be lost). It follows the watch sync's
   order (store raw, decode, acknowledge), not the Oura drain's. The Oura ring stays on its own path.
-* **Licensing:** only protocol facts (names, UUIDs, command numbers), written in our own words; no code or table was
-  copied from GPL, AGPL or PolyForm sources. Sources (from the Driver hunt on issue #418):
+* **Licensing:** so far only protocol facts (names, UUIDs, command numbers), written in our own words; no code or table
+  was copied from GPL, AGPL or PolyForm sources. Since the move to AGPL 3.0 (#653), AGPL and GPL code may be copied with
+  its notice in `NOTICE`; PolyForm and unlicensed code still gives facts only. Sources (from the Driver hunt on issue #418):
   QRing: [colmi_r02_client (MIT)](https://github.com/tahnok/colmi_r02_client),
   [Gadgetbridge, Yawell and Colmi](https://gadgetbridge.org/gadgets/rings/yawell/),
   [smittytone](https://blog.smittytone.net/2025/04/09/hoard-of-the-rings-colmi/);

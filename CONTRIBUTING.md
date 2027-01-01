@@ -17,6 +17,9 @@ for the owner's review; removing `[EXP]` from the title marks one as ready to be
 
 ## Changing code
 
+Contributions are published under the AGPL 3.0 or later, like the rest of the app (see [LICENSE](LICENSE)
+and [NOTICE](NOTICE)).
+
 Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (build, test, release, common tasks) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it works). In short:
 

@@ -677,6 +677,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         about.addView(Ui.body(this, "Open Ring " + version() + ". A local first companion for Oura Ring 3, 4 and 5. Protocol and algorithms ported from open_oura and open_health "
                 + "(MIT, Thomas Marchand), with notes from ringverse, OpenStrap, BrightOura and the Gadgetbridge Ring 4 work. The Screen tab follows the idea of ScreenTime by Markus Fisch. Not affiliated with Oura Health. "
                 + "Not a medical device."));
+        about.addView(Ui.body(this, app.openring.core.SettingsBlocks.LICENSE_LINE));
         root.addView(aboutFold.view);
         // a chip to a part of the Ring or Watch block opens that block first
         String[] sections = {"Updates", "Ring", "Sleep stages", "Measurements", "Ring key", "Watch", "Phone", "Profile", "Period", "Screen time", "Games", "Layout", "Backup file", "Backups",
