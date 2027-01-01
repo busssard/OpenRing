@@ -968,6 +968,27 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
             check("#660 watch: a night of " + len + " s reads one awake minute", aw == 1);
             if (len < 30 * 60) check("#660 watch: a night of " + len + " s reads the minute after the wake light", u.minute(s + 11 * 60) == 2);
         }
+        // a watch night starts at the second of its first sleep record (core/withings/Records), so rarely on a whole minute:
+        // then one step of a little under 60 s can hold no whole minute and reads at the minute its middle rounds to (review of a718e06)
+        for (double off : new double[] {0, 1, 30, 59}) {
+            for (double len : new double[] {3541, 3599, 3600}) {
+                double s0 = s + off;
+                int bad = 0, held = 0;
+                for (int p = 0; p < 60; p++) {
+                    int[] one = fill(60, 2);
+                    one[p] = 4;
+                    app.openring.core.BothStages.Row u = new app.openring.core.BothStages.Row(W, one, s0, s0 + len, false);
+                    int aw = 0;
+                    for (double m = s - 120; m <= s0 + len + 120; m += 60) if (u.minute(m) == 4) aw++;
+                    if (aw != 1) bad++;
+                    // a wake on a step that holds a whole minute of its own reads at that minute
+                    double a = s0 + p * len / 60, b = s0 + (p + 1) * len / 60, m0 = Math.ceil(a / 60) * 60;
+                    if (m0 < b && u.minute(m0) == 4) held++;
+                    else if (m0 < b) bad++;
+                }
+                check("#660 watch: a night of " + len + " s starting " + off + " s past the minute reads each of the 60 wake positions at exactly one minute", bad == 0 && held > 0);
+            }
+        }
         check("#660 watch: a two minute step is read as drawn too",
                 new app.openring.core.BothStages.Row(W, new int[] {2, 4, 2}, s, s + 360, false).minute(s + 240) == 2);
         // the ring: 30 s steps, a 30 s wake in the second half of a minute still reads awake at the minute it rounds to
@@ -988,7 +1009,7 @@ java.time.ZonedDateTime first = java.time.ZonedDateTime.of(2026, 10, 25, 2, 10, 
     /** #661: the chips' box takes the legend's visibility from {@code ChartDevices.legend}, with the chart's {@code rows}. */
     static void legendPin661() throws Exception {
         String v = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/app/openring/ui/BothViews.java")), "UTF-8");
-        check("#661 the legend follows the core rule with rows", v.contains("int lg = ChartDevices.legend(l.both() ? ChartDevices.BOTH : ChartDevices.MAIN, rows);")
+        check("#661 the legend follows the core rule with rows", v.contains("int lg = ChartDevices.legend(l.shown, rows);")
                 && v.contains("lg == ChartDevices.LEGEND_SHOWN ? View.VISIBLE : lg == ChartDevices.LEGEND_ROOM ? View.INVISIBLE : View.GONE")
                 && !v.contains("legend.setVisibility(l.both() ? View.VISIBLE : View.INVISIBLE)"));
     }

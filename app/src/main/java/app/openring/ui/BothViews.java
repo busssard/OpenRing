@@ -85,7 +85,7 @@ final class BothViews {
                 holder.removeAllViews();
                 BothDevices.Lines l = BothDevices.lines(k, true, main, ring, watch);
                 holder.addView(draw.chart(l), Ui.sized(c, -1, heightsDp[l.shown]));
-                int lg = ChartDevices.legend(l.both() ? ChartDevices.BOTH : ChartDevices.MAIN, rows);
+                int lg = ChartDevices.legend(l.shown, rows);
                 legend.setVisibility(lg == ChartDevices.LEGEND_SHOWN ? View.VISIBLE : lg == ChartDevices.LEGEND_ROOM ? View.INVISIBLE : View.GONE);
             }
         };
