@@ -40,6 +40,9 @@ java $JAVA_OPTS -cp "$OUT" MonthGridTest
 # Trends, phase 2 (issue #374): did something change, the events on the time axis, on lines of their own
 javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/TrendChangeTest.java
 java $JAVA_OPTS -cp "$OUT" TrendChangeTest
+# Garmin watches, phase 1 (issue #570): FIT's check sum, times and decoder, Garmin's allow list, on lines of their own
+javac -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/java/GarminTest.java
+java $JAVA_OPTS -cp "$OUT" GarminTest
 # the emulator CI scripts: publishing the screenshots, the identical shot check (issues #57, #160)
 bash tests/test_ci_scripts.sh
 # the sleep sound detector (issue #380), compiled on its own line so other new suites never touch the same line

@@ -1,9 +1,9 @@
 # Roadmap
 
-**Goal:** an open source, local hub for physical and mental health, and *the* open app for health trackers:
-**one ring to track them all** (owner, 8 December). Every ring, watch and band that can be read without its maker's
-cloud is read on your phone, every note stays there, and the app turns them into a few clear answers that anyone can
-read. What is known about each device's protocol lives in [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
+**Goal:** an open source, local hub for physical and mental health, and the best hub for local fitness trackers: every
+ring, watch and band that can be read without its maker's cloud. **One ring to track them all** (owner, 8 and 27
+December): each is read on your phone, every note stays there, and the app turns them into a few clear answers that
+anyone can read. What is known about each device's protocol lives in [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
 
 **Principles**
 * Local only: no account, no cloud, no tracking. Backups go where you choose.

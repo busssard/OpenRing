@@ -1,5 +1,6 @@
 package app.openring.core.rings;
 
+import java.text.Normalizer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,8 @@ public enum RingFamily {
     ZEPP("Zepp (Amazfit)", "an Amazfit ring (Zepp)"),
     LEFUN("Lefun family", "a ring of the Lefun family"),
     VIATOM("Viatom (Wellue O2Ring)", "a Viatom or Wellue ring (O2Ring)"),
+    /** A Garmin watch (issue #570, phase 1): named only, nothing is read from it yet; its line points to issue 570. */
+    GARMIN("Garmin", "a Garmin watch"),
     UNKNOWN("not known", null);
 
     /** The family as the report names it ("Looks like: ..."). */
@@ -44,6 +47,9 @@ public enum RingFamily {
     /** The issue where reports of other rings are collected. */
     public static final int ISSUE = 418;
 
+    /** The issue where reports of Garmin watches are collected (the design round of the Garmin driver). */
+    public static final int GARMIN_ISSUE = 570;
+
     /** Words in a name that mean a Withings watch (anywhere in the name, any case). */
     static final String[] WITHINGS_WORDS = {"withings", "steel", "activit", "scanwatch", "hwa0"};
 
@@ -58,6 +64,26 @@ public enum RingFamily {
     public static final String SAMSUNG_SERVICE = "00001b1b-0000-1000-8000-00805f9b34fb";
     public static final String LEFUN_SERVICE = "000018d0-0000-1000-8000-00805f9b34fb";
     public static final String VIATOM_SERVICE = "14839ac4-7d7e-415c-9a42-167340cf2339";
+    /**
+     * The service of the newer Garmin watches, on which the Multi Link multiplexer runs (docs/PROTOCOLS.md 6.4). The older
+     * generation uses other characteristics whose UUIDs our sources do not name, so it is found by its name words only
+     * (assumed: the same model names advertise on both generations).
+     */
+    public static final String GARMIN_SERVICE = "6a4e2800-667b-11e3-949a-0800200c9a66";
+    /**
+     * Garmin's model lines whose names are not ordinary words: one of them alone names a Garmin (whole word, or with digits
+     * after it: "Forerunner 265", "fenix7x"; any case, accents ignored). Assumed from Garmin's model names: no advertisement
+     * of a real watch was seen yet.
+     */
+    static final String[] GARMIN_WORDS = {"garmin", "forerunner", "fenix", "vivoactive", "vivosmart", "vivomove", "vivofit", "quatix", "tactix"};
+    /**
+     * Garmin's model lines whose names are ordinary words or names ("Galaxy S7 edge", "Lily's iPhone", "Instinct"): they
+     * name a Garmin only with a second sign, Garmin's company id in the maker data of the scan (review of #659). Garmin's
+     * service or "Garmin" as the maker read from Device Information name it on their own.
+     */
+    static final String[] GARMIN_MODEL_WORDS = {"edge", "lily", "approach", "descent", "instinct", "venu", "epix", "enduro", "marq"};
+    /** Garmin's Bluetooth company id in maker data (Garmin International in the Bluetooth SIG list; assumed, not seen on a watch yet). */
+    public static final int GARMIN_COMPANY_ID = 0x0087;
     /** The maker name RingConn rings give. */
     static final String RINGCONN_MAKER = "jz_tech";
 
@@ -100,15 +126,25 @@ public enum RingFamily {
         if (s.equals(SAMSUNG_SERVICE)) return SAMSUNG;
         if (s.equals(LEFUN_SERVICE)) return LEFUN;
         if (s.equals(VIATOM_SERVICE)) return VIATOM;
+        if (s.equals(GARMIN_SERVICE)) return GARMIN;
         return null;
     }
 
     /**
      * The family of a device. A service is the strongest sign, so the services come first (the Withings service before
      * the others), then the maker name, then the names: Withings' words, Oura, then the other families (review of #430:
-     * a "Steel R02" with the QRing service is a QRing ring, not a watch). {@code services} and {@code maker} may be null.
+     * a "Steel R02" with the QRing service is a QRing ring, not a watch), and last a distinctive Garmin word or "Garmin"
+     * as the maker (issue #570; its service counts with the other services). {@code services} and {@code maker} may be null.
      */
     public static RingFamily of(String name, List<String> services, String maker) {
+        return of(name, services, maker, false);
+    }
+
+    /**
+     * {@link #of(String, List, String)} with one more sign: {@code garminCompany} is true when the scan's maker data carries
+     * {@link #GARMIN_COMPANY_ID}; with it, a Garmin model word that is also an ordinary word names a Garmin too.
+     */
+    public static RingFamily of(String name, List<String> services, String maker, boolean garminCompany) {
         for (String s : nz(services)) if (withingsService(s)) return WITHINGS;
         for (String s : nz(services)) {
             RingFamily f = byService(s);
@@ -125,12 +161,58 @@ public enum RingFamily {
         if (low.contains("galaxy ring")) return SAMSUNG;
         if (low.contains("helio")) return ZEPP;
         if (low.contains("o2ring")) return VIATOM;
+        // last, so every family found before still wins where it did (issue #570)
+        if (garminName(name) || maker != null && maker.toLowerCase(Locale.ROOT).contains("garmin")) return GARMIN;
+        if (garminCompany && garminModel(name)) return GARMIN; // an ordinary word needs Garmin's company id too (review of #659)
         return UNKNOWN;
     }
 
-    /** True for every family except Withings, Oura and unknown: the rings Open Ring cannot read yet. */
+    /**
+     * True when the name means a Garmin watch on its own: a word of the name is one of {@link #GARMIN_WORDS}, alone or
+     * followed by digits ("fenix7"), in any case and with accents ignored. Checked after every other family's name rule,
+     * so those still win where they did. A word that only starts like one ("Forerunners") is not a Garmin.
+     */
+    public static boolean garminName(String name) {
+        return hasWord(name, GARMIN_WORDS);
+    }
+
+    /** True when the name holds one of the ordinary word model names ({@link #GARMIN_MODEL_WORDS}), by the same word rule. */
+    public static boolean garminModel(String name) {
+        return hasWord(name, GARMIN_MODEL_WORDS);
+    }
+
+    private static boolean hasWord(String name, String[] words) {
+        if (name == null) return false;
+        String n = Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        for (String word : n.split("[^a-z0-9]+")) {
+            for (String w : words) {
+                if (!word.startsWith(w)) continue;
+                String rest = word.substring(w.length());
+                if (rest.isEmpty() || rest.matches("\\d+[a-z]{0,2}")) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True for every family except Withings, Oura and unknown: the rings (and the Garmin watch, issue #570) Open Ring
+     * cannot read yet. Their reports hold names and layout only, never a message.
+     */
     public boolean otherRing() {
-        return this != WITHINGS && this != OURA && this != UNKNOWN;
+        switch (this) {
+            case WITHINGS:
+            case OURA:
+            case UNKNOWN:
+                return false;
+            case GARMIN: // a watch, but checked like a ring: looked at, never listened to (issue #570, phase 1)
+            default:
+                return true;
+        }
+    }
+
+    /** The issue a report of this family goes to: 570 for a Garmin watch, 418 for every other device. */
+    public int issue() {
+        return this == GARMIN ? GARMIN_ISSUE : ISSUE;
     }
 
     /** The Oura ring's line: Open Ring reads it already. */
@@ -152,6 +234,9 @@ public enum RingFamily {
             case ZEPP:
                 return "This looks like " + what + ". Open Ring cannot read it: its key comes only from Zepp's servers, and Open Ring "
                         + "never goes online. The report still helps, add it to issue " + ISSUE + " on GitHub.";
+            case GARMIN:
+                return "This looks like " + what + ". Open Ring cannot read it yet. Copy the report and add it to issue " + GARMIN_ISSUE
+                        + " on GitHub.";
             default:
                 return "This looks like " + what + ". Open Ring cannot read it yet. Copy the report and add it to issue " + ISSUE
                         + " on GitHub, so we can build it.";

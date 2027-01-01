@@ -162,7 +162,7 @@ public final class WatchCheck {
             s = new ArrayList<String>(s);
             s.add(RingFamily.OURA_SERVICE);
         }
-        return RingFamily.of(f.name, s, null);
+        return RingFamily.of(f.name, s, null, f.garminMaker);
     }
 
     /** Said instead of an outcome for the Oura ring: the check does not connect to it (review of #430). */
@@ -185,7 +185,7 @@ public final class WatchCheck {
     public static void settle(Found f, Report r) {
         List<String> all = new ArrayList<String>(f.services);
         for (Service s : r.services) if (!all.contains(s.uuid)) all.add(s.uuid);
-        r.family = r.listen ? RingFamily.WITHINGS : RingFamily.of(f.name, all, r.manufacturer);
+        r.family = r.listen ? RingFamily.WITHINGS : RingFamily.of(f.name, all, r.manufacturer, f.garminMaker);
     }
 
     // ---------------------------------------------------------------- names
@@ -270,6 +270,11 @@ public final class WatchCheck {
         public final List<String> services = new ArrayList<String>();
         /** True when the advertisement carries maker data under Oura's company id ({@link Protocol#COMPANY_ID}). */
         public boolean ouraMaker;
+        /**
+         * True when the advertisement carries maker data under Garmin's company id ({@link RingFamily#GARMIN_COMPANY_ID}):
+         * the second sign a Garmin model name that is also an ordinary word needs (issue #570, review of #659).
+         */
+        public boolean garminMaker;
 
         public Found(String address, String name, int rssi) {
             this.address = address;

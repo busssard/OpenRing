@@ -82,6 +82,10 @@ uses one fact from the description of Gadgetbridge's ScanWatch pull request (Cod
 7266, AGPL): its watches show the Withings service with other numbers in its fourth group, so every
 set is tried. Facts only, written in our own words and implemented anew. No code taken.
 
+The Garmin watch support (core/garmin, the Garmin rules of core/rings, issue #570) is written from public descriptions
+of the FIT format and of Garmin's GFDI protocol (docs/PROTOCOLS.md 6.4), in our own words and implemented anew. No code
+taken from Garmin's FIT SDK, Gadgetbridge or any other project.
+
 Code copied from AGPL or GPL projects
 -------------------------------------
 

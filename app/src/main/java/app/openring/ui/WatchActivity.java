@@ -338,6 +338,8 @@ public final class WatchActivity extends Activity {
             if (uuids != null) for (ParcelUuid u : uuids) f.service(u.getUuid().toString());
             // Oura's maker data, as RingScanner.isOura reads it: the person's own ring is named, never connected to
             if (rec != null && rec.getManufacturerSpecificData(app.openring.core.Protocol.COMPANY_ID) != null) f.ouraMaker = true;
+            // Garmin's maker data: the second sign for a Garmin model name that is also an ordinary word (issue #570)
+            if (rec != null && rec.getManufacturerSpecificData(app.openring.core.rings.RingFamily.GARMIN_COMPANY_ID) != null) f.garminMaker = true;
         }
     }
 
@@ -398,6 +400,7 @@ public final class WatchActivity extends Activity {
                 WatchCheck.Found c = new WatchCheck.Found(f.address, f.name, f.rssi);
                 for (String s : f.services) c.service(s);
                 c.ouraMaker = f.ouraMaker;
+                c.garminMaker = f.garminMaker;
                 all.add(c);
             }
         }
