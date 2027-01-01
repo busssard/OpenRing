@@ -1892,7 +1892,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
         small(layoutCard, "Rearrange tiles", Ui.SLEEP, new Runnable() {
             @Override
             public void run() {
-                startActivity(new Intent(SettingsActivity.this, MainActivity.class).putExtra("edit_layout", true)
+                startActivity(Trusted.mark(SettingsActivity.this, new Intent(SettingsActivity.this, MainActivity.class)).putExtra("edit_layout", true)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 finish();
             }
@@ -2833,7 +2833,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
 
     /** Show the tour again (issue #453): the main screen opens it at its first step. */
     void showTour() {
-        startActivity(new Intent(this, MainActivity.class).putExtra("tour", 0).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        startActivity(Trusted.mark(this, new Intent(this, MainActivity.class)).putExtra("tour", 0).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
 
