@@ -10,8 +10,8 @@ today; this page is for whoever builds the next driver.
 * Copying code: Open Ring is AGPL 3.0 or later from #653 on, so code under AGPL 3.0, GPL 3.0, GPL 2.0 or later, LGPL,
   MIT, Apache 2.0 or BSD (2 or 3 clause) may be copied (for example from Gadgetbridge and OpenStrap, both AGPL 3.0): keep the file's
   own copyright header and add the project to [NOTICE](../NOTICE) (project, link, license, copyright line, files).
-  Code with no license, a noncommercial license (PolyForm Noncommercial) or GPL 2.0 only or the old 4 clause BSD (neither can be
-  combined with AGPL 3.0) still gives facts only: UUIDs, message numbers and byte layouts, in our own words.
+  Code with no license, a noncommercial license (PolyForm Noncommercial), GPL 2.0 only code or 4 clause BSD code (the last
+  two cannot be combined with AGPL 3.0) still gives facts only: UUIDs, message numbers and byte layouts, in our own words.
 * A device is only "tested" once someone wore it with Open Ring ([DEVICES.md](DEVICES.md) links the proof).
 * New findings go here (with the source and the date), so the next session does not search again.
 * The Device check (Settings, Watch, *Check a ring or watch*, nightly only) makes a report that helps fill the gaps for
@@ -23,7 +23,7 @@ then watches and bands (8 December 2026): Withings ScanWatch family, WHOOP, Fitb
 Research for issue #418, 19 November 2026. Research only, no app code. Every protocol claim has a source link.
 "Unknown" means I found nothing public, not that it is impossible.
 
-How to read the licenses: Gadgetbridge is AGPL 3.0 ([LICENSE in the mirror](https://github.com/Freeyourgadget/Gadgetbridge)). Since #653 Open Ring is AGPL 3.0 or later too, so code from Gadgetbridge, from GPL 3.0 or GPL 2.0 or later projects and from MIT, Apache 2.0 or BSD (2 or 3 clause) projects may be copied, with the file's own copyright header kept and the project listed in [NOTICE](../NOTICE). Code with a noncommercial license (PolyForm Noncommercial), GPL 2.0 only and 4 clause BSD code (neither can be combined with AGPL 3.0) and repositories without a license still give facts only (UUIDs, opcodes, byte layouts), written in our own words. The notes on this page were written before #653, so where they say "facts only" next to AGPL or GPL, that is what was done then, not a limit now.
+How to read the licenses: Gadgetbridge is AGPL 3.0 ([LICENSE in the mirror](https://github.com/Freeyourgadget/Gadgetbridge)). Since #653 Open Ring is AGPL 3.0 or later too, so code from Gadgetbridge, from GPL 3.0, GPL 2.0 or later and LGPL projects and from MIT, Apache 2.0 or BSD (2 or 3 clause) projects may be copied, with the file's own copyright header kept and the project listed in [NOTICE](../NOTICE). Code with a noncommercial license (PolyForm Noncommercial), GPL 2.0 only code, 4 clause BSD code (the last two cannot be combined with AGPL 3.0) and repositories without a license still give facts only (UUIDs, opcodes, byte layouts), written in our own words. The notes on this page were written before #653, so where they say "facts only" next to AGPL or GPL, that is what was done then, not a limit now.
 
 Prices: CHF from galaxus.ch where I could see them (19 November 2026), otherwise the launch price in the source. Popularity is a rough judgement from shop listings and press, not sales figures (none are public).
 
