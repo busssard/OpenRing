@@ -344,14 +344,15 @@ public final class GattLink implements RingClient.Link {
 
     @Override
     public synchronized void write(byte[] data) throws IOException {
-        if (!connected) throw new IOException("ring disconnected");
+        // its own text: nothing went out, unlike a drop while the acknowledgement is awaited (review of #622)
+        if (!connected) throw new IOException(LinkWait.NOT_CONNECTED);
         writeAcks.clear();
         boolean started = false;
         for (int attempt = 0; attempt < 5 && !started; attempt++) {
             started = Gatt.startWrite(gatt, writeChar, data);
             if (!started) SystemClock.sleep(60);
         }
-        if (!started) throw new IOException("Bluetooth stack refused the write");
+        if (!started) throw new IOException(LinkWait.REFUSED_WRITE);
         try {
             // a link that drops while the answer is awaited ends the write at once (issue #231)
             Integer st = LinkWait.poll(writeAcks, TimeUnit.SECONDS.toMillis(6), up, LinkWait.DROPPED);

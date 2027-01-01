@@ -56,6 +56,10 @@ TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sql
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TrendsPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" ExportPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" EffectPipelineTest
+# the ring key when the Keystore fails (issue #550), with a made up AndroidKeyStore provider, on lines of its own
+# (after EffectPipelineTest, away from the lines other open pull requests add)
+javac -nowarn -source 8 -target 8 -Xlint:-options -cp "$OUT" -d "$OUT" tests/pipeline/KeySealPipelineTest.java
+TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" KeySealPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" TempPipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" RestorePipelineTest
 TZ=Europe/Zurich java -Djava.io.tmpdir="$RUN/tmp" $JAVA_OPTS -cp "$OUT:$DEPS/sqlite-jdbc.jar" UnreadablePipelineTest

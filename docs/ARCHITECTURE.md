@@ -59,7 +59,9 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
 * Framing: `tag | length | payload`, little endian. Extended operations sit under tag `0x2f`.
 * Authentication: the app asks for a nonce (`2f 01 2b`), the ring replies with 15 bytes, and the app
   answers with the nonce padded to 16 bytes and encrypted with the 16 byte key (AES/ECB, `2f 11 2d`). Pairing a reset ring writes a new key (`24 10 <key>`).
-  The key is stored encrypted with an Android Keystore key (`Prefs`). The Keystore key does not move with a phone to
+  The key is stored encrypted with an Android Keystore key (`Prefs`, `core/KeySeal`), only once the encrypted key reads
+  back the same. When the Keystore fails the key is kept readable as `plain:<hex>` (never lost, a lost key locks the person
+  out of the ring) and encrypted at the next sync once it works (`Prefs.sealPlainKey`, issue #550). The Keystore key does not move with a phone to
   phone transfer, so a stored key can be unreadable (`core/KeyState`, issue #199): that is not "no key". The main
   screen says so and leads to Setup, no sync starts, and the stored key is never deleted or overwritten for it; only a
   key the ring accepted, a restore or "Use a different key or ring" replace it. `KeyState.NO_RING` is "no ring by choice"
@@ -97,6 +99,16 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
   just before that commit (a limit: if that commit then fails, the history is gone while the old key stays).
   Setup shows the kept key in a card ("Key from your last try", with the ring's serial), Settings, Key and backup too. While `pair_unseen` is set the main screen opens Setup on the key page; leaving
   that page (Start syncing, Copy key, Back) clears it, and so does clearing the key.
+  Factory reset (#574, review of #622): `RingClient.factoryReset` throws "factory reset not sent" when the write never
+  went out (stopped, link down before the write, the stack refused it) and "factory reset not confirmed" when it went out
+  but was not acknowledged; in both cases the phone keeps key, set up and epoch. After a confirmed write the old key
+  becomes the kept key marked `pending_key_reset` (`Prefs.keepAfterReset`; not when a kept key of another ring is there).
+  When that write fails (storage full) the saved key and set up stay, and the next sync says the ring was reset. An
+  interrupt while waiting after the acknowledged write counts as a reset. "Pair and create a new key" first tries that
+  key on the same ring: it works (the ring was not reset), the ring pairs with it; "factory reset" or "wrong key", the
+  kept key goes and a new key is made and kept before it is written. A ring that was not reset is read again from
+  cursor 0 under the new epoch: the events it sends again are ignored by `UNIQUE(tag, ds, body)` (see #578), so no
+  event or night is stored twice; only the events after the old cursor are new.
 * History: the ring keeps events (tag `0x41` and up) with a per boot decisecond counter. `RingClient`
   drains them in batches (extended `2f 0c 41`, or legacy GetEvent `0x10` on firmware that lacks it,
   like Ring 4 fw 2.6.7), with safeguards against replays, reboots and lost links. A cursor in `Db.kv`

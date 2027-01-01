@@ -15,6 +15,9 @@ public final class SettingsBlocks {
     /** Titles of the blocks' headers. */
     public static final String RING_TITLE = "Ring", WATCH_TITLE = "Watch", PHONE_TITLE = "Phone";
 
+    /** The button in the Ring block that forgets the key and opens Setup; error texts name it (issue #605). */
+    public static final String USE_OTHER_RING = "Use a different key or ring";
+
     /**
      * The block that holds the card named by the {@code settings} extra ({@code top}, {@code blocks}, {@code period},
      * {@code ring} (the Ring block itself, from Today's battery row), {@code stages}, {@code watch}, {@code phone}, {@code sounds} (sleep sounds in the Phone block, issue #380), {@code screen}, {@code games}, {@code backups} or {@code advanced}); NONE for a card
