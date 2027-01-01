@@ -958,6 +958,8 @@ public class PipelineTest {
         watchReaders();
         routes251();
         both505();
+        // the demo shows the Ring, Watch and Both chips (tutorial run, the Demo lines of #547 and #568), apart from real data
+        bothChartsDemo547();
         startDevices373();
         phoneMovedReview();
         watchOnlyBackupReview();
@@ -16284,6 +16286,85 @@ public class PipelineTest {
         db251NoWatch(demo);
         check("#505 Data check: no line without a watch row", app.openring.data.ShownNights.bothLine(demo, today, z).isEmpty(), null);
         app.openring.data.Prefs.of(c).setDemo(false);
+        clean254();
+    }
+
+    /**
+     * The demo shows the charts of ring and watch worn together (tutorial run, the "Demo: needs showing" lines of #547 and #568):
+     * on yesterday, the day screens.sh pins, and on most of the week before, Body's Heart rate today, Sleep's Heart rate and Sleep
+     * depth through the night each have data from both devices, so their chips show and Both draws two lines (two rows of
+     * stages). The demo's chart choices stay its own, and entering the demo leaves the real file and the person's choices as
+     * they were.
+     */
+    static void bothChartsDemo547() throws Exception {
+        Context c = phone254("openring-both547-demo");
+        app.openring.data.Prefs p = app.openring.data.Prefs.of(c);
+        p.setChartsReal("body", "heart rate today=ring");
+        Db real = Db.get(c);
+        String realBefore = real.fileName + "|" + real.count(EVENTS_SUM) + "|" + real.count(NIGHTS_SUM) + "|" + real.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(real);
+        // the same clock as both505: never inside the demo watch's night in progress
+        java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
+        if (clock.getHour() >= 22) clock = clock.withHour(22).withMinute(0).withSecond(0).withNano(0);
+        else if (clock.getHour() < 7) clock = clock.minusDays(1).withHour(22).withMinute(0).withSecond(0).withNano(0);
+        LocalDate today = clock.toLocalDate();
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        int dayBoth = 0, nightBoth = 0, stagesBoth = 0;
+        boolean yesterday = false, twoLines = false, twoRows = false;
+        try {
+            app.openring.data.Demo.enter(c, null, today, clock.toEpochSecond());
+            Db demo = Db.get(c);
+            check("#547 demo (test setup): the demo file is shown", Db.DEMO.equals(demo.fileName), demo.fileName);
+            for (int k = 1; k <= 7; k++) {
+                LocalDate d = today.minusDays(k);
+                JSONObject main = null;
+                List<JSONObject> around = new ArrayList<JSONObject>();
+                for (String js : demo.nightsJson(d.minusDays(1).toString(), d.plusDays(1).toString(), false)) {
+                    JSONObject o = Json.parse(js);
+                    around.add(o);
+                    if (o.optBoolean("main") && d.toString().equals(o.optString("day"))) main = o;
+                }
+                double ds = d.atStartOfDay(z).toEpochSecond(), de = d.plusDays(1).atStartOfDay(z).toEpochSecond();
+                app.openring.core.MainDevice.Ring ring = app.openring.data.WatchStore.ringDay(Json.parse(demo.dayJson(d.toString())), main, around, ds, de);
+                app.openring.core.MainDevice.Watch w = app.openring.data.WatchStore.window(demo, ds - 86400, de);
+                // the demo's main device is the ring, as SleepPage and BodyPage read it
+                app.openring.core.MainDevice.Day day = app.openring.core.MainDevice.of(app.openring.core.MainDevice.RING, d, ds, de, z, ring, w);
+                boolean dh = app.openring.core.BothDevices.bothDayHeart(day);
+                app.openring.core.analysis.TS ringNight = main == null ? new app.openring.core.analysis.TS() : Json.series(main.optJSONArray("hr_series"));
+                boolean nh = main != null && app.openring.core.BothDevices.bothNightHeart(Json.d(main, "start"), Json.d(main, "end"), ringNight, day.otherNight, day.otherNightHeart);
+                app.openring.core.BothStages.Row rr = main == null ? null : new app.openring.core.BothStages.Row(app.openring.core.MainDevice.RING, Json.stages(main),
+                        Json.d(main, "start"), Json.d(main, "end"), false);
+                app.openring.core.BothStages.Row wr = day.otherNight == null ? null
+                        : new app.openring.core.BothStages.Row(app.openring.core.MainDevice.WATCH, day.otherNight.stages, day.otherNight.start, day.otherNight.end, false);
+                boolean sh = app.openring.core.BothStages.both(rr, wr);
+                if (dh) dayBoth++;
+                if (nh) nightBoth++;
+                if (sh) stagesBoth++;
+                if (k == 1) {
+                    yesterday = dh && nh && sh;
+                    app.openring.core.BothDevices.Lines l = app.openring.core.BothDevices.lines(app.openring.core.ChartDevices.BOTH, dh, null,
+                            app.openring.core.BothDevices.dayHeart(day, app.openring.core.MainDevice.RING), app.openring.core.BothDevices.dayHeart(day, app.openring.core.MainDevice.WATCH));
+                    twoLines = l.both() && l.a.size() > 20 && l.b.size() > 10;
+                    app.openring.core.BothStages.Plan plan = sh ? app.openring.core.BothStages.plan(app.openring.core.ChartDevices.BOTH, true, false, rr, wr) : null;
+                    twoRows = plan != null && plan.both() && plan.top.device == app.openring.core.MainDevice.RING && plan.bottom.device == app.openring.core.MainDevice.WATCH;
+                }
+            }
+            System.out.println("    #547 demo: of the 7 days before today, " + dayBoth + " with both heart rates, " + nightBoth + " nights with both, " + stagesBoth + " with both stages");
+            check("#547 demo: yesterday (the screens.sh day) shows the chips on Heart rate today, the night's Heart rate and Sleep depth", yesterday, null);
+            check("#547 demo: Both draws two heart rate lines on yesterday's Body chart", twoLines, null);
+            check("#568 demo: Both draws the ring's stages above the watch's on yesterday's night chart", twoRows, null);
+            check("#547 demo: most days of the week before show the chips", dayBoth >= 6 && nightBoth >= 6 && stagesBoth >= 6, dayBoth + " " + nightBoth + " " + stagesBoth);
+            check("#547 demo: the demo starts on Main device, the person's choice is not shown", p.charts("body") == null, p.charts("body"));
+            // a chip tapped in the demo (what screens.sh does) is the demo's choice only
+            p.setCharts("body", "heart rate today=both");
+            p.setCharts("sleep", "heart rate=both|sleep depth through the night=both");
+            check("#547 demo: a chip in the demo keeps the person's choices", "heart rate today=ring".equals(p.chartsReal("body")) && p.chartsReal("sleep") == null, p.chartsReal("body"));
+        } finally {
+            app.openring.data.Demo.leave(c);
+        }
+        real = Db.get(c);
+        String realAfter = real.fileName + "|" + real.count(EVENTS_SUM) + "|" + real.count(NIGHTS_SUM) + "|" + real.count("SELECT COUNT(*) FROM days") + "|" + watchRows251(real);
+        check("#547 demo: the real file is untouched by the demo (events, nights, days, watch tables)", Db.REAL.equals(real.fileName) && realBefore.equals(realAfter), realBefore + " / " + realAfter);
+        check("#547 demo: after the demo the person's chart choices are back, none of the demo's", "heart rate today=ring".equals(p.charts("body")) && p.charts("sleep") == null, p.charts("body") + " " + p.charts("sleep"));
         clean254();
     }
 
