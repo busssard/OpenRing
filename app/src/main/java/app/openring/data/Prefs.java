@@ -34,8 +34,8 @@ public final class Prefs {
      */
     public String intentKey() {
         String k = sp.getString("intent_key", null);
-        if (k != null && k.length() >= 32) return k;
-        byte[] b = new byte[16];
+        if (k != null && k.length() >= app.openring.core.LaunchExtras.KEY_LENGTH) return k;
+        byte[] b = new byte[app.openring.core.LaunchExtras.KEY_LENGTH / 2];
         new java.security.SecureRandom().nextBytes(b);
         StringBuilder h = new StringBuilder();
         for (byte x : b) h.append(String.format("%02x", x & 0xff));

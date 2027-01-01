@@ -6815,6 +6815,12 @@ public class CoreTest {
         check("#604 another app's intent is not", !LaunchExtras.trusted("app.openring.ui.MainActivity", null, own)
                 && !LaunchExtras.trusted("app.openring.ui.MainActivity", "guess", own) && !LaunchExtras.trusted(null, "", own)
                 && !LaunchExtras.trusted("app.openring.ui.MainActivity", own.substring(0, 31) + "0", own));
+        check("#604 a key shorter than KEY_LENGTH trusts nothing (review of ad2af2b)", own.length() == LaunchExtras.KEY_LENGTH
+                && !LaunchExtras.trusted("x", own.substring(0, LaunchExtras.KEY_LENGTH - 1), own.substring(0, LaunchExtras.KEY_LENGTH - 1))
+                && LaunchExtras.trusted("x", own, own));
+        String prefs = src("app/src/main/java/app/openring/data/Prefs.java");
+        check("#604 Prefs makes and keeps the key by the same length", prefs.contains("k.length() >= app.openring.core.LaunchExtras.KEY_LENGTH")
+                && prefs.contains("new byte[app.openring.core.LaunchExtras.KEY_LENGTH / 2]"));
         check("#604 no key on this phone trusts nothing but the test entry", !LaunchExtras.trusted("x", "", "") && !LaunchExtras.trusted("x", null, null));
         check("#604 a tab and a day are open to everyone", LaunchExtras.obeyed("tab", false) && LaunchExtras.obeyed("day", false));
         check("#604 demo and the recording are not", !LaunchExtras.obeyed("demo", false) && !LaunchExtras.obeyed("sounds_start", false)
@@ -6831,6 +6837,14 @@ public class CoreTest {
         // every intent this app makes for the main screen with an extra beyond the open ones carries the key: every source
         // file that names MainActivity.class is looked at, so a new one cannot be missed (review of f02cef0)
         java.util.List<String> unmarked = new java.util.ArrayList<String>(), scanned = new java.util.ArrayList<String>();
+        // the protected extras are the ones the main screen reads beyond the open ones; a file that names MainActivity.class and
+        // puts one of them without any Trusted.mark( is flagged too, so an intent kept in a variable is caught (review of ad2af2b)
+        java.util.Set<String> guarded = new java.util.TreeSet<String>();
+        java.util.regex.Matcher read = java.util.regex.Pattern.compile("(?:get[A-Za-z]*Extra|hasExtra)\\(\"([a-z_]+)\"")
+                .matcher(main);
+        while (read.find()) if (!LaunchExtras.OPEN.contains(read.group(1))) guarded.add(read.group(1));
+        check("#604 the protected extras are read from the main screen", guarded.contains("demo") && guarded.contains("sounds_start")
+                && guarded.contains("live") && !guarded.contains("tab") && !guarded.contains("day"), guarded);
         java.util.List<java.nio.file.Path> sources = new java.util.ArrayList<java.nio.file.Path>();
         java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(new java.io.File("app/src/main/java").toPath());
         try {
@@ -6855,6 +6869,10 @@ public class CoreTest {
                 int at = m.start();
                 boolean marked = code.lastIndexOf("Trusted.mark(", at) > Math.max(code.lastIndexOf(";", at), code.lastIndexOf("{", at));
                 if (!closed && !marked) unmarked.add(f + " at " + at);
+            }
+            if (!code.contains("Trusted.mark(")) {
+                java.util.regex.Matcher any = java.util.regex.Pattern.compile("putExtra\\(\"([a-z_]+)\"").matcher(code);
+                while (any.find()) if (guarded.contains(any.group(1))) unmarked.add(f + " puts " + any.group(1) + " without Trusted.mark");
             }
         }
         check("#604 the scan finds the files that make intents for the main screen", scanned.containsAll(java.util.Arrays.asList("ui/SetupActivity.java",

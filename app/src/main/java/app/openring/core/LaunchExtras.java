@@ -19,6 +19,9 @@ public final class LaunchExtras {
     /** The extra holding this app's own key on the intents it makes. */
     public static final String KEY = "openring_key";
 
+    /** The length of this app's key (16 random bytes in hex): a shorter stored key is made again, a shorter one trusts nothing. */
+    public static final int KEY_LENGTH = 32;
+
     /** The test entry's class (an alias of the main screen that needs android.permission.DUMP, which the shell has). */
     public static final String TEST_ENTRY = "app.openring.ui.TestEntry";
 
@@ -28,7 +31,7 @@ public final class LaunchExtras {
      */
     public static boolean trusted(String component, String sent, String own) {
         if (TEST_ENTRY.equals(component)) return true;
-        return sent != null && own != null && own.length() >= 16 && constantEquals(sent, own);
+        return sent != null && own != null && own.length() >= KEY_LENGTH && constantEquals(sent, own);
     }
 
     /** Compares without stopping at the first difference. */
