@@ -109,6 +109,7 @@ public final class SyncService extends Service implements RingManager.Listener {
                     RingManager.SyncResult res = null;
                     try {
                         res = RingManager.get(SyncService.this).syncBlocking();
+                        AfterSync.run(SyncService.this);
                     } catch (Throwable e) {
                         // the app goes on and the failure notice says it (issue #334); the class and place only, as syncBlocking stores it
                         res = new RingManager.SyncResult();

@@ -3001,6 +3001,7 @@ public final class SettingsActivity extends Activity implements RingManager.List
                     return;
                 }
                 RingManager.get(app).log("all local data deleted");
+                ScoreWidget.refresh(app);
                 Toast.makeText(app, "Deleted", Toast.LENGTH_LONG).show();
                 if (shown) {
                     s.preview = null; // the deleted night is not shown again while the preview is read

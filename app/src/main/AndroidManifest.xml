@@ -93,6 +93,19 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name="app.openring.ui.games.GamesActivity" android:exported="false" android:screenOrientation="portrait" />
 
+        <!-- the home screen widget with the scores -->
+        <receiver
+            android:name="app.openring.ui.ScoreWidget"
+            android:exported="false"
+            android:label="Scores">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_scores" />
+        </receiver>
+
         <service
             android:name="app.openring.sync.SyncService"
             android:exported="false"
