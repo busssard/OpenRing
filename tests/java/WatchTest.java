@@ -3741,8 +3741,15 @@ public class WatchTest {
         ok = plain(app.openring.core.DeviceHistory.FROM_WATCH) && plain(app.openring.core.DeviceHistory.FROM_PHONE) && plain(times);
         for (String s : app.openring.ui.Explain.historyTexts()) ok &= plain(s) && !s.isEmpty();
         check("history: texts plain, no dashes as punctuation", ok);
-        check("history: clock minutes of a moment", app.openring.core.DeviceHistory.clockMin(at(DS_DAY, 23, 12, z), z) == 23 * 60 + 12
-                && Double.isNaN(app.openring.core.DeviceHistory.clockMin(Double.NaN, z)));
+        // the texts under the charts are the ones under the dials, word for word as before
+        check("history: the texts under the charts", app.openring.core.DeviceHistory.FROM_WATCH.equals("From your watch")
+                && app.openring.core.DeviceHistory.FROM_PHONE.equals("From this phone's steps")
+                && app.openring.core.DeviceHistory.FROM_WATCH.equals(app.openring.core.DeviceScores.FROM_WATCH) && app.openring.core.DeviceHistory.FROM_PHONE.equals(app.openring.core.DeviceScores.FROM_PHONE));
+        // the watch's rule numbers come from the ring's rules, with the values they had typed before
+        check("history: sleep debt reads 103 nights back, the ring's balance window less the day", app.openring.core.DeviceHistory.DEBT_BACK == 13 + 90
+                && app.openring.core.DeviceHistory.DEBT_BACK == app.openring.core.analysis.Wellness.BALANCE_BACK - 1, app.openring.core.DeviceHistory.DEBT_BACK);
+        check("history: the usual resting heart rate's 14 nights and 3 at least are the baselines' numbers", app.openring.core.analysis.Baselines.RHR_NIGHTS == 14
+                && app.openring.core.analysis.Baselines.MIN_NIGHTS == 3);
         // ---- a watch that does not tell REM from light sleep (owner's report of 13 November)
         Records.Decoded noRem = Records.decode(dhBodies(WatchDemo.history(DS_DAY, 70, at(DS_DAY, 10, 0, z), z, new Random(251), false)), dhCaps(
                 WatchDemo.history(DS_DAY, 70, at(DS_DAY, 10, 0, z), z, new Random(251), false)));

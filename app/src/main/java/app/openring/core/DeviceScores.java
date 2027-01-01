@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import app.openring.core.analysis.Baselines;
 import app.openring.core.analysis.Night;
 import app.openring.core.analysis.Scores;
 import app.openring.core.analysis.Stats;
@@ -368,8 +369,8 @@ public final class DeviceScores {
         for (int i = 0; i < last; i++) if (nights[i] != null) before++;
         ri.historyNights = before;
         ri.rhr = lowest[last];
-        double[] rhr14 = java.util.Arrays.copyOfRange(lowest, last - 14, last);
-        if (Stats.countFinite(rhr14) >= 3) {
+        double[] rhr14 = java.util.Arrays.copyOfRange(lowest, last - Baselines.RHR_NIGHTS, last);
+        if (Stats.countFinite(rhr14) >= Baselines.MIN_NIGHTS) {
             ri.rhrBaseline = Stats.mean(rhr14);
             ri.rhrSd = Stats.sd(rhr14);
         }
