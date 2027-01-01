@@ -48,19 +48,54 @@ public final class BothStages {
         /**
          * The stage the readout names for the minute shown as {@code tm} (a time rounded to the minute, {@code WakeUps.roundMin}):
          * the stage at {@code tm}, but awake when any step of the night that overlaps that minute ({@code tm} 30 s either side)
-         * is awake, so a wake shorter than a minute (the ring steps every 30 s) is never hidden by rounding to the minute. -1
+         * is awake, so a wake shorter than a minute (the ring steps every 30 s) is never hidden by rounding to the minute. A row
+         * whose steps are about a minute or longer (over 45 s: the watch) has no such short wake: it gives the stage at {@code tm}, as drawn, so a
+         * one minute wake reads as awake at one minute, not two (#660). Its steps are often a little under 60 s (a night of
+         * {@code ceil(length / 60)} steps, {@code WatchDays.night}) and it starts at the second of its first sleep record, so one
+         * step can hold no whole minute at all: such a step reads at the one minute its middle rounds to (the nearest minute
+         * inside the night at its edges), so every step drawn awake reads awake at exactly one minute (review of a718e06). -1
          * when that minute is outside the night.
          */
         public int minute(double tm) {
             int s = at(tm);
             int n = stages.length;
             if (s == 4 || n == 0 || Double.isNaN(tm) || !(end > start)) return s;
+            double ep = (end - start) / n;
+            if (ep > 1.5 * HALF_MINUTE) {
+                // about a minute (the watch): as drawn, and an awake neighbour without a whole minute of its own reads here
+                if (s < 0) return s;
+                int k = step(tm);
+                for (int j = k - 1; j <= k + 1; j += 2) if (j >= 0 && j < n && stages[j] == 4 && !holdsMinute(j) && minuteOf(j) == tm) return 4;
+                return s;
+            }
             double a = tm - HALF_MINUTE, b = tm + HALF_MINUTE;
             if (b <= start || a >= end) return s;
-            double ep = (end - start) / n;
             int k0 = Math.max(0, (int) Math.floor((a - start) / ep)), k1 = Math.min(n - 1, (int) Math.ceil((b - start) / ep) - 1);
             for (int k = k0; k <= k1; k++) if (stages[k] == 4) return 4;
             return s;
+        }
+
+        /** The step at {@code t} as {@link #at} finds it (inside the night). */
+        private int step(double t) {
+            int n = stages.length;
+            return Math.max(0, Math.min(n - 1, (int) Math.floor((t - start) / ((end - start) / n))));
+        }
+
+        /** A whole minute inside the night is in step {@code j}, as {@link #at} reads it. */
+        private boolean holdsMinute(int j) {
+            double a = start + j * ((end - start) / stages.length);
+            double m0 = Math.ceil(a / 60) * 60;
+            for (double m = m0 - 60; m <= m0 + 60; m += 60) if (m >= start && m < end && step(m) == j) return true;
+            return false;
+        }
+
+        /** The minute a step without a whole minute reads at: its middle rounded, or the nearest whole minute inside the night. */
+        private double minuteOf(int j) {
+            double ep = (end - start) / stages.length, mid = start + (j + 0.5) * ep;
+            double m = app.openring.core.analysis.WakeUps.roundMin(mid);
+            if (m >= start && m < end) return m;
+            double other = m < mid ? m + 60 : m - 60;
+            return other >= start && other < end ? other : m;
         }
 
         /** At least one step of awake, REM, light or deep (not only "no data"). */
