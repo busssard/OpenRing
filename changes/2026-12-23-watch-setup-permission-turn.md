@@ -1,0 +1,1 @@
+* Watch setup: when the screen is rebuilt while Android asks for Bluetooth access (dark mode or font size changed, or Android closed the app in the background), a second refusal now shows Open app settings instead of an Allow button that does nothing.
