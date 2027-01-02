@@ -116,13 +116,21 @@ public final class HistoryBatch {
      */
     public static HistoryBatch validate(HistoryBatch batch, long batchStart, boolean full, java.util.Set<String> sameTime) {
         long max = batchStart, minKept = Long.MAX_VALUE;
+        // At cursor 0 there is no known position to be too far ahead of (issue #106): a ring that ran
+        // more than 180 days since boot has every counter past the limit. Anchor the limit on the
+        // batch's own first counter instead, so later batches are still checked against the cursor.
+        long limitBase = batchStart;
+        if (batchStart == 0 && !batch.events.isEmpty()) {
+            limitBase = Long.MAX_VALUE;
+            for (RingEvent e : batch.events) limitBase = Math.min(limitBase, e.ds);
+        }
         List<RingEvent> kept = new ArrayList<RingEvent>();
         List<RingEvent> dropped = new ArrayList<RingEvent>();
         int rejected = 0, replayed = 0;
         for (RingEvent e : batch.events) {
             if (e.ds < batchStart || (e.ds == batchStart && sameTime != null && sameTime.contains(key(e)))) {
                 replayed++;
-            } else if (e.ds <= batchStart + MAX_CURSOR_ADVANCE_DS) {
+            } else if (e.ds <= limitBase + MAX_CURSOR_ADVANCE_DS) {
                 max = Math.max(max, e.ds);
                 minKept = Math.min(minKept, e.ds);
                 kept.add(e);

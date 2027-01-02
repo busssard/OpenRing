@@ -113,7 +113,10 @@ signal's "usual" line and its colour), tested against the code they replaced (`t
   (`CounterCheck.PerSync`), never with an earlier attempt of the same sync. The Data check shows it. Nothing decides on it
   yet: whether the reply is the events' counter is unchecked on Ring 4 fw 2.6.7. A batch with bytes left of which no event
   could be kept, some held back, stops the download as before, with words that say so (`RingClient.allHeldBack`); `SyncError`
-  gives it a plain sentence and ends the sync without the other attempts, which would fail the same way (#106).
+  gives it a plain sentence and ends the sync without the other attempts, which would fail the same way (#106). At cursor 0
+  there is no known position to be ahead of, so `HistoryBatch.validate` anchors the 180 day limit on the batch's own first
+  counter: a ring that ran more than 180 days since boot (a time reply about 380 days out, moving with the phone clock)
+  now stores its first sync instead of holding every event back.
 * Time: the counter becomes a date through time records: the ring's `time_sync` (`0x42`) and
   `rtc_beacon` (`0x85`) events plus a phone anchor written at the end of each drain. `Db.rebuildTime`
   dates the events after each sync, which also repairs interrupted syncs. It works the result out in Java

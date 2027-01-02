@@ -1,0 +1,1 @@
+* A ring that has run for more than 180 days without a restart can now do its first sync: before, every event sat more than 180 days past the starting position (0, nothing stored yet), so the first sync stored nothing and said the ring's internal clock was too far along. The first batch is now measured from its own first event.
