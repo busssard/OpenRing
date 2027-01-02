@@ -337,8 +337,8 @@ public class CounterCheckTest {
 
     static void drains() throws Exception {
         // The fingerprints below are what RingClient.drain gave on dev 7cdb15d, before this change, for the same made up
-        // rings (a copy of this ring and these drains compiled against dev's core); only the text of the #106 stop differs,
-        // the old one is named next to it. Same events, same cursor, same batches seen by the sink.
+        // rings (a copy of this ring and these drains compiled against dev's core), except d and e: since the #106 fix
+        // a first sync at cursor 0 stores from the batch's own first counter instead of stopping with nothing stored.
         long[] held = {0};
 
         // a) a clean ring: 12 events a minute apart, 5 per batch
@@ -369,30 +369,21 @@ public class CounterCheckTest {
         // the ring sends it again with the tail pass after the last batch; it counts once
         eq("drain c: one held back", held[0], 1L);
 
-        // d) #106: the first download (cursor 0) of a ring whose counter is past 180 days, bytes left: the same stop, new words
+        // d) #106 fixed: the first download (cursor 0) of a ring whose counter is past 180 days stores from its
+        // own first counter (380 days on the reporter ring, whose reply moved with the phone clock)
         LegacyRing d = new LegacyRing(3);
         for (int i = 0; i < 6; i++) d.stored.add(200 * DAY + i * 10 * MIN);
-        String got = drain(d, 0, held);
-        eq("drain d: #106 nothing stored, same batch seen, as on dev", got.substring(0, got.indexOf(" error ")),
-                "events [] cursor 0 batches [0/0/30]");
-        eq("drain d: #106 the stop says why", got.substring(got.indexOf(" error ") + 7),
-                "RingException: ring reports 30 bytes left but no event of the batch could be kept: 3 events held back as too far ahead (cursor 0)");
-        // on dev the same stop read: RingException: ring reports 30 bytes left but the batch was empty (cursor 0)
-        eq("drain d: three held back", held[0], 3L);
-        RingClient dc = new RingClient(d).quiet(5);
-        try {
-            dc.drain(0, new Sink(0));
-        } catch (IOException ignored) {
-            // the #106 stop, as above
-        }
-        eq("drain d: the lowest held back counter, for the Data check next to the reply", dc.lowestHeldBack(), 200 * DAY);
-        eq("drain d: the screen's sentence", SyncError.plain(got.substring(got.indexOf(": ") + 2)), SyncError.COUNTER_AHEAD_TEXT);
+        eq("drain d: #106 first sync of an old ring stores", drain(d, 0, held),
+                "events [172800000, 172806000, 172812000, 172818000, 172824000, 172830000] cursor 172830001 "
+                        + "batches [3/172812001/30, 3/172830001/0, 0/172830001/0] error none");
+        eq("drain d: nothing held back", held[0], 0L);
 
-        // e) #106 with nothing left after the batch: ends quietly with nothing stored and cursor 0, as before
+        // e) #106 with nothing left after the batch: stores quietly, as d
         LegacyRing e = new LegacyRing(10);
         for (int i = 0; i < 3; i++) e.stored.add(200 * DAY + i * MIN);
-        eq("drain e: quiet end, as on dev", drain(e, 0, held), "events [] cursor 0 batches [0/0/0] error none");
-        eq("drain e: three held back, now seen in the log and Data check", held[0], 3L);
+        eq("drain e: quiet end, stored", drain(e, 0, held),
+                "events [172800000, 172800600, 172801200] cursor 172801201 batches [3/172801201/0, 0/172801201/0] error none");
+        eq("drain e: nothing held back", held[0], 0L);
 
         // f) a drain from a saved cursor with nothing far ahead: nothing held back
         LegacyRing f = new LegacyRing(3);
